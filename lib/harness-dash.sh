@@ -105,6 +105,30 @@ dash_facts() {
 # --- `harness status --json [--all]` (#305): machine-readable worker state, version 1 (docs/reference.md) ---
 # Pure read of <folder>/.harness/ (cwd = the folder): writes, creates and locks nothing.
 
+# jq def stepfields($bl; $f): title_ko, steps and step from the dash_brief lines ($bl, split on newline) and the
+# dash_facts object ($f); one definition for status --json (st_worker_json) and for the row written at finish
+DASH_JQ_STEPS='def stepfields($bl; $f):
+  ([$bl[1:][] | select(startswith("K\t")) | .[2:] | capture("^(?<n>[0-9]+)\t(?<k>.*)$")? | {key: .n, value: .k}] | from_entries) as $ko
+  | {title_ko: ([$bl[1:][] | select(startswith("T\t")) | .[2:] | select(. != "")] | first // null),
+     steps: [$bl[1:][] | select(startswith("S\t")) | .[2:] | capture("^(?<n>[0-9]+)[.] (?<t>.*)$")? | {n: (.n | tonumber), text: .t, ko: ($ko[.n] // null)}],
+     step: ([($f.markers // [])[] | select(type == "number" and . >= 1 and . <= ($bl[1:] | map(select(startswith("S\t"))) | length))] | last)};
+'
+
+# dash_step_fields <role> — {"title_ko","steps","step"} of the role's current run, as record_progress stores it at
+# finish (the stream counts only when .stream names this ask, as in st_worker_json); a null-filled object on any failure
+dash_step_fields() {
+  local role=$1 a="$ASK_DIR/$1" id raw facts="" brief out
+  read -r id _ < "$a.current" 2>/dev/null
+  raw=$(hl_stream_of "$role")
+  [ "$(hl_stream_id "$role")" = "${id:-}" ] || raw=""
+  if [ -n "$raw" ] && { [ -f "$raw" ] || [ -f "$raw.gz" ]; }; then facts=$(dash_facts "$raw"); fi
+  brief=$(dash_brief "$role" 2>/dev/null)
+  out=$(jq -n -c --arg facts "$facts" --arg brief "$brief" "$DASH_JQ_STEPS"'
+    ($facts | (try fromjson catch {}) | if type == "object" then . else {} end) as $f
+    | stepfields($brief | split("\n"); $f)' 2>/dev/null) && [ -n "$out" ] || out='{"title_ko":null,"steps":[],"step":null}'
+  printf '%s' "$out"
+}
+
 # st_starting <role> <id> <start> <now> — hl_starting on the pinned clock: just launched, no pid file for this ask yet
 st_starting() {
   grep -q "^$2 " "$ASK_DIR/$1.pid" 2>/dev/null && return 1
@@ -135,14 +159,14 @@ st_worker_json() {
   if [ "$state" = running ] && [ -n "$raw" ] && [ -f "$raw" ] && idle=$(file_mtime "$raw"); then idle=$((now - idle)); else idle=""; fi
   jq -n -c --arg role "$role" --arg state "$state" --arg id "${id:-}" --argjson start "$(num_or_null "${start:-}")" \
     --argjson now "$now" --argjson idle "$(num_or_null "$idle")" --arg facts "$facts" --arg brief "$brief" \
-    --arg ej "$ej" --arg verdict "$verdict" '
+    --arg ej "$ej" --arg verdict "$verdict" "$DASH_JQ_STEPS"'
     def num: if type == "number" then . else null end;
     def str: if type == "string" and . != "" then . else null end;
     def obj: if type == "object" then . else {} end;
     ($facts | (try fromjson catch {}) | obj) as $f
     | ($ej | (try fromjson catch {}) | obj) as $e
     | ($brief | split("\n")) as $bl
-    | ([$bl[1:][] | select(startswith("K\t")) | .[2:] | capture("^(?<n>[0-9]+)\t(?<k>.*)$")? | {key: .n, value: .k}] | from_entries) as $ko
+    | stepfields($bl; $f) as $sf
     | {role: $role, state: $state, ask_id: ($id | str), started_at: $start,
        elapsed_s: (if $state == "running" and $start != null then ([$now - $start, 0] | max)
                    elif $state == "exited" and ($e.duration_ms | num) != null then (($e.duration_ms / 1000) | floor)
@@ -152,9 +176,7 @@ st_worker_json() {
        model: (if ($f.model // "?") == "?" then null else ($f.model | str) end),
        brief_title: (($bl[0] // "") | if . == "(untitled brief)" then "" else . end | str),
        now: (if $state == "running" then (($f.now // {}) | ([.sum, (.detail // "" | split("\n") | map(select(test("\\S"))) | .[0])] | map(select(type == "string" and test("\\S"))) | .[0] // null) | if . == null then null else .[0:120] end) else null end),
-       title_ko: ([$bl[1:][] | select(startswith("T\t")) | .[2:] | select(. != "")] | first // null),
-       steps: [$bl[1:][] | select(startswith("S\t")) | .[2:] | capture("^(?<n>[0-9]+)[.] (?<t>.*)$")? | {n: (.n | tonumber), text: .t, ko: ($ko[.n] // null)}],
-       step: ([($f.markers // [])[] | select(type == "number" and . >= 1 and . <= ($bl[1:] | map(select(startswith("S\t"))) | length))] | last),
+       title_ko: $sf.title_ko, steps: $sf.steps, step: $sf.step,
        verify: ($f.verify | if . == "running" or . == "pass" or . == "fail" then . else null end),
        exit: (if $state == "exited" then {rc: ($e.rc | num), result: ($e.result | str), cost_usd: ($e.cost_usd | num),
                 duration_s: (if ($e.duration_ms | num) != null then (($e.duration_ms / 1000) | floor) else null end),
@@ -172,9 +194,23 @@ st_folder_json() {
     '{path: $path, primary: $primary, lane: $lane, branch: (if $branch == "" then null else $branch end), workers: .}'
 }
 
-# dash_status_json <all 0|1> — the whole document (one line) on stdout
+# dash_recent_json <n> — the newest <n> finished runs (a JSON array, newest first) from the primary checkout's
+# progress.jsonl: lane work is mirrored there at finish, so each run appears once. Rows without the step fields
+# (written before #338) get title_ko null, steps [], step null; folder is `#<lane>` for a mirrored row, else `main`.
+dash_recent_json() {
+  local prim
+  prim=$(lane_primary); [ -n "$prim" ] || prim=$(pwd -P)
+  { grep '"agent":"' "$prim/$JSONL" 2>/dev/null || true; } | tail -n $(( $1 + 20 )) | jq -R -s -c --argjson n "$1" '
+    [split("\n")[] | fromjson? | select(type == "object" and (.agent | type) == "string")]
+    | reverse | .[0:$n]
+    | map({ts: (.ts // null), agent, folder: (if .lane != null then "#\(.lane)" else "main" end),
+           exit: (.exit // null), verify: (.verify // null), dur_s: (.dur_s // null), summary: (.summary // null),
+           title_ko: (.title_ko // null), steps: (if (.steps | type) == "array" then .steps else [] end), step: (.step // null)})' 2>/dev/null || echo '[]'
+}
+
+# dash_status_json <all 0|1> [recent N] — the whole document (one line) on stdout; with N, plus a top-level `recent`
 dash_status_json() {
-  local all=$1 here rows p b first=1 docs="" cur
+  local all=$1 recent=${2:-} here rows p b first=1 docs="" cur rj=null
   here=$(pwd -P)
   rows=$(lane_all_rows 2>/dev/null)
   if [ "$all" = 1 ] && [ -n "$rows" ]; then
@@ -193,7 +229,9 @@ dash_status_json() {
     fi
     docs="$(st_folder_json "$first" "$b")"$'\n'
   fi
-  printf '%s' "$docs" | jq -s -c --argjson now "$(dash_now)" '{version: 1, generated_at: $now, folders: .}'
+  [ -z "$recent" ] || rj=$(dash_recent_json "$recent")
+  printf '%s' "$docs" | jq -s -c --argjson now "$(dash_now)" --argjson rj "$rj" \
+    '{version: 1, generated_at: $now, folders: .} + (if $rj == null then {} else {recent: $rj} end)'
 }
 
 # jq def cw: display columns of a code point (2 = East-Asian Wide/Fullwidth; deliberately conservative: all of

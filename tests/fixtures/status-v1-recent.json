@@ -1,0 +1,80 @@
+{
+  "folders": [
+    {
+      "branch": "main",
+      "lane": null,
+      "path": "/FIXTURE",
+      "primary": true,
+      "workers": []
+    },
+    {
+      "branch": "feat/21-x",
+      "lane": 21,
+      "path": "/FIXTURE-LANE",
+      "primary": false,
+      "workers": []
+    }
+  ],
+  "generated_at": 1795867512,
+  "recent": [
+    {
+      "agent": "implementer",
+      "dur_s": 900,
+      "exit": 0,
+      "folder": "main",
+      "step": 1,
+      "steps": [
+        {
+          "ko": "읽기",
+          "n": 1,
+          "text": "Read it"
+        },
+        {
+          "ko": null,
+          "n": 2,
+          "text": "Do it"
+        }
+      ],
+      "summary": "main work",
+      "title_ko": "본작업",
+      "ts": "2026-11-29T05:00:00Z",
+      "verify": "pass"
+    },
+    {
+      "agent": "implementer",
+      "dur_s": 400,
+      "exit": 5,
+      "folder": "#21",
+      "step": 2,
+      "steps": [
+        {
+          "ko": "읽기",
+          "n": 1,
+          "text": "Read it"
+        },
+        {
+          "ko": null,
+          "n": 2,
+          "text": "Do it"
+        }
+      ],
+      "summary": "lane work",
+      "title_ko": "작업",
+      "ts": "2026-11-29T04:00:00Z",
+      "verify": "fail"
+    },
+    {
+      "agent": "reviewer",
+      "dur_s": 220,
+      "exit": 0,
+      "folder": "main",
+      "step": null,
+      "steps": [],
+      "summary": "review it",
+      "title_ko": "리뷰",
+      "ts": "2026-11-29T03:00:00Z",
+      "verify": null
+    }
+  ],
+  "version": 1
+}

@@ -48,6 +48,22 @@ long=$(printf 'x%.0s' $(seq 1 300))
 run ask analyst "$long"
 check "jsonl: instr 160 chars" [ "$(jl '.instr|length')" -eq 160 ]
 
+# --- step fields (#338): title_ko, steps and step are recorded when the run finishes ----------
+psetup
+mkdir -p .harness
+printf 'Title-ko: 단계 기록\n# Task: steps\n\n## Steps\n1. Read it [ko: 읽기]\n2. Do it\n' > .harness/task-analyst.md
+export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports; printf '# analyst report — s\nstatus: done\n' > $WORK/.harness/reports/analyst.md; printf '%s\n' '{\"type\":\"assistant\",\"message\":{\"id\":\"z1\",\"content\":[{\"type\":\"text\",\"text\":\"STEP 1\\nSTEP 2\\nSTEP 9\"}]}}'"
+run ask analyst "Read .harness/task-analyst.md and do it." --no-lane
+check "steps row: title_ko" [ "$(jl .title_ko)" = "단계 기록" ]
+check "steps row: steps" [ "$(jl '.steps | tojson')" = '[{"n":1,"text":"Read it","ko":"읽기"},{"n":2,"text":"Do it","ko":null}]' ]
+check "steps row: last valid marker (9 ignored)" [ "$(jl .step)" = 2 ]
+psetup
+hook_report analyst '# analyst report — plain\nstatus: done\n'
+run ask analyst "no brief here" --no-lane
+check "no-steps row: title_ko null" [ "$(jl .title_ko)" = null ]
+check "no-steps row: steps []" [ "$(jl '.steps | tojson')" = '[]' ]
+check "no-steps row: step null" [ "$(jl .step)" = null ]
+
 # --- exit 3 (no report), exit 4 (still running) ----------------------------------------------
 psetup
 FAKE_CLAUDE_MODE=noreport run ask analyst "q"
