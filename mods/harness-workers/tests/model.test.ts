@@ -9,6 +9,8 @@ import {
   failureSnapshot,
   findHarnessRoot,
   layout,
+  pruneExpanded,
+  toggleKey,
   mergeDeadAt,
   NARROW_COLS,
   parseStatus,
@@ -46,7 +48,7 @@ function w(over: Partial<Worker> = {}): Worker {
 const STEPS = ['Read AGENTS.md', 'Add failing tests', 'Implement', 'Run the full tests'].map((text, i) => ({ n: i + 1, text, ko: null }))
 const snap = (...workers: Worker[]): Snapshot => ({ ok: true, workers, generatedAt: NOW })
 const okSnap = (...workers: Worker[]) => snap(...workers) as Extract<Snapshot, { ok: true }>
-const texts = (workers: Worker[], o: { expanded: boolean; maxRows: number; columns?: number }) => layout(workers, { columns: 100, nowS: NOW, ...o }).lines.map(l => l.text)
+const texts = (workers: Worker[], o: { expanded: boolean | string[]; maxRows: number; columns?: number }) => layout(workers, { columns: 100, nowS: NOW, ...o }).lines.map(l => l.text)
 
 function doc(workers: unknown[], extra: Record<string, unknown> = {}): string {
   return JSON.stringify({ version: 1, generated_at: NOW, folders: [{ path: '/p', primary: true, lane: null, branch: 'main', workers }], ...extra })
@@ -484,4 +486,26 @@ test('narrow: at 80, 60, 40 and 30 columns no line is wider than the width and e
   expect(samples['30c']![0]?.endsWith('…')).toBe(true)
   expect(samples['30x']!.some(t => t.endsWith('…'))).toBe(true)
   expect(samples['80c']![0]).toBe('● implementer #331  4m12s · 2/4 실패하는 테스트 추가')
+})
+
+test('per-worker expand: only the listed keys open their step list', () => {
+  const a = w({ key: 'a', role: 'implementer', step: 2, steps: STEPS, now: 'X' })
+  const b = w({ key: 'b', role: 'analyst', step: 2, steps: STEPS, now: 'Y' })
+  const c = w({ key: 'c', role: 'reviewer', step: 2, steps: STEPS, now: 'Z' })
+  const out = layout([a, b, c], { expanded: ['b'], maxRows: 30, columns: 100, nowS: NOW }).lines
+  const heads = out.filter(l => l.key !== undefined).map(l => l.key)
+  expect(heads).toEqual(['a', 'b', 'c']) // every header carries its worker key, no other line does
+  expect(out.filter(l => l.key === undefined && l.text.includes('→')).map(l => l.text.trim())).toEqual(['→ Y']) // only B shows steps and its action
+  expect(out.length).toBe(3 + 5) // B: header, four steps, action line; A and C: one header each
+  expect(layout([a, b, c], { expanded: [], maxRows: 30, columns: 100, nowS: NOW }).lines.length).toBe(3)
+  expect(layout([a, b, c], { expanded: ['a', 'c'], maxRows: 30, columns: 100, nowS: NOW }).lines.filter(l => l.text.includes('→')).length).toBe(2)
+})
+
+test('expanded keys: toggle flips one key, prune drops workers that are gone', () => {
+  expect(toggleKey([], 'a')).toEqual(['a'])
+  expect(toggleKey(['a', 'b'], 'a')).toEqual(['b'])
+  expect(toggleKey(['a'], 'b')).toEqual(['a', 'b'])
+  const keep = w({ key: 'keep' })
+  expect(pruneExpanded(['keep', 'gone'], [keep])).toEqual(['keep'])
+  expect(pruneExpanded([], [keep])).toEqual([])
 })
