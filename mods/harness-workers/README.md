@@ -24,7 +24,8 @@ version 1, `docs/reference.md`; golden `tests/fixtures/status-v1.json`).
   `●` running, `✓` exit 0, `✗` any other exit or a dead worker. Nothing is drawn when there is none.
 - Each worker row has its own `▸`/`▾` button at the left; it expands only that worker's step list
   (done `✓`, current `▸` with the `now` text, pending `·`). The open workers are kept for the session
-  and forgotten when a worker is no longer listed. The band is at most 8 rows (also when the host
+  and forgotten when a worker is no longer listed. The toggle belongs to the role in that work folder
+  (key `path|role`), so a new ask by the same role in the same folder keeps it open. The band is at most 8 rows (also when the host
   allows more). When the rows do not fit, rows go in this priority, each tier over all workers in order: header,
   current step, `지시`, action line, then the other steps nearest the current one. Both headers of two workers
   show before any `지시` line (`maxRows` 3: first header, its current step, second header). Whenever a worker is hidden and

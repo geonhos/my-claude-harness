@@ -5,7 +5,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Snapshot } from '../types'
-import { anyRunning, diffSnapshots, failureLine, failureSnapshot, findHarnessRoot, layout, mergeDeadAt, pruneExpanded, selectWorkers, sessionEndAction, snapshotOf, toggleKey } from './model'
+import { anyRunning, asKeys, diffSnapshots, failureLine, failureSnapshot, findHarnessRoot, layout, mergeDeadAt, pruneExpanded, selectWorkers, sessionEndAction, snapshotOf, toggleKey } from './model'
 
 const FAST_MS = 3_000 // while a worker runs
 const SLOW_MS = 30_000 // otherwise, and after a failed poll
@@ -15,7 +15,7 @@ const MAX_BAND_ROWS = 8
 // Held by the host, so the state survives a hot reload of this file.
 const snapshot = atom({ plugin: 'harness-workers', key: 'snapshot' } as const, null as Snapshot | null)
 const now = atom({ plugin: 'harness-workers', key: 'now' } as const, 0)
-const expanded = atom({ plugin: 'harness-workers', key: 'expanded' } as const, [] as string[])
+const expanded = atom({ plugin: 'harness-workers', key: 'expandedKeys' } as const, [] as string[]) // not `expanded`: that key once held a boolean, and the host keeps stored values across a reload
 const deadAt = atom({ plugin: 'harness-workers', key: 'deadAt' } as const, {} as Record<string, number>)
 
 const nowS = () => Math.floor(Date.now() / 1000)
@@ -128,7 +128,8 @@ async function start($: Dollar): Promise<void> {
         if (fresh?.ok) {
           // forget the toggles of workers that are no longer listed
           const listed = selectWorkers(fresh, t, await read($, deadAt))
-          await update($, expanded, keys => {
+          await update($, expanded, old => {
+            const keys = asKeys(old)
             const kept = pruneExpanded(keys, listed)
             return kept.length === keys.length ? keys : kept
           })
@@ -208,7 +209,7 @@ export const register: Register = on => {
         </Box>
       )
     }
-    const openKeys = await read($, expanded)
+    const openKeys = asKeys(await read($, expanded))
     await read($, now) // redraw on the clock tick
     const t = nowS()
     const rows = selectWorkers(snap, t, await read($, deadAt))
@@ -221,7 +222,7 @@ export const register: Register = on => {
         {out.lines.map((l, i) => (
           <Box key={`row${i}`}>
             {l.key !== undefined ? (
-              <Button key={l.key} label={openKeys.includes(l.key) ? '▾ ' : '▸ '} onPress={() => update($, expanded, v => toggleKey(v, l.key!))} />
+              <Button key={l.key} label={openKeys.includes(l.key) ? '▾ ' : '▸ '} onPress={() => update($, expanded, v => toggleKey(asKeys(v), l.key!))} />
             ) : (
               <Text>{'  '}</Text>
             )}

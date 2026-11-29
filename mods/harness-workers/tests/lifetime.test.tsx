@@ -8,7 +8,7 @@ import { golden } from './golden'
 
 if (golden === '') throw new Error('tests/golden.ts is the empty placeholder: run these tests through bash tests/mod.test.sh')
 
-type Opts = { failOnce?: 'fs' | 'env' | 'cwd'; slowStateMs?: number; slowSetMs?: number; env?: Record<string, string>; cwd?: string; dirs?: string[]; delayMs?: number; mode?: 'ok' | 'reject' | 'hang'; stdout?: string }
+type Opts = { failOnce?: 'fs' | 'env' | 'cwd'; slowStateMs?: number; slowSetMs?: number; env?: Record<string, string>; cwd?: string; dirs?: string[]; delayMs?: number; mode?: 'ok' | 'reject' | 'hang'; stdout?: string; stale?: Record<string, unknown> }
 const SLOW = 30_000
 
 // The golden status with its running analyst turned into an exited one: the next poll toasts it.
@@ -37,6 +37,15 @@ function rig($: any, on: any, o: Opts = {}) {
     on('env.get', (_: unknown, e: { name: string }) => (failNow('env') ? { deny: 'env down' } : { value: vars[e.name] }))
   } else {
     mock.env(on, vars)
+  }
+  // a value the host kept from an older version of the mod (a hot reload keeps the atoms)
+  // (served for the first reads of a key, the render's among them: later reads see the real store, so a compare-and-set update can still land)
+  if (o.stale) {
+    const served: Record<string, number> = {}
+    on('state.get', (_: unknown, e: { key: string }, next: (e: unknown) => unknown) => {
+      if (!(e.key in o.stale!) || (served[e.key] = (served[e.key] ?? 0) + 1) > 2) return next(e)
+      return { value: { value: o.stale![e.key], version: 0 } }
+    })
   }
   // a slow store read: a poll is inside its read/update awaits for that long
   if (o.slowStateMs) {
@@ -365,7 +374,6 @@ test('pressing one worker toggle expands only that worker', async ($, on) => {
   await r.clock.advance(1_000)
   const ui = await $.ui.mount(WIDE)
   const before = (await bandRows(ui)).length
-  const buttons = await ui.findAll({ type: 'Button' })
   await ui.press({ key: '/FIXTURE|implementer' })
   const after = await bandRows(ui)
   expect(after.length).toBeGreaterThan(before)
@@ -392,3 +400,17 @@ test('a toggle is forgotten when its worker leaves the list: it returns collapse
   expect((await bandRows(ui)).some(n => n.text.includes('지시'))).toBe(false)
   await ui.unmount()
 })
+
+// The host keeps an atom's value across a hot reload: the old `expanded` was a boolean (review round 1).
+for (const stale of [{ expanded: true }, { expanded: false }, { expandedKeys: true }, { expandedKeys: 'x' }]) {
+  test(`a stale stored value ${JSON.stringify(stale)}: the band still draws and a toggle still works`, async ($, on) => {
+    const r = rig($, on, { stdout: threeRunning, stale })
+    await r.start()
+    await r.clock.advance(1_000)
+    const ui = await $.ui.mount(WIDE)
+    expect((await bandRows(ui)).filter(n => /^[●✓✗] /.test(n.text)).length).toBe(3)
+    await ui.press({ key: '/FIXTURE|implementer' })
+    expect((await bandRows(ui)).filter(n => /^[●✓✗] /.test(n.text)).length).toBe(3)
+    await ui.unmount()
+  })
+}

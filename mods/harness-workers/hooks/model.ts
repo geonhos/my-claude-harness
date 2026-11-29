@@ -335,9 +335,9 @@ function allLines(b: Block): Line[] {
  * If the headers do not all fit, the last row is `+N more`. Exception: with maxRows 1 only the first header
  * is drawn and there is no `+N more` row.
  */
-export function layout(workers: Worker[], o: { expanded: boolean | readonly string[]; maxRows: number; columns: number; nowS: number }): Layout {
-  // `expanded`: true = every worker, an array = the workers with those keys
-  const open = (w: Worker) => (typeof o.expanded === 'boolean' ? o.expanded : o.expanded.includes(w.key))
+export function layout(workers: Worker[], o: { expanded: readonly string[]; maxRows: number; columns: number; nowS: number }): Layout {
+  // `expanded`: the keys of the workers whose step list is open
+  const open = (w: Worker) => o.expanded.includes(w.key)
   const cols = Math.max(10, o.columns)
   const wide: Pad = { role: Math.max(0, ...workers.map(w => w.role.length)), folder: Math.max(0, ...workers.map(w => width(w.folder))), compact: false }
   // the aligned form only when every head fits whole; else all heads use the compact form
@@ -388,7 +388,7 @@ export const KEEP_DEAD_S = 300 // how long a dead worker's stop time is remember
  * `'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other'`):
  * - `retire`: the process ends (`prompt_input_exit` /exit, ctrl+c; `logout`; `other` -p finish or a signal).
  * - `continue`: the process goes on under a new session id and no `session.start` fires (`clear`, `resume`),
- *   so the loop keeps running and its state stays: `expanded` survives, and the snapshot and `deadAt`
+ *   so the loop keeps running and its state stays: `expandedKeys` survives, and the snapshot and `deadAt`
  *   survive so an old exit is not toasted again.
  * An unknown future reason continues: a timer of a process that is ending dies with it anyway.
  */
@@ -446,4 +446,9 @@ export function pruneExpanded(keys: readonly string[], workers: readonly Worker[
 /** `keys` with `key` flipped in or out. */
 export function toggleKey(keys: readonly string[], key: string): string[] {
   return keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key]
+}
+
+/** A stored `expanded` value as a key list: the host keeps atoms across a reload, so a value of any older shape is read as none. */
+export function asKeys(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []
 }

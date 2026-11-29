@@ -39,7 +39,7 @@ declare module 'claude-code' {
       /** epoch seconds, moved once a second while a worker runs so elapsed times redraw */
       now: number
       /** keys of the workers whose step list is open; survives the session */
-      expanded: string[]
+      expandedKeys: string[]
       /** worker key -> epoch seconds at which the poll saw it stop (finish time the document lacks) */
       deadAt: Record<string, number>
     }
