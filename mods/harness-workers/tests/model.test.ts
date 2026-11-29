@@ -9,6 +9,8 @@ import {
   failureSnapshot,
   findHarnessRoot,
   layout,
+  pruneExpanded,
+  toggleKey,
   mergeDeadAt,
   NARROW_COLS,
   parseStatus,
@@ -46,7 +48,10 @@ function w(over: Partial<Worker> = {}): Worker {
 const STEPS = ['Read AGENTS.md', 'Add failing tests', 'Implement', 'Run the full tests'].map((text, i) => ({ n: i + 1, text, ko: null }))
 const snap = (...workers: Worker[]): Snapshot => ({ ok: true, workers, generatedAt: NOW })
 const okSnap = (...workers: Worker[]) => snap(...workers) as Extract<Snapshot, { ok: true }>
-const texts = (workers: Worker[], o: { expanded: boolean; maxRows: number; columns?: number }) => layout(workers, { columns: 100, nowS: NOW, ...o }).lines.map(l => l.text)
+// Old-style `expanded: boolean` in the tests: true opens every worker, false none.
+const lay = (workers: Worker[], o: Omit<Parameters<typeof layout>[1], 'expanded'> & { expanded: boolean | string[] }) =>
+  layout(workers, { ...o, expanded: typeof o.expanded === 'boolean' ? (o.expanded ? workers.map(x => x.key) : []) : o.expanded })
+const texts = (workers: Worker[], o: { expanded: boolean | string[]; maxRows: number; columns?: number }) => lay(workers, { columns: 100, nowS: NOW, ...o }).lines.map(l => l.text)
 
 function doc(workers: unknown[], extra: Record<string, unknown> = {}): string {
   return JSON.stringify({ version: 1, generated_at: NOW, folders: [{ path: '/p', primary: true, lane: null, branch: 'main', workers }], ...extra })
@@ -121,7 +126,7 @@ test('collapsed rows: finished ✓ ✗, exit, verify, verdict, duration', () => 
   expect(out[0]).toBe('✓ reviewer    #301  3m40s · exit 0 · PASS')
   expect(out[1]).toBe('✗ implementer #301  1m01s · exit 5 · verify fail')
   expect(out[2]).toBe('✗ analyst     #301  dead')
-  const lines = layout([ok, bad], { expanded: false, maxRows: 10, columns: 100, nowS: NOW }).lines
+  const lines = lay([ok, bad], { expanded: false, maxRows: 10, columns: 100, nowS: NOW }).lines
   expect(lines.map(l => l.color)).toEqual(['green', 'red'])
 })
 
@@ -230,10 +235,10 @@ test('Korean: the 지시 line counts toward maxRows and is cut by cells', () => 
   expect(out.filter(t => /^[●✓✗]/.test(t)).length).toBe(2)
   expect(out.filter(t => t.includes('지시')).length).toBe(1)
   for (const cols of [12, 20, 30]) {
-    const lines = layout([a], { expanded: true, maxRows: 10, columns: cols, nowS: NOW }).lines
+    const lines = lay([a], { expanded: true, maxRows: 10, columns: cols, nowS: NOW }).lines
     for (const l of lines) expect(width(l.text)).toBeLessThanOrEqual(cols)
   }
-  const cut = layout([a], { expanded: true, maxRows: 10, columns: 20, nowS: NOW }).lines[1]?.text ?? ''
+  const cut = lay([a], { expanded: true, maxRows: 10, columns: 20, nowS: NOW }).lines[1]?.text ?? ''
   expect(cut.endsWith('…')).toBe(true)
 })
 
@@ -257,7 +262,7 @@ test('narrow: a long folder tag is dropped before elapsed is lost', () => {
   const a = w({ folder: 'my-very-long-lane-directory-name', step: 1, steps: [{ n: 1, text: 'Read the code', ko: null }] })
   for (const expanded of [false, true]) {
     for (const cols of [30, 40, 50]) {
-      const h = layout([a], { expanded, maxRows: 5, columns: cols, nowS: NOW }).lines[0]?.text ?? ''
+      const h = lay([a], { expanded, maxRows: 5, columns: cols, nowS: NOW }).lines[0]?.text ?? ''
       expect(width(h)).toBeLessThanOrEqual(cols)
       expect(h).toContain('4m12s')
     }
@@ -342,7 +347,7 @@ test('layout never returns more rows than maxRows', () => {
   for (const workers of [[many[0]!], many]) {
     for (const maxRows of [1, 2]) {
       for (const expanded of [false, true]) {
-        const out = layout(workers, { expanded, maxRows, columns: 80, nowS: NOW })
+        const out = lay(workers, { expanded, maxRows, columns: 80, nowS: NOW })
         expect(out.lines.length <= maxRows).toBe(true)
         expect(out.lines.length >= 1).toBe(true)
       }
@@ -351,15 +356,15 @@ test('layout never returns more rows than maxRows', () => {
   // a hidden worker with maxRows >= 2: the last row says how many
   for (const expanded of [false, true]) {
     for (const maxRows of [2, 3]) {
-      const out = layout(many, { expanded, maxRows, columns: 80, nowS: NOW })
+      const out = lay(many, { expanded, maxRows, columns: 80, nowS: NOW })
       expect(out.lines.length).toBe(maxRows)
       expect(out.lines[maxRows - 1]!.text.trim()).toBe(`+${out.hidden} more`)
       expect(out.hidden >= 1).toBe(true)
     }
   }
-  const two = layout(many, { expanded: true, maxRows: 2, columns: 80, nowS: NOW })
+  const two = lay(many, { expanded: true, maxRows: 2, columns: 80, nowS: NOW })
   expect(two.lines.map(l => l.text.trim()).slice(1)).toEqual(['+5 more'])
-  const one = layout([many[0]!], { expanded: true, maxRows: 1, columns: 80, nowS: NOW })
+  const one = lay([many[0]!], { expanded: true, maxRows: 1, columns: 80, nowS: NOW })
   expect(one.lines.length).toBe(1)
 })
 
@@ -458,7 +463,7 @@ test('narrow: at 80, 60, 40 and 30 columns no line is wider than the width and e
   const samples: Record<string, string[]> = {}
   for (const cols of [80, 60, 40, 30]) {
     for (const expanded of [false, true]) {
-      const lines = layout([korean, english, done], { expanded, maxRows: 30, columns: cols, nowS: NOW }).lines.map(l => l.text)
+      const lines = lay([korean, english, done], { expanded, maxRows: 30, columns: cols, nowS: NOW }).lines.map(l => l.text)
       samples[`${cols}${expanded ? 'x' : 'c'}`] = lines
       for (const t of lines) expect(width(t)).toBeLessThanOrEqual(cols)
       // the exact elapsed token of each head is present
@@ -484,4 +489,26 @@ test('narrow: at 80, 60, 40 and 30 columns no line is wider than the width and e
   expect(samples['30c']![0]?.endsWith('…')).toBe(true)
   expect(samples['30x']!.some(t => t.endsWith('…'))).toBe(true)
   expect(samples['80c']![0]).toBe('● implementer #331  4m12s · 2/4 실패하는 테스트 추가')
+})
+
+test('per-worker expand: only the listed keys open their step list', () => {
+  const a = w({ key: 'a', role: 'implementer', step: 2, steps: STEPS, now: 'X' })
+  const b = w({ key: 'b', role: 'analyst', step: 2, steps: STEPS, now: 'Y' })
+  const c = w({ key: 'c', role: 'reviewer', step: 2, steps: STEPS, now: 'Z' })
+  const out = lay([a, b, c], { expanded: ['b'], maxRows: 30, columns: 100, nowS: NOW }).lines
+  const heads = out.filter(l => l.key !== undefined).map(l => l.key)
+  expect(heads).toEqual(['a', 'b', 'c']) // every header carries its worker key, no other line does
+  expect(out.filter(l => l.key === undefined && l.text.includes('→')).map(l => l.text.trim())).toEqual(['→ Y']) // only B shows steps and its action
+  expect(out.length).toBe(3 + 5) // B: header, four steps, action line; A and C: one header each
+  expect(lay([a, b, c], { expanded: [], maxRows: 30, columns: 100, nowS: NOW }).lines.length).toBe(3)
+  expect(lay([a, b, c], { expanded: ['a', 'c'], maxRows: 30, columns: 100, nowS: NOW }).lines.filter(l => l.text.includes('→')).length).toBe(2)
+})
+
+test('expanded keys: toggle flips one key, prune drops workers that are gone', () => {
+  expect(toggleKey([], 'a')).toEqual(['a'])
+  expect(toggleKey(['a', 'b'], 'a')).toEqual(['b'])
+  expect(toggleKey(['a'], 'b')).toEqual(['a', 'b'])
+  const keep = w({ key: 'keep' })
+  expect(pruneExpanded(['keep', 'gone'], [keep])).toEqual(['keep'])
+  expect(pruneExpanded([], [keep])).toEqual([])
 })

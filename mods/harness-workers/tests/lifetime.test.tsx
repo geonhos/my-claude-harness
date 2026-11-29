@@ -8,7 +8,7 @@ import { golden } from './golden'
 
 if (golden === '') throw new Error('tests/golden.ts is the empty placeholder: run these tests through bash tests/mod.test.sh')
 
-type Opts = { failOnce?: 'fs' | 'env' | 'cwd'; slowStateMs?: number; slowSetMs?: number; env?: Record<string, string>; cwd?: string; dirs?: string[]; delayMs?: number; mode?: 'ok' | 'reject' | 'hang' }
+type Opts = { failOnce?: 'fs' | 'env' | 'cwd'; slowStateMs?: number; slowSetMs?: number; env?: Record<string, string>; cwd?: string; dirs?: string[]; delayMs?: number; mode?: 'ok' | 'reject' | 'hang'; stdout?: string; stale?: Record<string, unknown> }
 const SLOW = 30_000
 
 // The golden status with its running analyst turned into an exited one: the next poll toasts it.
@@ -38,6 +38,15 @@ function rig($: any, on: any, o: Opts = {}) {
   } else {
     mock.env(on, vars)
   }
+  // a value the host kept from an older version of the mod (a hot reload keeps the atoms)
+  // (served for the first reads of a key, the render's among them: later reads see the real store, so a compare-and-set update can still land)
+  if (o.stale) {
+    const served: Record<string, number> = {}
+    on('state.get', (_: unknown, e: { key: string }, next: (e: unknown) => unknown) => {
+      if (!(e.key in o.stale!) || (served[e.key] = (served[e.key] ?? 0) + 1) > 2) return next(e)
+      return { value: { value: o.stale![e.key], version: 0 } }
+    })
+  }
   // a slow store read: a poll is inside its read/update awaits for that long
   if (o.slowStateMs) {
     on('state.get', async (_: unknown, e: unknown, next: (e: unknown) => unknown) => {
@@ -66,7 +75,7 @@ function rig($: any, on: any, o: Opts = {}) {
         return { deny: 'timed out' }
       }
       await clock.sleep(st.delayMs)
-      return { value: { exitCode: 0, stdout: st.exited ? exitedGolden : golden, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      return { value: { exitCode: 0, stdout: o.stdout ?? (st.exited ? exitedGolden : golden), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     } finally {
       st.active--
     }
@@ -321,3 +330,87 @@ test('retire during the last store write with a running worker: no 1 s clock sta
   await r.clock.advance(20_000)
   expect(r.everys.writes).toBe(writes)
 })
+
+// Three running workers, each with a full step block (#336: the mod must stay within its own cap).
+const threeRunning = JSON.stringify({
+  version: 1,
+  generated_at: 1795867300,
+  folders: [
+    {
+      path: '/FIXTURE',
+      primary: true,
+      lane: null,
+      branch: 'main',
+      workers: ['analyst', 'implementer', 'reviewer'].map((role, i) => ({
+        ask_id: `a-${i}`, brief_title: 't', ctx: 1000, elapsed_s: 100 + i, exit: null, idle_s: 1, model: 'sonnet', now: `Run ${role}`, role,
+        started_at: 1795867200 + i, state: 'running', step: 2, title_ko: `지시 ${role}`, turns: 3, verify: null,
+        steps: [1, 2, 3, 4, 5].map(n => ({ n, text: `Step ${n}`, ko: null })),
+      })),
+    },
+  ],
+})
+// the drawn rows: the Text nodes that are not a row's blank gutter
+// biome-ignore lint: the kit's types are structural
+const bandRows = async (ui: any): Promise<{ text: string }[]> => (await ui.findAll({ type: 'Text' })).filter((n: { text: string }) => n.text.trim() !== '')
+const WIDE = { ...BAND, props: { ...BAND.props, maxRows: 40, scroll: { offset: 0, bodyRows: 40 } } } as const
+
+test('props.maxRows 40, three expanded workers: at most 8 rows drawn, all three headers, one toggle each', async ($, on) => {
+  const r = rig($, on, { stdout: threeRunning })
+  await r.start()
+  await r.clock.advance(1_000)
+  const ui = await $.ui.mount(WIDE)
+  for (const role of ['analyst', 'implementer', 'reviewer']) await ui.press({ key: `/FIXTURE|${role}` })
+  const rows = await bandRows(ui)
+  const heads = rows.filter((n: { text: string }) => /^[●✓✗] /.test(n.text))
+  expect(heads.length).toBe(3)
+  expect(rows.length).toBeLessThanOrEqual(8)
+  expect((await ui.findAll({ type: 'Button' })).length).toBe(3)
+  await ui.unmount()
+})
+
+test('pressing one worker toggle expands only that worker', async ($, on) => {
+  const r = rig($, on, { stdout: threeRunning })
+  await r.start()
+  await r.clock.advance(1_000)
+  const ui = await $.ui.mount(WIDE)
+  const before = (await bandRows(ui)).length
+  await ui.press({ key: '/FIXTURE|implementer' })
+  const after = await bandRows(ui)
+  expect(after.length).toBeGreaterThan(before)
+  expect(after.filter((n: { text: string }) => n.text.includes('지시')).length).toBe(1)
+  expect(after.length).toBeLessThanOrEqual(8)
+  await ui.unmount()
+})
+
+test('a toggle is forgotten when its worker leaves the list: it returns collapsed', async ($, on) => {
+  const opts: Opts = { stdout: threeRunning }
+  const r = rig($, on, opts)
+  await r.start()
+  await r.clock.advance(1_000)
+  const ui = await $.ui.mount(WIDE)
+  await ui.press({ key: '/FIXTURE|implementer' })
+  expect((await bandRows(ui)).some(n => n.text.includes('지시'))).toBe(true)
+  const gone = JSON.parse(threeRunning)
+  gone.folders[0].workers = gone.folders[0].workers.filter((x: { role: string }) => x.role !== 'implementer')
+  opts.stdout = JSON.stringify(gone)
+  await r.clock.advance(4_000) // a poll without the implementer prunes its key
+  opts.stdout = threeRunning
+  await r.clock.advance(4_000) // it is listed again
+  expect((await bandRows(ui)).filter(n => /^[●✓✗] /.test(n.text)).length).toBe(3)
+  expect((await bandRows(ui)).some(n => n.text.includes('지시'))).toBe(false)
+  await ui.unmount()
+})
+
+// The host keeps an atom's value across a hot reload: the old `expanded` was a boolean (review round 1).
+for (const stale of [{ expanded: true }, { expanded: false }, { expandedKeys: true }, { expandedKeys: 'x' }]) {
+  test(`a stale stored value ${JSON.stringify(stale)}: the band still draws and a toggle still works`, async ($, on) => {
+    const r = rig($, on, { stdout: threeRunning, stale })
+    await r.start()
+    await r.clock.advance(1_000)
+    const ui = await $.ui.mount(WIDE)
+    expect((await bandRows(ui)).filter(n => /^[●✓✗] /.test(n.text)).length).toBe(3)
+    await ui.press({ key: '/FIXTURE|implementer' })
+    expect((await bandRows(ui)).filter(n => /^[●✓✗] /.test(n.text)).length).toBe(3)
+    await ui.unmount()
+  })
+}

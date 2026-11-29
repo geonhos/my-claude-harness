@@ -6,8 +6,8 @@ version 1, `docs/reference.md`; golden `tests/fixtures/status-v1.json`).
 
 ```
  ▸ ● implementer #305  4m12s · 2/7 Add failing tests
-   ● analyst     main  1m03s · → Read lib/harness-dash.sh
-   ✓ reviewer    #301  3m40s · exit 0 · PASS
+ ▸ ● analyst     main  1m03s · → Read lib/harness-dash.sh
+ ▸ ✓ reviewer    #301  3m40s · exit 0 · PASS
 ```
 
 - Narrow terminals: no line wraps. Order is fixed, least important last: collapsed = symbol, role, `n/N`,
@@ -22,9 +22,11 @@ version 1, `docs/reference.md`; golden `tests/fixtures/status-v1.json`).
 
 - One row per worker that is running or finished within the last 60 s, across all work folders.
   `●` running, `✓` exit 0, `✗` any other exit or a dead worker. Nothing is drawn when there is none.
-- The `▸`/`▾` button at the left of the first row expands the band to each worker's step list
-  (done `✓`, current `▸` with the `now` text, pending `·`). The state lasts for the session. When the
-  rows do not fit `maxRows`, rows go in this priority, each tier over all workers in order: header,
+- Each worker row has its own `▸`/`▾` button at the left; it expands only that worker's step list
+  (done `✓`, current `▸` with the `now` text, pending `·`). The open workers are kept for the session
+  and forgotten when a worker is no longer listed. The toggle belongs to the role in that work folder
+  (key `path|role`), so a new ask by the same role in the same folder keeps it open. The band is at most 8 rows (also when the host
+  allows more). When the rows do not fit, rows go in this priority, each tier over all workers in order: header,
   current step, `지시`, action line, then the other steps nearest the current one. Both headers of two workers
   show before any `지시` line (`maxRows` 3: first header, its current step, second header). Whenever a worker is hidden and
   `maxRows` is at least 2, the last row is `+N more`; with `maxRows` 1 only the first header is drawn.

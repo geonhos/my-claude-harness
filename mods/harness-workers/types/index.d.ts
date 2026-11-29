@@ -38,7 +38,8 @@ declare module 'claude-code' {
       snapshot: Snapshot | null
       /** epoch seconds, moved once a second while a worker runs so elapsed times redraw */
       now: number
-      expanded: boolean
+      /** keys of the workers whose step list is open; survives the session */
+      expandedKeys: string[]
       /** worker key -> epoch seconds at which the poll saw it stop (finish time the document lacks) */
       deadAt: Record<string, number>
     }

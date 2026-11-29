@@ -7,7 +7,8 @@ export const SUPPORTED_VERSION = 1
 export const LINGER_S = 60 // a finished worker stays in the band this long
 
 export type Color = 'green' | 'red' | 'yellow'
-export type Line = { text: string; color?: Color; dim?: boolean }
+/** `key`: set on a worker's header line only (the worker's key), so the view can put that worker's toggle there. */
+export type Line = { text: string; color?: Color; dim?: boolean; key?: string }
 export type Layout = { lines: Line[]; hidden: number }
 export type ExitEvent = { key: string; text: string; notify: boolean }
 
@@ -300,7 +301,7 @@ function headText(w: Worker, nowS: number, expanded: boolean, pad: Pad, cols: nu
 
 function buildBlock(w: Worker, nowS: number, expanded: boolean, pad: Pad, cols: number): Block {
   const { color } = glyphOf(w)
-  const head: Line = { text: headText(w, nowS, expanded, pad, cols), color: w.state === 'running' ? undefined : color }
+  const head: Line = { text: headText(w, nowS, expanded, pad, cols), color: w.state === 'running' ? undefined : color, key: w.key }
   const block: Block = { head, top: [], cur: null, act: null, steps: [] }
   if (!expanded || w.state !== 'running') return block
   if (w.titleKo) block.top.push({ text: truncate(`  지시: ${w.titleKo}`, cols) })
@@ -334,13 +335,15 @@ function allLines(b: Block): Line[] {
  * If the headers do not all fit, the last row is `+N more`. Exception: with maxRows 1 only the first header
  * is drawn and there is no `+N more` row.
  */
-export function layout(workers: Worker[], o: { expanded: boolean; maxRows: number; columns: number; nowS: number }): Layout {
+export function layout(workers: Worker[], o: { expanded: readonly string[]; maxRows: number; columns: number; nowS: number }): Layout {
+  // `expanded`: the keys of the workers whose step list is open
+  const open = (w: Worker) => o.expanded.includes(w.key)
   const cols = Math.max(10, o.columns)
   const wide: Pad = { role: Math.max(0, ...workers.map(w => w.role.length)), folder: Math.max(0, ...workers.map(w => width(w.folder))), compact: false }
   // the aligned form only when every head fits whole; else all heads use the compact form
-  const fits = workers.every(w => width(headText(w, o.nowS, o.expanded, wide, Infinity)) <= cols)
+  const fits = workers.every(w => width(headText(w, o.nowS, open(w), wide, Infinity)) <= cols)
   const pad: Pad = fits ? wide : { ...wide, compact: true }
-  const blocks = workers.map(w => buildBlock(w, o.nowS, o.expanded, pad, cols))
+  const blocks = workers.map(w => buildBlock(w, o.nowS, open(w), pad, cols))
   if (o.maxRows <= 0 || blocks.length === 0) return { lines: [], hidden: blocks.length }
   if (blocks.reduce((n, b) => n + allLines(b).length, 0) <= o.maxRows) return { lines: blocks.flatMap(allLines), hidden: 0 }
   // Which workers: all when every header fits, else as many headers as fit beside the `+N more` row (at least one).
@@ -385,7 +388,7 @@ export const KEEP_DEAD_S = 300 // how long a dead worker's stop time is remember
  * `'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other'`):
  * - `retire`: the process ends (`prompt_input_exit` /exit, ctrl+c; `logout`; `other` -p finish or a signal).
  * - `continue`: the process goes on under a new session id and no `session.start` fires (`clear`, `resume`),
- *   so the loop keeps running and its state stays: `expanded` survives, and the snapshot and `deadAt`
+ *   so the loop keeps running and its state stays: `expandedKeys` survives, and the snapshot and `deadAt`
  *   survive so an old exit is not toasted again.
  * An unknown future reason continues: a timer of a process that is ending dies with it anyway.
  */
@@ -433,4 +436,19 @@ export async function findHarnessRoot(cwd: string, exists: (path: string) => Pro
     if (await exists(`${base}/.git`)) return hit
   }
   return (await exists(`${cwd.replace(/\/+$/, '')}/.harness/asks`)) ? cwd : null
+}
+
+/** The expanded keys that still name a listed worker: the pruning after each poll. */
+export function pruneExpanded(keys: readonly string[], workers: readonly Worker[]): string[] {
+  return keys.filter(k => workers.some(w => w.key === k))
+}
+
+/** `keys` with `key` flipped in or out. */
+export function toggleKey(keys: readonly string[], key: string): string[] {
+  return keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key]
+}
+
+/** A stored `expanded` value as a key list: the host keeps atoms across a reload, so a value of any older shape is read as none. */
+export function asKeys(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []
 }
