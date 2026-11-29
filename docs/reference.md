@@ -65,12 +65,13 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 
 `harness help`, `--help`, `-h`는 usage를 stdout에 출력하고 exit 0입니다(`-C <dir>` 뒤에서도 같습니다). `harness`를 인자 없이 실행하거나 모르는 명령을 주면 usage를 stderr에 출력하고 exit 1입니다. 전체 usage는 다음 명령을 보여 줍니다(`init`, `ask`, `wait`, `watch`, `open-watch`, `report`, `status`, `metrics`, `wiki-lint`, `close`, `lane`). exit code는 `bin/harness` 머리 주석에 있습니다(`ask`/`report` 0-5, `wait` 0·3·4). 작업 폴더에서 한 ask와 close도 주 폴더에 `.harness/asks`가 있으면 그 `progress.jsonl`에 `lane` 필드를 달고 함께 기록됩니다. `lane` 값은 브랜치가 `feat|fix|docs/<n>-*` 꼴이면(`<n>`은 숫자로 시작하고 뒤에 `-`가 하나라도 있어야 합니다) 접두사와 첫 `-` 사이의 글자입니다. `feat/12abc-x`면 `12abc`입니다. 그 밖의 브랜치나 detached HEAD면 폴더 이름입니다. 그래서 `harness lane rm` 뒤에도 `harness metrics`에 남습니다.
 
-### `harness status --json [--all]`
+### `harness status --json [--all] [--recent N]`
 
 작업 폴더의 워커 상태를 JSON 문서 하나로 stdout에 출력합니다. 읽기만 하며 아무것도 만들거나 고치거나 잠그지 않으므로 워커가 도는 중에도 안전합니다. 플래그가 없는 `harness status`의 출력은 그대로입니다. 폴더 셋 기준 실행 시간은 약 0.15초입니다.
 
 - `--json`: 현재 폴더의 문서를 출력합니다.
 - `--all`: `git worktree list`의 폴더 중 `.harness/asks/`가 있는 폴더를 모두 담습니다. 주 폴더가 먼저입니다. `--json` 없이 `--all`만 주면 usage 오류(exit 1)입니다.
+- `--recent N`: 최상위에 `recent` 배열을 더합니다(아래 표). `--json --all`과 함께만 쓸 수 있고, 그렇지 않거나 `N`이 양의 정수가 아니면 usage 오류(exit 1)입니다. 이 옵션이 없으면 문서는 그대로입니다.
 - 상태 파일이 깨졌거나 쓰는 중이면 읽을 수 있는 값만 담고 나머지는 `null`로 둡니다. exit 코드는 0입니다.
 
 문서 모양은 `{"version":1,"generated_at":N,"folders":[…]}`이고, 전체 예는 `tests/fixtures/status-v1.json`입니다.
@@ -101,6 +102,21 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 | `verify` | string\|null | 세 상태 모두 스트림의 Stop hook 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null` |
 | `exit` | object\|null | 상태가 `exited`일 때만 `{rc, result, cost_usd, duration_s, verdict}`. `running`과 `dead`는 `null` |
 | `exit.verdict` | string\|null | reviewer가 `exited`이고 `.harness/reports/reviewer.md`가 `.current`보다 오래되지 않았으며 마지막 비어 있지 않은 줄이 정확히 `VERDICT: PASS` 또는 `VERDICT: FAIL`일 때 `PASS` 또는 `FAIL`. 그 밖에는 줄 끝의 CR을 포함해 `null` |
+
+`recent`는 끝난 실행 가운데 가장 새로운 `N`개를 새것부터 담은 배열입니다. 주 폴더의 `.harness/progress.jsonl` 끝에서 읽으며, 작업 폴더의 실행도 끝날 때 그 파일에 복사되므로 한 번씩만 나옵니다. 모양은 `tests/fixtures/status-v1-recent.json`입니다.
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `recent[].ts` | string | 기록 시각(UTC, ISO 8601) |
+| `recent[].agent` | string | 역할 |
+| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 `#<lane>`, 주 폴더는 `main` |
+| `recent[].exit` | number\|null | ask의 exit code |
+| `recent[].verify` | string\|null | implementer의 검증 결과. 그 밖의 역할은 `null` |
+| `recent[].dur_s` | number\|null | 실행 시간(초) |
+| `recent[].summary` | string\|null | 보고서 제목 줄 |
+| `recent[].title_ko`, `steps`, `step` | | 위 워커 필드와 같은 뜻이며, 실행이 끝날 때 한 번 계산해 `progress.jsonl` 행에 기록한 값입니다. 이 필드가 생기기 전의 행은 `null`, `[]`, `null`입니다 |
+
+`progress.jsonl`의 ask 행은 `title_ko`, `steps`, `step`을 더 가집니다. 값은 `harness status --json`과 같은 코드로 끝날 때 계산합니다. 브리프에 `## Steps`가 없으면 `steps`는 `[]`, 표시가 없으면 `step`은 `null`입니다.
 
 상태 규칙은 다음 순서로 정합니다.
 

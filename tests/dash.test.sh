@@ -689,6 +689,64 @@ sj status --json
 jq -S --arg p "$P" '.folders[0].path = "/FIXTURE"' <<<"$OUT" > "$WORK/gold.out"
 if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/gold.out" "$GOLD"; fi
 check "golden: status --json equals tests/fixtures/status-v1.json" cmp -s "$WORK/gold.out" "$GOLD"
+# ---- --recent N (#338): the newest finished runs from the primary progress.jsonl, top-level `recent` ----
+setup
+git init -q -b main . && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+RP=$(pwd -P)
+RW="$RP/../lane-rc-$$"; WORKS="$WORKS $RW"
+git worktree add -q -b feat/21-x "$RW" && mkdir -p "$RW/.harness/asks"
+RW=$(cd "$RW" && pwd -P)
+S2='[{"n":1,"text":"Read it","ko":"읽기"},{"n":2,"text":"Do it","ko":null}]'
+{
+  echo '{"ts":"2026-11-29T01:00:00Z","agent":"analyst","exit":0,"dur_s":60,"summary":"old row"}'
+  echo '{"ts":"2026-11-29T02:00:00Z","event":"close","role":"implementer","reason":"x"}'
+  echo '{"ts":"2026-11-29T03:00:00Z","agent":"reviewer","exit":0,"verify":null,"dur_s":220,"summary":"review it","title_ko":"리뷰","steps":[],"step":null}'
+  jq -n -c --argjson s "$S2" '{ts:"2026-11-29T04:00:00Z",agent:"implementer",exit:5,verify:"fail",dur_s:400,summary:"lane work",lane:"21",title_ko:"작업",steps:$s,step:2}'
+  jq -n -c --argjson s "$S2" '{ts:"2026-11-29T05:00:00Z",agent:"implementer",exit:0,verify:"pass",dur_s:900,summary:"main work",title_ko:"본작업",steps:$s,step:1}'
+} > .harness/progress.jsonl
+cp .harness/progress.jsonl "$WORK/prog.before"
+printf '{"ts":"2026-11-29T04:00:00Z","agent":"implementer","exit":5,"dur_s":400,"summary":"lane work"}\n' > "$RW/.harness/progress.jsonl"
+sj status --json --all --recent 2
+check "--recent 2: exit 0" [ "$RC" -eq 0 ]
+check "--recent 2: stderr empty" [ ! -s "$WORK/sj.err" ]
+check "--recent 2: version 1, folders still there" jqt '.version == 1 and (.folders | length) == 2' <<<"$OUT"
+check "--recent 2: newest two, newest first, lane tag, no duplicate" jqt '.recent | map({ts, agent, folder, exit, verify, dur_s, summary, title_ko, step}) == [
+  {ts:"2026-11-29T05:00:00Z",agent:"implementer",folder:"main",exit:0,verify:"pass",dur_s:900,summary:"main work",title_ko:"본작업",step:1},
+  {ts:"2026-11-29T04:00:00Z",agent:"implementer",folder:"#21",exit:5,verify:"fail",dur_s:400,summary:"lane work",title_ko:"작업",step:2}]' <<<"$OUT"
+check "--recent 2: steps carried" jqt --argjson s "$S2" '.recent[0].steps == $s' <<<"$OUT"
+sj status --json --all --recent 10
+check "--recent 10: close events skipped, 4 runs" jqt '(.recent | length) == 4 and ([.recent[].agent] == ["implementer","implementer","reviewer","analyst"])' <<<"$OUT"
+check "--recent: old row has null/empty step fields" jqt '.recent[3] | .title_ko == null and .steps == [] and .step == null and .verify == null and .folder == "main"' <<<"$OUT"
+sj status --json --all --recent 1
+check "--recent 1: one item" jqt '.recent | length == 1' <<<"$OUT"
+sj -C "$RW" status --json --all --recent 1
+check "--recent from a lane: reads the primary file" jqt '.recent[0].summary == "main work"' <<<"$OUT"
+check "--recent writes nothing" cmp -s "$WORK/prog.before" .harness/progress.jsonl
+sj status --json --all
+check "no --recent: no recent key" jqt 'has("recent") | not' <<<"$OUT"
+for bad in "--recent" "--recent 0" "--recent -1" "--recent abc" "--recent 2x" "--recent 1.5"; do
+  sj status --json --all $bad
+  check "bad '$bad': exit 1" [ "$RC" -eq 1 ]
+  check "bad '$bad': no stdout" [ -z "$OUT" ]
+  check "bad '$bad': usage on stderr" grep -q '^usage' "$WORK/sj.err"
+done
+sj status --json --recent 2
+check "--recent without --all: usage error: exit 1" [ "$RC" -eq 1 ]
+check "--recent without --all: usage error: no stdout" [ -z "$OUT" ]
+sj status --all --recent 2
+check "--recent without --json: usage error: exit 1" [ "$RC" -eq 1 ]
+check "--recent without --json: usage error: no stdout" [ -z "$OUT" ]
+sj status --recent 2
+check "--recent alone: usage error: exit 1" [ "$RC" -eq 1 ]
+check "--recent alone: usage error: no stdout" [ -z "$OUT" ]
+# golden: the recent document (paths normalised) is a second checked-in file; status-v1.json stays recent-free
+RGOLD="$HERE/fixtures/status-v1-recent.json"
+sj status --json --all --recent 3
+jq -S --arg p "$RP" --arg w "$RW" '.folders[0].path = "/FIXTURE" | .folders[1].path = "/FIXTURE-LANE"' <<<"$OUT" > "$WORK/rgold.out"
+if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/rgold.out" "$RGOLD"; fi
+check "golden: status --json --all --recent 3 equals tests/fixtures/status-v1-recent.json" cmp -s "$WORK/rgold.out" "$RGOLD"
+check "golden: status-v1.json has no recent" jqt 'has("recent") | not' < "$GOLD"
+
 kill $SJ_LIVE $SJ_LIVE2 2>/dev/null; wait $SJ_LIVE $SJ_LIVE2 2>/dev/null
 
 echo "dash: $pass passed, $fail failed"

@@ -91,7 +91,7 @@ num_or_null() { case "${1:-}" in ''|*[!0-9]*) echo null ;; *) echo "$1" ;; esac;
 record_progress() {
   local agent=$1 text=$2 rc=$3 t0=$4 hb=$5 out=$6 cb=
   local report="$REPORT_DIR/$agent.md" vj=.harness/verify/implementer.json rmt
-  local now ts stamp ha sess ca status="" summary="" verify="" logf n brief sha="" va="" hl='{}' line
+  local now ts stamp ha sess ca status="" summary="" verify="" logf n brief sha="" va="" hl='{}' line sf
   now=$(date +%s)
   # a report older than this ask is a previous ask's (this one died before archiving it)
   if [ -f "$report" ]; then rmt=$(file_mtime "$report") && [ "$rmt" -ge "$t0" ] || report=/dev/null.none; fi
@@ -104,6 +104,7 @@ record_progress() {
   ca=$(printf '%s' "$hl" | jq -r '.ctx_after // empty' 2>/dev/null)
   cb=$(sed -n 's/^ctx_before=//p' "$ASK_DIR/$agent.run" 2>/dev/null | head -n 1)
   hl=$(printf '%s' "$hl" | jq -c 'del(.session, .ctx_after)' 2>/dev/null) || hl='{}'
+  sf=$(dash_step_fields "$agent")   # title_ko, steps, step: computed once here, status --json --all --recent reads them back
   if [ -f "$report" ]; then
     status=$(sed -n 's/^status: *//p' "$report" | head -n 1)
     summary=$(sed -n 's/^# *//p' "$report" | head -n 1)
@@ -151,11 +152,11 @@ record_progress() {
     --argjson exit "$rc" --arg verify "$verify" --argjson dur "$((now - t0))" \
     --arg hb "$hb" --arg ha "$ha" --argjson cb "$(num_or_null "$cb")" --argjson ca "$(num_or_null "$ca")" \
     --arg status "$status" --arg summary "$summary" --arg sha "$sha" --argjson va "$(num_or_null "$va")" \
-    --argjson hl "$hl" --argjson nl "${ASK_NOLANE:-0}" '
+    --argjson hl "$hl" --argjson nl "${ASK_NOLANE:-0}" --argjson sf "$sf" '
     def nz: if . == "" then null else . end;
     {ts: $ts, agent: $agent, session: ($session | nz), instr: $instr, exit: $exit,
      verify: ($verify | nz), verify_attempts: $va, dur_s: $dur, head_before: ($hb | nz), head_after: ($ha | nz),
-     ctx_before: $cb, ctx_after: $ca, status: ($status | nz), summary: ($summary | nz), report_sha: ($sha | nz)} + (if $nl == 1 then {no_lane: true} else {} end) + $hl') || return 1
+     ctx_before: $cb, ctx_after: $ca, status: ($status | nz), summary: ($summary | nz), report_sha: ($sha | nz)} + (if $nl == 1 then {no_lane: true} else {} end) + $hl + $sf') || return 1
   printf '%s\n' "$line" >> "$JSONL" || return 1
 
   rotate_logs "$logf"
@@ -508,12 +509,20 @@ cmd_report() {
 }
 
 cmd_status() {
-  local json=0 all=0 a
-  for a in "$@"; do
-    case "$a" in --json) json=1 ;; --all) all=1 ;; -*) usage ;; esac
+  local json=0 all=0 recent="" a
+  while [ $# -gt 0 ]; do
+    a=$1; shift
+    case "$a" in
+      --json) json=1 ;;
+      --all) all=1 ;;
+      --recent) [ $# -gt 0 ] || usage; recent=$1; shift
+        case "$recent" in ''|*[!0-9]*|0|0[0-9]*) usage ;; esac ;;
+      -*) usage ;;
+    esac
   done
   [ "$all" = 0 ] || [ "$json" = 1 ] || usage
-  if [ "$json" = 1 ]; then dash_status_json "$all"; return 0; fi
+  [ -z "$recent" ] || { [ "$json" = 1 ] && [ "$all" = 1 ]; } || usage
+  if [ "$json" = 1 ]; then dash_status_json "$all" "$recent"; return 0; fi
   for a in $AGENTS; do hl_status_line "$a" status; done
 }
 
