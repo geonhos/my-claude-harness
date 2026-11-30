@@ -73,72 +73,155 @@ check "report unknown agent rc" [ "$RC" -eq 1 ]
 
 run
 
-# --- report: ## Notes -> `wiki` GitHub issues -------------------------------------------
+# --- report: ## Notes -> comments on the `wiki inbox` issue ----------------------------------
 export FAKE_GH_LOG=$(mktemp); GH_LOGS="$FAKE_GH_LOG"
 trap 'cd / && for d in $WORKS; do rm -rf "$d"; done; rm -f $GH_LOGS' EXIT
 GH_PATH="$HERE/fake-gh:$PATH"
 ghrun() { PATH="$GH_PATH" run "$@"; }
-creates() { grep -c '^issue create --label wiki ' "$FAKE_GH_LOG"; }
-# notes_case BODY — fresh checkout with a report whose Notes section is BODY, then `report analyst`
-notes_case() {
-  setup
-  : > "$FAKE_GH_LOG"; unset FAKE_GH_OPEN FAKE_GH_FAIL
+INBOX=387
+# fake gh state ($FAKE_GH_DIR): issues.tsv is the search index; created.tsv/comments-N.jsonl see tests/fake-gh/gh
+ISOAGO() { jq -nr --argjson d "$1" 'now - $d * 86400 | floor | todate'; }
+comments() { cat "$FAKE_GH_DIR/comments-${1:-$INBOX}.jsonl" 2>/dev/null; }
+lessons() { comments "${1:-$INBOX}" | jq -r 'select(.body | test("\nSource: ")) | .body | split("\n")[0]' | grep -c . ; }
+recurs() { comments "${1:-$INBOX}" | jq -r 'select(.body | startswith("recurred: ")) | .body' | grep -c . ; }
+posts() { grep -c '^issue comment ' "$FAKE_GH_LOG"; }
+creates() { grep -c '^issue create ' "$FAKE_GH_LOG"; }
+# seed_comment BODY [DAYS_AGO] — a comment already on the inbox
+seed_comment() { jq -n -c --arg b "$1" --arg t "$(ISOAGO "${2:-1}")" '{body: $b, createdAt: $t}' >> "$FAKE_GH_DIR/comments-$INBOX.jsonl"; }
+# gh_state — fresh fake gh: an open inbox #387 (created 10 days ago), no comments, unless NOINBOX is set
+gh_state() {
+  export FAKE_GH_DIR="$WORK/gh"; rm -rf "$FAKE_GH_DIR"; mkdir -p "$FAKE_GH_DIR"; : > "$FAKE_GH_DIR/issues.tsv"
+  if [ -z "${NOINBOX:-}" ]; then
+    printf '%s\twiki inbox\tOPEN\t%s\n' "$INBOX" "$(ISOAGO 10)" > "$FAKE_GH_DIR/issues.tsv"
+    : > "$FAKE_GH_DIR/comments-$INBOX.jsonl"
+  fi
+}
+# ask_case ASKID BODY — checkout (fresh unless KEEP) whose analyst report has Notes BODY, ask id ASKID
+ask_case() {
+  [ -n "${KEEP:-}" ] || { setup; : > "$FAKE_GH_LOG"; unset FAKE_GH_FAIL FAKE_GH_COMMENT_OK FAKE_GH_CREATE_FAIL; gh_state; }
   mkdir -p .harness/reports .harness/asks docs/wiki
   [ -n "${NOWIKI:-}" ] || : > docs/wiki/index.md
-  printf '1700000000-123-456 1700000000\n' > .harness/asks/analyst.current
-  printf '# analyst report\nstatus: done\n## Notes\n%b## Open questions\n- none\n' "$1" > .harness/reports/analyst.md
+  printf '%s 1700000000\n' "$1" > .harness/asks/analyst.current
+  printf '# analyst report\nstatus: done\n## Notes\n%b## Open questions\n- none\n' "$2" > .harness/reports/analyst.md
   fin analyst; ghrun report analyst
 }
+# notes_case BODY — fresh checkout, ask 1700000000-123-456, then `report analyst`
+notes_case() { ask_case 1700000000-123-456 "$1"; }
+
 notes_case '- stat -f is GNU-hostile (bin/harness:815)\n- vague claim with no proof\n- fixed in commit 79a1964\n'
 check "notes rc" [ "$RC" -eq 0 ]
-check "notes: one issue per evidence bullet" [ "$(creates)" -eq 2 ]
-check "notes: summary line" grep -q '^wiki: 2 issues filed with label wiki' <<<"$OUT"
-check "notes: title is the bullet" grep -q -- '--title stat -f is GNU-hostile (bin/harness:815)' "$FAKE_GH_LOG"
-check "notes: no-evidence bullet not filed" not grep -q 'vague claim' "$FAKE_GH_LOG"
+check "notes: one comment per evidence bullet" [ "$(lessons)" -eq 2 ]
+check "notes: no issue created, inbox exists" [ "$(creates)" -eq 0 ]
+check "notes: summary line" grep -qx 'wiki: inbox #387: 2 lesson(s) added, 0 recurred (2 untriaged, 10 days since triage)' <<<"$OUT"
+check "notes: comment first line is the bullet" [ "$(comments | jq -r '.body | split("\n")[0]' | head -n 1)" = 'stat -f is GNU-hostile (bin/harness:815)' ]
+check "notes: no-evidence bullet not posted" not grep -q 'vague claim' "$FAKE_GH_DIR/comments-$INBOX.jsonl"
 check "notes: warns on dropped bullet" grep -q 'dropped 1 Notes bullet' <<<"$OUT"
-check "notes: body has source line" grep -q 'Source: analyst ask 1700000000-123-456, ' "$FAKE_GH_LOG"
+check "notes: comment has source line" grep -q 'Source: analyst ask 1700000000-123-456, ' "$FAKE_GH_DIR/comments-$INBOX.jsonl"
+check "notes: inbox found by title, comments read with issue view" grep -q "^issue view $INBOX --json comments" "$FAKE_GH_LOG"
+check "notes: comment body goes by --body-file" grep -q "^issue comment $INBOX --body-file " "$FAKE_GH_LOG"
 
-# title cut at 70 chars
+# a. same ask collected twice (ask, then report; #383): exactly one lesson comment, no recurred line
+notes_case '- seen in bin/harness:1\n'
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "re-collection: one lesson comment" [ "$(lessons)" -eq 1 ]
+check "re-collection: no recurred line" [ "$(recurs)" -eq 0 ]
+check "re-collection: one comment posted in total" [ "$(posts)" -eq 1 ]
+check "re-collection: summary still printed, nothing added" grep -qx 'wiki: inbox #387: 0 lesson(s) added, 0 recurred (1 untriaged, 10 days since triage)' <<<"$OUT"
+
+# b. same title from a second ask: one lesson comment + one recurred line; a repeat of that ask adds nothing
+notes_case '- seen in bin/harness:1\n'
+KEEP=1 ask_case 1700000001-9-9 '- seen in bin/harness:1\n'
+check "recurrence: lesson comment of the first ask only" [ "$(lessons)" -eq 1 ]
+check "recurrence: one recurred line" [ "$(recurs)" -eq 1 ]
+check "recurrence: line text" [ "$(comments | jq -r 'select(.body | startswith("recurred: ")) | .body')" = 'recurred: seen in bin/harness:1 (1700000001-9-9)' ]
+check "recurrence: summary counts it" grep -qx 'wiki: inbox #387: 0 lesson(s) added, 1 recurred (1 untriaged, 10 days since triage)' <<<"$OUT"
+KEEP=1 ask_case 1700000001-9-9 '- seen in bin/harness:1\n'
+check "recurrence: third collection adds no comment" [ "$(posts)" -eq 2 ]
+check "recurrence: third collection adds no recurred line" [ "$(recurs)" -eq 1 ]
+KEEP=1 ask_case 1700000002-9-9 '- seen in bin/harness:1\n'
+check "recurrence: a third ask adds its own recurred line" [ "$(recurs)" -eq 2 ]
+
+# c. no open inbox: one is created (label wiki, title wiki inbox) and takes the lesson
+NOINBOX=1 notes_case '- seen in bin/harness:1\n'
+check "no inbox: rc 0" [ "$RC" -eq 0 ]
+check "no inbox: one issue created" [ "$(creates)" -eq 1 ]
+check "no inbox: label and title" grep -q '^issue create --title wiki inbox --label wiki ' "$FAKE_GH_LOG"
+check "no inbox: lesson lands in the new inbox (#900)" [ "$(lessons 900)" -eq 1 ]
+check "no inbox: summary names the new inbox, 0 days" grep -qx 'wiki: inbox #900: 1 lesson(s) added, 0 recurred (1 untriaged, 0 days since triage)' <<<"$OUT"
+# a closed `wiki inbox` is not the inbox
+setup; : > "$FAKE_GH_LOG"; NOINBOX=1 gh_state; printf '387\twiki inbox\tCLOSED\t%s\n' "$(ISOAGO 3)" > "$FAKE_GH_DIR/issues.tsv"
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "closed inbox: a new one is created" [ "$(creates)" -eq 1 ]
+
+# d. legacy per-Note wiki issue with the same title: ignored, gets no comment, does not suppress the lesson
+setup; : > "$FAKE_GH_LOG"; gh_state
+# listed first, as the lowest open `wiki` issue would be
+{ printf '12\tseen in bin/harness:1\tOPEN\t%s\n' "$(ISOAGO 20)"; cat "$FAKE_GH_DIR/issues.tsv"; } > "$FAKE_GH_DIR/i.tmp" && mv "$FAKE_GH_DIR/i.tmp" "$FAKE_GH_DIR/issues.tsv"; : > "$FAKE_GH_DIR/comments-12.jsonl"
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "legacy issue: lesson posted to the inbox" [ "$(lessons)" -eq 1 ]
+check "legacy issue: no comment on it" [ "$(comments 12 | grep -c .)" -eq 0 ]
+check "legacy issue: no issue created" [ "$(creates)" -eq 0 ]
+# only the exact title is the inbox: with no inbox, an open "wiki inbox (2)" is not taken
+setup; : > "$FAKE_GH_LOG"; NOINBOX=1 gh_state
+printf '5\twiki inbox (2)\tOPEN\t%s\n' "$(ISOAGO 2)" >> "$FAKE_GH_DIR/issues.tsv"
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "exact title: wiki inbox (2) is not taken, a new inbox is created" [ "$(creates)" -eq 1 ]
+check "exact title: wiki inbox (2) gets nothing" [ "$(comments 5 | grep -c .)" -eq 0 ]
+
+# e. summary line: K and D with and without a `triaged ` checkpoint
+setup; : > "$FAKE_GH_LOG"; gh_state
+seed_comment $'old lesson one (bin/harness:2)\n\nSource: analyst ask 1600000000-1-1, 2026-11-01' 9
+seed_comment $'old lesson two (bin/harness:3)\n\nSource: analyst ask 1600000000-1-1, 2026-11-01' 8
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "summary, no checkpoint: K counts every lesson, D from the inbox creation" grep -qx 'wiki: inbox #387: 1 lesson(s) added, 0 recurred (3 untriaged, 10 days since triage)' <<<"$OUT"
+setup; : > "$FAKE_GH_LOG"; gh_state
+seed_comment $'before checkpoint (bin/harness:2)\n\nSource: analyst ask 1600000000-1-1, 2026-11-01' 9
+seed_comment 'triaged 2026-11-21: promoted none, dropped 1' 6
+seed_comment $'after checkpoint (bin/harness:3)\n\nSource: analyst ask 1600000000-1-1, 2026-11-25' 3
+seed_comment 'recurred: after checkpoint (bin/harness:3) (1600000009-1-1)' 2
+KEEP=1 notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'
+check "summary, checkpoint: K counts lessons after it (recurred lines excluded), D from the checkpoint" grep -qx 'wiki: inbox #387: 2 lesson(s) added, 0 recurred (3 untriaged, 6 days since triage)' <<<"$OUT"
+seed_comment 'triaged 2026-11-30: all done' 0
+KEEP=1 ask_case 1700000000-123-456 '- seen in bin/harness:1\n'
+check "summary: the newest checkpoint wins" grep -qx 'wiki: inbox #387: 0 lesson(s) added, 0 recurred (0 untriaged, 0 days since triage)' <<<"$OUT"
+
+# f. status texts are dropped, lessons are kept
+notes_case '- Commit a622bba on feat/305-workers-mod, pushed (new remote branch, upstream set). One commit; no PR opened.\n- Commits: d1c2e39 (refactor open-watch), 6bd0c71 (feat status --json). Pushed: origin/feat/305-worker-status (new branch, tracking set). No PR opened.\n- commit 3b6c506 pushed to origin/feat/300-repo-readme-move-checkout-how (succeeded); no PR opened\n'
+check "status texts: gh not called" [ ! -s "$FAKE_GH_LOG" ]
+check "status texts: warns on 3 dropped" grep -q 'dropped 3 Notes bullet' <<<"$OUT"
+notes_case '- Turning a 1:1 map into flatMap silently breaks every index taken from the source array (here findIndex on w.steps, used to slice the flattened lines): model.ts:399-400 at 12468e9.\n- stat -f is GNU-hostile (bin/harness:815)\n'
+check "lessons stay: both posted" [ "$(lessons)" -eq 2 ]
+
+# title cut at 70 chars (comment first line is the whole bullet; the title is what dedupe compares)
 L=$(printf 'x%.0s' $(seq 1 90))
 notes_case "- $L see bin/harness:1\n"
-check "notes: unbroken word cut at 70 chars + ellipsis" grep -q -- "--title $(printf 'x%.0s' $(seq 1 70))… --body" "$FAKE_GH_LOG"
-
-# title cut at a word/clause boundary, never mid-word (English and Korean)
+KEEP=1 ask_case 1700000009-1-1 "- $L see bin/harness:1\n"
+check "long bullet: recurred line carries the title cut at 70 chars + ellipsis" grep -q "recurred: $(printf 'x%.0s' $(seq 1 70))… (1700000009-1-1)" "$FAKE_GH_DIR/comments-$INBOX.jsonl"
 notes_case '- Hooks run in a fresh shell, so exported variables from the parent session are lost (bin/harness:9)\n'
-check "notes: english title cut at word boundary" grep -q -- '--title Hooks run in a fresh shell… --body' "$FAKE_GH_LOG"
+KEEP=1 ask_case 1700000009-1-1 '- Hooks run in a fresh shell, so exported variables from the parent session are lost (bin/harness:9)\n'
+check "long bullet: english title cut at a word boundary" grep -q 'recurred: Hooks run in a fresh shell… (1700000009-1-1)' "$FAKE_GH_DIR/comments-$INBOX.jsonl"
 notes_case '- 워커 세션은 부모 셸의 환경 변수를 물려받지 않으므로 헤드리스 실행기에서 명시적으로 넘겨야 하고 그렇지 않으면 값이 사라진다 (bin/harness:9)\n'
-check "notes: korean title ends with ellipsis" grep -q -- '--title .*… --body' "$FAKE_GH_LOG"
-check "notes: korean title cut at a space" grep -q -- '--title 워커 세션은 부모 셸의 환경 변수를 물려받지 않으므로 헤드리스 실행기에서 명시적으로 넘겨야 하고 그렇지 않으면 값이 사라진다… --body' "$FAKE_GH_LOG"
+KEEP=1 ask_case 1700000009-1-1 '- 워커 세션은 부모 셸의 환경 변수를 물려받지 않으므로 헤드리스 실행기에서 명시적으로 넘겨야 하고 그렇지 않으면 값이 사라진다 (bin/harness:9)\n'
+check "long bullet: korean title cut at a space with ellipsis" grep -q 'recurred: 워커 세션은 부모 셸의 환경 변수를 물려받지 않으므로 헤드리스 실행기에서 명시적으로 넘겨야 하고 그렇지 않으면 값이 사라진다… (1700000009-1-1)' "$FAKE_GH_DIR/comments-$INBOX.jsonl"
 
 # status-only bullets are dropped, lessons kept
 notes_case '- Commit 34f73c6, 7 files, +79/-14, pushed; PR not opened.\n- seen in bin/harness:1\n'
-check "notes status: only the lesson filed" [ "$(creates)" -eq 1 ]
-check "notes status: status bullet not filed" not grep -q '34f73c6' "$FAKE_GH_LOG"
+check "notes status: only the lesson posted" [ "$(lessons)" -eq 1 ]
+check "notes status: status bullet not posted" not grep -q '34f73c6' "$FAKE_GH_DIR/comments-$INBOX.jsonl"
 check "notes status: warns on dropped bullet" grep -q 'dropped 1 Notes bullet' <<<"$OUT"
 notes_case '- Commit 34f73c6, 7 files, +79/-14, pushed; PR not opened.\n'
 check "notes status only: gh not called" [ ! -s "$FAKE_GH_LOG" ]
 
-# same title twice in one report -> one issue
+# same title twice in one report -> one comment, no recurred line
 notes_case '- seen in bin/harness:1\n- seen in bin/harness:1\n'
-check "notes same title twice: one issue" [ "$(creates)" -eq 1 ]
-check "notes same title twice: counts skip" grep -q '^wiki: 1 issue filed with label wiki (1 duplicate skipped)' <<<"$OUT"
+check "notes same title twice: one comment" [ "$(lessons)" -eq 1 ]
+check "notes same title twice: no recurred line" [ "$(recurs)" -eq 0 ]
+check "notes same title twice: summary counts one" grep -q '^wiki: inbox #387: 1 lesson(s) added, 0 recurred' <<<"$OUT"
 
-# closed duplicate -> skipped; list asks for all states
-setup; : > "$FAKE_GH_LOG"
-mkdir -p .harness/reports .harness/asks docs/wiki; : > docs/wiki/index.md; printf '1700000000-1-1 1700000000\n' > .harness/asks/analyst.current
-printf '# analyst report\nstatus: done\n## Notes\n- seen in bin/harness:1\n' > .harness/reports/analyst.md
-fin analyst; FAKE_GH_CLOSED='seen in bin/harness:1' ghrun report analyst
-check "notes closed dup: not filed" [ "$(creates)" -eq 0 ]
-check "notes closed dup: list covers all states" grep -q '^issue list --label wiki --state all' "$FAKE_GH_LOG"
-
-# duplicate: same title already open with label wiki
-setup; : > "$FAKE_GH_LOG"
-mkdir -p .harness/reports .harness/asks docs/wiki; : > docs/wiki/index.md; printf '1700000000-1-1 1700000000\n' > .harness/asks/analyst.current
-printf '# analyst report\nstatus: done\n## Notes\n- seen in bin/harness:1\n- other in bin/harness:2\n' > .harness/reports/analyst.md
-fin analyst; FAKE_GH_OPEN='seen in bin/harness:1' ghrun report analyst
-check "notes dup: only the new bullet filed" [ "$(creates)" -eq 1 ]
-check "notes dup: list asked for wiki label" grep -q '^issue list --label wiki' "$FAKE_GH_LOG"
-check "notes dup: summary counts skip" grep -q '^wiki: 1 issue filed with label wiki (1 duplicate skipped)' <<<"$OUT"
+# lesson text with backticks, quotes and $ reaches the comment unchanged
+notes_case '- a `cmd` with "quotes", '"'"'single'"'"' and $HOME in bin/harness:4\n'
+check "special characters: body intact" [ "$(comments | jq -r '.body | split("\n")[0]')" = 'a `cmd` with "quotes", '"'"'single'"'"' and $HOME in bin/harness:4' ]
 
 # gh failing: one warning, ask output and rc intact
 notes_case '- seen in bin/harness:1\n'; : > "$FAKE_GH_LOG"
@@ -157,14 +240,22 @@ notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'; : > "$FAKE_GH_L
 fin analyst; FAKE_GH_FAIL=1 ghrun report analyst
 check "notes wiki gh fail: warning names the count" grep -q 'harness: wiki: .*2 Notes bullet(s) not filed.*remain in the report' <<<"$OUT"
 check "notes wiki gh fail: rc 0" [ "$RC" -eq 0 ]
-# create fails after one success: K = n - made - skipped (4 bullets, 1 made, 1 duplicate -> 2 left); the loop stops
-FAKE_GH_CREATE_OK=1 notes_case '- seen in bin/harness:1\n- seen in bin/harness:1\n- second in bin/harness:2\n- third in bin/harness:3\n'
-check "notes create fails: warning counts the bullets left (2)" grep -q 'gh issue create failed; 2 Notes bullet(s) not filed' <<<"$OUT"
-check "notes create fails: no create after the failed one (2 attempts)" [ "$(creates)" -eq 2 ]
-check "notes create fails: rc 0" [ "$RC" -eq 0 ]
-# docs/wiki/index.md, working gh: filed as before
+# comment fails after one success: n - made - recurred - skipped (4 bullets, 1 made, 1 duplicate -> 2 left); the loop stops
+setup; : > "$FAKE_GH_LOG"; gh_state
+FAKE_GH_COMMENT_OK=1 KEEP=1 notes_case '- seen in bin/harness:1\n- seen in bin/harness:1\n- second in bin/harness:2\n- third in bin/harness:3\n'
+check "notes comment fails: warning counts the bullets left (2)" grep -q 'gh issue comment failed; 2 Notes bullet(s) not filed' <<<"$OUT"
+check "notes comment fails: no comment after the failed one (2 attempts)" [ "$(posts)" -eq 2 ]
+check "notes comment fails: rc 0" [ "$RC" -eq 0 ]
+check "notes comment fails: summary still printed" grep -q '^wiki: inbox #387: 1 lesson(s) added' <<<"$OUT"
+# inbox creation fails
+setup; : > "$FAKE_GH_LOG"; NOINBOX=1 gh_state
+FAKE_GH_CREATE_FAIL=1 KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "inbox create fails: rc 0" [ "$RC" -eq 0 ]
+check "inbox create fails: no comment attempted" [ "$(posts)" -eq 0 ]
+check "inbox create fails: warns once" [ "$(grep -c 'gh issue create failed' <<<"$OUT")" -eq 1 ]
+# docs/wiki/index.md, working gh: posted as before
 notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'
-check "notes wiki: two issues filed" [ "$(creates)" -eq 2 ]
+check "notes wiki: two lessons posted" [ "$(lessons)" -eq 2 ]
 check "notes wiki: no-wiki line absent" not grep -q 'no docs/wiki here' <<<"$OUT"
 
 # gh missing: PATH holds only the tools harness needs, no gh
@@ -188,25 +279,25 @@ notes_case ''
 check "empty Notes: gh not called" [ ! -s "$FAKE_GH_LOG" ]
 
 # reviewer: Notes before VERDICT
-setup; : > "$FAKE_GH_LOG"
+setup; : > "$FAKE_GH_LOG"; gh_state
 mkdir -p .harness/reports .harness/asks docs/wiki; : > docs/wiki/index.md
 printf '1700000001-1-2 1700000001\n' > .harness/asks/reviewer.current
 printf '# reviewer report\nstatus: done\n## Notes\n- race seen in .harness/progress.jsonl\nVERDICT: PASS\n' > .harness/reports/reviewer.md
 fin reviewer; ghrun report reviewer
 check "notes before VERDICT: rc 0" [ "$RC" -eq 0 ]
-check "notes reviewer filed" [ "$(creates)" -eq 1 ]
+check "notes reviewer posted" [ "$(lessons)" -eq 1 ]
 check "reviewer VERDICT still last line" [ "$(printf '%s\n' "$OUT" | tail -1)" = "VERDICT: PASS" ]
 
 # continuation lines, evidence strictness, no ask-id
 notes_case '- wrapped lesson that\n  cites tests/x.sh:42 on the next line\n'
-check "notes continuation joined" grep -q 'that cites tests/x.sh:42' "$FAKE_GH_LOG"
+check "notes continuation joined" grep -q "that cites tests/x.sh:42" "$FAKE_GH_DIR/comments-$INBOX.jsonl"
 for ok in 'see 1700000000-123-456' 'bin/harness:815' 'foo.sh:12' 'stale cache, commit 79a1964' 'stale cache, commit deadbee1' 'in .harness/progress.jsonl' 'see run.log'; do
   notes_case "- $ok\n"
-  check "evidence accepted: $ok" [ "$(creates)" -eq 1 ]
+  check "evidence accepted: $ok" [ "$(lessons)" -eq 1 ]
 done
 for bad in 'step:2' 'host:8080' 'about 12345678 items' 'deadbeef word' 'abcdefabc' 'v1.2 notes'; do
   notes_case "- $bad\n"
-  check "evidence rejected: $bad" [ "$(creates)" -eq 0 ]
+  check "evidence rejected: $bad" [ "$(lessons)" -eq 0 ]
 done
 notes_case '- x\n'; : > "$FAKE_GH_LOG"
 notes_case '- see bin/harness:1\n'; : > "$FAKE_GH_LOG"

@@ -52,7 +52,7 @@ you otherwise.
   the implementer's lint/test. After a FAIL send the findings to the implementer and
   `/review` again, however many rounds it takes; open the PR when the review passes. A PR whose last review is FAIL is never opened or called mergeable unless the user decides otherwise. Only
   Critical/Major findings fail a review; file the
-  reviewer's Minors with `gh issue create` before the PR.
+  reviewer's Minors with `gh issue create --label follow-up` before the PR, one issue per review round.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
   or `docs/superpowers/`; long drafts may sit in `.harness/` while working.
 - Decide what you can decide without asking and state it in the report. No
@@ -153,6 +153,7 @@ piece of work write one paragraph to `.harness/goal.md`; it appears at the top
 of the progress file.
 When a piece of work ends (its PR is open and reported), update `goal.md`, then end the report with one line
 suggesting `/clear`: the goal and progress file come back, and each later request re-reads less.
+Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
 
 ## Exit codes from `harness ask`
 
@@ -196,7 +197,11 @@ write the body to `.harness/pr.md` and run
 `gh pr create --title '...' --body-file .harness/pr.md`.
 
 Unhandled items become issues right away
-(`gh issue create --title '...' --body-file .harness/issue.md`).
+(`gh issue create --label follow-up --title '...' --body-file .harness/issue.md`); a flake record has `flake` in the title and a recurrence is a comment on it.
+- When you pick the next work or end a goal: close each `follow-up` issue with no comment or PR for 14 days as not planned, one-line reason.
+- Same moment: open a triage task when the newest `triaged ` comment on the `wiki inbox` issue (open, label `wiki`, exact title) is 7+ days old or 20+ lessons follow it;
+  with no `triaged ` comment, count all lessons and the days from the inbox's creation. Read it with `gh issue view <inbox> --json comments`; `recurred:` lines do not count;
+  `harness` will print `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)`.
 
 ## You may run directly
 

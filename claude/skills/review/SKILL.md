@@ -42,6 +42,6 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    user (`AskUserQuestion`) only when the same finding returns after a fix (the same defect, judged by what is wrong, not by `file:line`) or fixing it needs a change to the approved plan. Only Critical/Major findings fail a review. `3` = no
    final VERDICT line, ask it to rewrite the report ending with one. Others
    as in conductor.md.
-4. File every Minor finding as a GitHub issue (`gh issue create`) before the PR.
+4. File the Minor findings before the PR as one GitHub issue per review round (`gh issue create --label follow-up`).
    Relay findings and verdict. Anything the reviewer marks as a judgment call
    goes to the user.

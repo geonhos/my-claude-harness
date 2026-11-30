@@ -353,7 +353,10 @@ check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
 check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL only' "$REPO/claude/agents/reviewer.md"
 check "implement skill: review big tasks only" grep -qi 'big task' "$REPO/claude/skills/implement/SKILL.md"
 check "review skill: big task scope" grep -q 'big task' "$REPO/claude/skills/review/SKILL.md"
-check "conductor files Minors as issues before the PR" grep -q 'Minors with `gh issue create` before the PR' "$REPO/claude/agents/conductor.md"
+check "conductor files Minors as issues before the PR" grep -q 'Minors with `gh issue create --label follow-up` before the PR' "$REPO/claude/agents/conductor.md"
+check "review skill: Minors filed with --label follow-up" grep -qF -- '--label follow-up' "$REPO/claude/skills/review/SKILL.md"
+check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
+check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
 check "conductor: no PR on a FAIL review" grep -qF 'is never opened or called mergeable unless the user decides otherwise' "$REPO/claude/agents/conductor.md"
 check "review skill: no PR before a passing re-review" grep -qF 'before the PR is opened or called mergeable' "$REPO/claude/skills/review/SKILL.md"
 check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -qF 'however many rounds it takes; open the PR when the review passes' "$REPO/claude/agents/conductor.md"
@@ -427,14 +430,14 @@ mk_suites() {  # mk_suites DIR [failing|hanging]
   printf '#!/bin/bash\necho ok-a\n' > "$d/a.test.sh"
   printf '#!/bin/bash\necho ok-c\n' > "$d/c.test.sh"
   case "${2:-}" in
-    failing) printf '#!/bin/bash\necho boom-b\nexit 1\n' > "$d/b.test.sh" ;;
+    failing) printf '#!/bin/bash\necho boom-b\necho "FAIL [chk-b]: why"\nexit 1\n' > "$d/b.test.sh" ;;
     hanging) printf '#!/bin/bash\necho start-b\nsleep 60 &\necho $! > "%s/bg.pid"\nsleep 60 &\necho $! > "%s/fg.pid"\nwait\n' "$d" "$d" > "$d/b.test.sh" ;;
     *)       printf '#!/bin/bash\necho ok-b\n' > "$d/b.test.sh" ;;
   esac
 }
 run_runner() {  # run_runner DIR [ENV=VAL...] — sets RRC, output in DIR.out
   local d=$1; shift
-  env HARNESS_TESTS_DIR="$d" "$@" /bin/bash "$RUNNER" --test > "$d.out" 2>&1
+  env HARNESS_TESTS_DIR="$d" HARNESS_TEST_LOG="$d.log" "$@" /bin/bash "$RUNNER" --test > "$d.out" 2>&1
   echo $? > "$d.rc"
 }
 for mode in parallel serial; do
@@ -444,6 +447,7 @@ for mode in parallel serial; do
   check "runner $mode: all pass exits 0" [ "$RRC" -eq 0 ]
   check "runner $mode: all blocks printed" sh -c 'grep -q ok-a "$1" && grep -q ok-b "$1" && grep -q ok-c "$1"' _ "$D.out"
   check "runner $mode: no FAILED line when green" not_grep FAILED "$D.out"
+  check "runner $mode: no log when green" [ ! -e "$D.log" ]
 
   D=$ROOT/rn-fail-$mode; mk_suites "$D" failing
   start=$(date +%s)
@@ -453,6 +457,9 @@ for mode in parallel serial; do
   check "runner $mode: FAILED line names the suite" grep -qx 'FAILED suites: b' "$D.out"
   check "runner $mode: failing suite block printed" sh -c 'grep -q "boom-b" "$1" && grep -q "b FAILED (exit 1)" "$1"' _ "$D.out"
   check "runner $mode: other suites still printed" sh -c 'grep -q ok-a "$1" && grep -q ok-c "$1"' _ "$D.out"
+  check "runner $mode: failing suite output kept in the log" sh -c 'grep -q "boom-b" "$1" && grep -q "b FAILED (exit 1)" "$1" && ! grep -q ok-a "$1"' _ "$D.log"
+  check "runner $mode: FAIL line printed with suite name" grep -qx 'b: FAIL \[chk-b\]: why' "$D.out"
+  check "runner $mode: log path printed" grep -qx "Failing suite output: $D.log" "$D.out"
   check "runner $mode: failing run finishes quickly" [ $(( $(date +%s) - start )) -lt 20 ]
 
   D=$ROOT/rn-hang-$mode; mk_suites "$D" hanging
