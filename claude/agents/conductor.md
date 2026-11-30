@@ -199,8 +199,9 @@ write the body to `.harness/pr.md` and run
 Unhandled items become issues right away
 (`gh issue create --label follow-up --title '...' --body-file .harness/issue.md`); a flake record has `flake` in the title and a recurrence is a comment on it.
 - When you pick the next work or end a goal: close each `follow-up` issue with no comment or PR for 14 days as not planned, one-line reason.
-- Same moment: open a triage task when the newest `triaged ` comment on the `wiki inbox` issue is 7+ days old or 20+ lessons follow it
-  (`gh issue view <inbox> --json comments`; `recurred:` lines do not count; `harness` will print `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)`).
+- Same moment: open a triage task when the newest `triaged ` comment on the `wiki inbox` issue (open, label `wiki`, exact title) is 7+ days old or 20+ lessons follow it;
+  with no `triaged ` comment, count all lessons and the days from the inbox's creation. Read it with `gh issue view <inbox> --json comments`; `recurred:` lines do not count;
+  `harness` will print `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)`.
 
 ## You may run directly
 

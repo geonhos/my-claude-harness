@@ -7,7 +7,7 @@ verified_by: tests/install.test.sh
 ---
 # 0020: three issue kinds: task, follow-up, lesson
 
-**Context.** On 2026-11-30 the repo had 53 open issues: 33 labelled `wiki`, about 17 filed by the conductor (review Minors, flake records, follow-ups, reminders) and about 3 tasks the user asked for (design §1, the count before triage). The migration labels 21 issues `follow-up` (design §7): it includes 2 reminders and items first counted as tasks, so the two numbers differ. Of 84 closed `wiki` issues, 46 never became wiki content. One `wiki` issue was filed per report Note, with no scheduled reader, and #383 showed the same Note filed twice. The task list was buried under items nobody had asked for.
+**Context.** On 2026-11-30 the repo had 53 open issues: 33 labelled `wiki`. 21 conductor-filed issues were labelled `follow-up`: 8 review Minors, 3 flake records, 8 follow-ups and 2 reminders (design §7). Of 84 closed `wiki` issues, 46 never became wiki content. One `wiki` issue was filed per report Note, with no scheduled reader, and #383 showed the same Note filed twice. The task list was buried under items nobody had asked for.
 
 **Decision.** Decide the kind when the item is created; the first match wins.
 1. Text from a worker report's `## Notes` is a **lesson**: a comment on the one open issue titled exactly `wiki inbox` (label `wiki`). The inbox is never closed. `harness` files it; nobody files a lesson by hand as its own issue.
@@ -21,7 +21,7 @@ Lesson triage:
 - At about 90 comments the triager opens `wiki inbox (2)`, carries undecided lessons forward in one comment and renames the old issue.
 - Task list: `gh issue list --search "-label:wiki -label:follow-up"`.
 
-**Status.** Active. The prompts, skill and docs state this rule; `bin/harness` still files one `wiki`-label issue per Note until the code change (#383) lands, so until then triage those issues too. `AGENTS.md` ladder step 1 and `docs/wiki/index.md` say so; the #383 PR deletes that clause.
+**Status.** Active. The prompts, skill and docs state this rule; `bin/harness` still files one `wiki`-label issue per Note until the code change (#383) lands, so until then triage those issues too. `AGENTS.md` ladder step 1 and `docs/wiki/index.md:3` say so; `README.md:151` still says Notes become `wiki`-label issues, which is true until then. The #383 PR must update all three.
 
 **Consequences.**
 - Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md`; `tests/install.test.sh` checks the `--label follow-up` wording.
