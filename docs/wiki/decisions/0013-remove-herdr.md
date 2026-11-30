@@ -1,11 +1,13 @@
 ---
 type: decision
 status: active
-updated: 2026-11-27
-sources: [issue #67, issue #63 §8, decisions/0011-single-runner-headless.md, commit 74249a0, "#257", lib/harness-openwatch.sh:13-17, "#305"]
-verified_by: tests/headless.test.sh, tests/gate.test.sh, tests/install.test.sh, tests/openwatch.test.sh (herdr backend)
+updated: 2026-11-30
+sources: [issue #67, issue #63 §8, decisions/0011-single-runner-headless.md, commit 74249a0, "#257", lib/harness-openwatch.sh:13-17 (removed in #341), "#305"]
+verified_by: tests/headless.test.sh, tests/gate.test.sh, tests/install.test.sh
 ---
 # 0013: Remove herdr from the harness
+
+> Superseded in part (2026-11-30, #341): `harness watch`, `open-watch` and `/watch` are removed; the live view is the harness-workers band ([0019](0019-worker-progress-mod.md)). The herdr removal itself still holds; the lines below that describe watch are history.
 
 **Context.** Headless has been the only runner since [0011](0011-single-runner-headless.md). The optional herdr viewer pane was used 3 times in the progress log. Requirement #63 §8 (a user decision) says the harness must not depend on herdr.
 

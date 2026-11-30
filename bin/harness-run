@@ -50,7 +50,7 @@ kill_tree() {
 
 rm -f "$rcf" "$tinit" "$wdflag" "$sigflag" "$exitf" "$sessf" "$pidf"
 : > "$raw"
-# where this run's raw stream is: `harness watch` and `harness report` read it
+# where this run's raw stream is: `harness status` and `harness report` read it
 printf '%s %s\n' "$id" "$raw" > "$A/$role.stream.tmp.$$" && mv "$A/$role.stream.tmp.$$" "$A/$role.stream"
 printf '=== %s ask %s %s ===\n' "$role" "$id" "$(date '+%H:%M:%S')"
 

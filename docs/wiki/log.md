@@ -126,3 +126,4 @@
 - 2026-11-27 · implementer · #305 · how-to/work-folders, decisions/0013: open-watch no longer opens Ghostty or Terminal.app windows (0 of 13 real calls, 2026-11-16 to 2026-11-27, all herdr; the status --json mod replaces a mechanism); no troubleshooting page covered them, none deleted
 - 2026-11-28 · implementer · #305 · decisions/0019: new page, the harness-workers mod (in-repo, reads status --json --all, contract test against the golden)
 - 2026-11-30 · implementer · #338 · decisions/0019: amended, per-worker toggle, one open at a time, 60 s linger removed, history row from status --recent 3; no troubleshooting page affected, none deleted
+- 2026-11-30 · implementer · #341 · decisions/0007,0010,0011,0013,0019, how-to/work-folders, troubleshooting/half-assertion-tests: harness watch, open-watch and /watch removed (band is the live view); no troubleshooting page deleted

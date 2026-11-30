@@ -555,7 +555,7 @@ chmod 644 AGENTS.md
 
 setup; rm -rf .harness
 INIT_OUT=$(PATH="$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" init 2>"$WORK/init.err")
-check "init: full watch hint" grep -qF "workers run as detached headless Claude sessions: watch a run with 'harness watch <role>'" <<<"$INIT_OUT"
+check "init: full workers hint" grep -qF "workers run as detached headless Claude sessions: follow them in the harness-workers band (mods/harness-workers) or with 'harness status'" <<<"$INIT_OUT"
 check "init: stderr is empty" [ ! -s "$WORK/init.err" ]
 
 setup; rm -rf .harness .claude
@@ -665,12 +665,6 @@ setup; rm -rf .harness; mkdir -p .harness/log; echo x > .harness/log/a1.md
 STRAY_BEFORE=$(find .harness | sort | tr '\n' ' ')
 run status
 check "status: stray .harness/ (no asks/) left unchanged" [ "$(find .harness | sort | tr '\n' ' ')" = "$STRAY_BEFORE" ]
-# /watch skill: runs open-watch in both folder forms, never runs harness watch
-W="$HERE/../claude/skills/watch/SKILL.md"
-check "watch skill names the primary-folder form" grep -q 'harness open-watch <role>' "$W"
-check "watch skill names the work-folder form" grep -q 'harness -C <absolute work-folder path> open-watch <role>' "$W"
-check "watch skill never runs the command itself" grep -q 'Never runs .harness watch. itself\|never run' "$W"
-check "watch skill points at harness lane ls" grep -q 'harness lane ls' "$W"
 # guard: docs/superpowers is gitignored; no file under it may be tracked (#133)
 if git -C "$HERE/.." rev-parse --git-dir >/dev/null 2>&1; then
   check "docs/superpowers has no tracked files" [ -z "$(git -C "$HERE/.." ls-files docs/superpowers)" ]

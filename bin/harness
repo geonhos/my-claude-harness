@@ -19,7 +19,7 @@ done
 case $src in */*) d=${src%/*} ;; *) d=. ;; esac   # no dirname: PATH may be bare in hooks/tests
 HARNESS_LIB=${HARNESS_LIB:-$(CDPATH= cd -P "$d/../lib" 2>/dev/null && pwd)}
 # Explicit list, fixed order, no glob: a stray file in lib/ is never sourced. Definitions only.
-for m in defaults root metrics headless dash lane openwatch; do
+for m in defaults root metrics headless dash lane; do
   . "$HARNESS_LIB/harness-$m.sh" 2>/dev/null || { echo "harness: cannot load lib/harness-$m.sh" >&2; exit 1; }
 done
 unset src d m
@@ -45,8 +45,6 @@ usage:
   harness ask    <agent> [--timeout MS (default: implementer $IMPLEMENTER_TIMEOUT, others $DEFAULT_TIMEOUT)] [--keep] [--no-lane] [--] '<instruction>'   (options may also follow the instruction)
   harness report <agent>
   harness wait   <agent> [--timeout MS]
-  harness watch  <agent> [-n N]   (human terminal only)
-  harness open-watch <agent>   (open the watch dashboard in a new pane/window)
   harness status [--json [--all]]   (--json: worker state of this folder as one JSON document; --all: every work folder of the repository)
   harness [-C DIR] <command> ...
   harness lane   <issue#> [slug] [--type feat|fix|docs] | ls | rm <issue#|path> [--force]
@@ -847,7 +845,7 @@ cmd_init() {
       else echo "note: could not add $a to git's exclude file" >&2; fi
     done
   fi
-  echo "workers run as detached headless Claude sessions: watch a run with 'harness watch <role>'"
+  echo "workers run as detached headless Claude sessions: follow them in the harness-workers band (mods/harness-workers) or with 'harness status'"
   return 0
 }
 
@@ -883,8 +881,6 @@ case "${1:-}" in
   ask)    shift; cmd_ask "$@" ;;
   report) shift; cmd_report "$@" ;;
   wait)   shift; cmd_wait "$@" ;;
-  watch)  shift; cmd_watch "$@" ;;
-  open-watch) shift; cmd_open_watch "$@" ;;
   status) shift; cmd_status "$@" ;;
   close)  shift; cmd_close "$@" ;;
   *)      usage ;;

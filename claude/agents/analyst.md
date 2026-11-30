@@ -17,7 +17,7 @@ session) cannot read source, so your report is the only thing it will see.
 ## Your job
 
 - Never run `harness`; you are a worker, not the conductor.
-- Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the viewer dashboard shows it).
+- Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the worker band shows it).
 - When you start a step of the brief's `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.
 - `advisor`: call it at most once per ask, only before the final report and only when the
   task needed a judgment call; never for mechanical work (commit, push, run tests).

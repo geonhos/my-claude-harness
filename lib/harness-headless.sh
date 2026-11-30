@@ -5,7 +5,7 @@
 # --- headless runner (decision 0007) --------------------------------------------------------------
 # `harness ask` writes the instruction to a file and starts `harness-run` (claude -p, stream-json)
 # detached in the background. Completion = the run's .harness/asks/<role>.exit.json carrying this
-# ask-id. A human watches a run with `harness watch <role>` in any terminal.
+# ask-id. A human follows a run in the harness-workers band or with `harness status`.
 
 # env a background run must not inherit: the conductor's Claude identity (a denylist, not
 # env -i: API keys, CLAUDE_CONFIG_DIR, proxies, PATH, HOME and TMPDIR pass through)
@@ -94,7 +94,7 @@ hl_collect() {
   sid=$(jq -r '(.session_id // "") | .[0:8]' <<<"$ejc" 2>/dev/null); tinit=$(jq -r '.t_init // empty' <<<"$ejc" 2>/dev/null)
   perm=$(jq -r '.perm // empty' <<<"$ejc" 2>/dev/null)
   if [ -n "$perm" ] && [ "$perm" != auto ]; then
-    echo "harness: warning: $role was launched with permission mode auto but ran in '$perm'; tools may have been denied (see harness watch)" >&2
+    echo "harness: warning: $role was launched with permission mode auto but ran in '$perm'; tools may have been denied (see harness report <role>)" >&2
   fi
   denied=$(jq -r '(.denied // [])[] | "  - \(.tool):\(if .input == "" then "" else " " + .input end)\(if (.reason // "") != "" then " (" + .reason + ")" else "" end)"' <<<"$ejc" 2>/dev/null)
   restore_interrupted "$role" "$report"
@@ -364,7 +364,7 @@ close_headless() {
   hl_finish_close "$role" "$reason"
 }
 
-# hl_target <cmd> <target> — validate the role for wait/watch: sets ASK_AGENT; dies for an unknown one
+# hl_target <cmd> <target> — validate the role for wait: sets ASK_AGENT; dies for an unknown one
 hl_target() {
   case " $AGENTS " in
     *" $2 "*) ASK_AGENT=$2 ;;
@@ -432,36 +432,3 @@ hl_stream_of() {
 }
 
 hl_stream_id() { awk 'NR == 1 { print $1 }' "$ASK_DIR/$1.stream" 2>/dev/null; }
-
-# cmd_watch <role> [-n N] — human only: a live run as a redrawn dashboard (lib/harness-dash.sh), or print the last N
-# (default 40) rendered lines of a finished one. 0 ok, 1 refused (not a tty), 3 no stream known.
-cmd_watch() {
-  local t=${1:-} n=40 nset="" role raw i id
-  [ -n "$t" ] || usage
-  shift
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      -n) case "${2:-}" in ''|*[!0-9]*) die "-n needs a number of lines" ;; esac; n=$2; nset=1; shift 2 ;;
-      *) usage ;;
-    esac
-  done
-  [ -t 1 ] || die "watch is for a human terminal; use harness open-watch $t (or /watch) to open it, or read the report (harness report $t)"
-  hl_target watch "$t"
-  role=$ASK_AGENT
-  id=$(hl_cur_id "$role")
-  raw=$(hl_stream_of "$role"); i=0
-  # a run that is still starting has not announced its stream yet: give it a few seconds
-  while [ "$(hl_stream_id "$role")" != "$id" ] && [ "$i" -lt 100 ] && { hl_alive "$role" || hl_starting "$role" "$id"; }; do
-    sleep 0.2; i=$((i + 1)); raw=$(hl_stream_of "$role")
-  done
-  if [ -z "$raw" ]; then echo "harness: no stream known for $t" >&2; exit 3; fi
-  # -n N (or a rotated .gz stream): one-shot plain tail of a finished run (scrollback text; reflows by itself)
-  if { [ -n "$nset" ] || [ ! -f "$raw" ]; } && ! hl_alive "$role"; then
-    if [ -f "$raw" ]; then harness-view < "$raw" | tail -n "$n"
-    elif [ -f "$raw.gz" ]; then gzip -dc "$raw.gz" | harness-view | tail -n "$n"
-    else echo "harness: stream $raw is gone" >&2; exit 3; fi
-    exit 0
-  fi
-  dash_watch "$role" "$raw" "$id"
-  exit 0
-}

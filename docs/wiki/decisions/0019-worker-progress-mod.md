@@ -21,7 +21,7 @@ verified_by: tests/mod.test.sh
 - The 60 s linger is removed: a finished worker leaves the running list at the next poll. It is not lost: the poll also asks `--recent 3`, and the last runs within 2 h show in one trailing history row (`▸ 최근 N건`, newest first, per-run step lists). History is the lowest layout tier; the band stays at 8 rows. The toast and failure notification still fire once per exit.
 - A missing or malformed `recent` means no history. History items are not matched to running folders (#345): `folder` is shown as the status gives it.
 
-**Removed in exchange.** The Ghostty and Terminal.app backends of `harness open-watch` (0 of 13 uses; amendment in 0013). PR #315 (46a2c4a) removed them in exchange for this mod; nothing else was removed here. The usage numbers above (6 %, 208, 74, 13) come from the analysis of 2026-11-27 of `progress.jsonl` and the conductor transcripts, made for issue #305.
+**Removed in exchange.** The Ghostty and Terminal.app backends of `harness open-watch` (0 of 13 uses; amendment in 0013). PR #315 (46a2c4a) removed them in exchange for this mod; nothing else was removed here. 2026-11-30 (#341): `harness watch`, `harness open-watch`, the `/watch` skill and the viewer frame code (`hl_dash_frame`, `dash_watch`) were removed too: the band and its history row replace the live dashboard. The usage numbers above (6 %, 208, 74, 13) come from the analysis of 2026-11-27 of `progress.jsonl` and the conductor transcripts, made for issue #305.
 
 **Rejected alternatives.**
 - `statusLine`: edits a user setting (one line) and is unconfirmed outside the terminal.

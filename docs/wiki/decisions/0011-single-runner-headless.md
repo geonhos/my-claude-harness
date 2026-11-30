@@ -1,13 +1,13 @@
 ---
 type: decision
 status: active
-updated: 2026-11-03
+updated: 2026-11-30
 sources: [.harness/setup-review.md, .harness/progress.jsonl, 0001, 0007, 0009, 0010]
 verified_by: harness metrics + tests/headless*.test.sh
 ---
 # 0011: One runner: the detached headless session
 
-> Superseded in part by [0013](0013-remove-herdr.md) (2026-11-13): the herdr viewer is removed; watch a run with `harness watch <role>`.
+> Superseded in part by [0013](0013-remove-herdr.md) (2026-11-13): the herdr viewer is removed; watch a run with `harness watch <role>` (removed by #341; the band is the live view, [0019](0019-worker-progress-mod.md)).
 
 **Context.** [0001](0001-keep-herdr-panes-despite-subagent-model.md) chose panes so the user could watch and intervene. The progress log shows 0 interventions and 100% headless asks since 2026-10-29; the pane runner has had no ask since 2026-10-28 yet was still the default, so a fresh `harness init` repo needed herdr (against [0010](0010-herdr-optional-gate-by-checkout.md)). Abnormal-exit rate after 10-23: pane 13% vs headless 15%, so the case is cost and shape (pane runner ≈550-600 lines, 13 branch points), not reliability.
 
