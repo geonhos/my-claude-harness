@@ -177,7 +177,7 @@ async function start($: Dollar): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const r = await next(e)
-    await $.command.register({ name: 'workers', description: 'Show the running harness workers and recent runs in a pane' }).catch(() => {}) // a name taken elsewhere is refused: the band still works
+    await $.command.register({ name: 'workers', description: 'Show the running harness workers and recent runs in a pane' }).catch(() => {}) // a built-in's name is refused (registering a name again replaces it): the band still works
     await start($)
     return r
   })

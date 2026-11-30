@@ -522,6 +522,13 @@ test('pane: a detail whose run is gone falls back to the list at the next poll',
   const t = await texts(ui)
   expect(t.some(x => x.includes('2 running'))).toBe(true) // the list again
   expect((await ui.findAll({ type: 'Button', key: 'back' })).length).toBe(0)
+  // the stale key must be gone, not only hidden: the same role running again in the same folder stays on the list
+  opts.stdout = threeRunning
+  await r.clock.advance(4_000)
+  const t2 = await texts(ui)
+  expect(t2.some(x => x.includes('3 running'))).toBe(true)
+  expect(t2.some(x => x.startsWith('● implementer'))).toBe(false) // a detail header
+  expect((await ui.findAll({ type: 'Button', key: 'back' })).length).toBe(0)
   await ui.unmount()
 })
 
