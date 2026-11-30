@@ -35,7 +35,7 @@ bsetup
 export FAKE_CLAUDE_MODE=slow30 FAKE_ENV_DUMP="$WORK/env.dump"
 MYPG=$(ps -o pgid= -p $$ | tr -d ' ')
 ( env -u HARNESS_ROLE CLAUDECODE=1 CLAUDE_CODE_AGENT=conductor CLAUDE_CODE_ENTRYPOINT=cli \
-    HARNESS_POLL_SEC=0.2 \
+    HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 \
     PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" /bin/bash "$HARNESS" ask analyst "q2" >"$WORK/ask.out" 2>&1 ) &
 ASKPID=$!
 note_run
@@ -80,7 +80,7 @@ check "close --force logged" grep -q '"event":"close".*"reason":"force_kill"' .h
 # 8. an interrupted ask leaves the run alive; a later report collects it
 bsetup
 export FAKE_CLAUDE_MODE=slow40
-env -u HARNESS_ROLE HARNESS_POLL_SEC=0.2 \
+env -u HARNESS_ROLE HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 \
     PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" /bin/bash "$HARNESS" ask analyst "q8" >"$WORK/ask.out" 2>&1 &
 ASKPID=$!   # the harness ask itself (no wrapper subshell): TERM reaches it
 note_run

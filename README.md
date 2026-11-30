@@ -40,13 +40,13 @@ claude                  # 평소처럼 시작합니다
 
 - 기본은 `.claude/settings.local.json`(사용자별, 추적 안 됨)에 `"agent": "conductor"`를 씁니다. `--shared`는 `agent` 키만 커밋되는 `.claude/settings.json`에 씁니다. `--no-agent`는 `agent` 키를 쓰지 않습니다.
 - `agent`와 같은 파일에 `"autoCompactWindow": 400000`도 씁니다. conductor 세션이 컨텍스트 40만 토큰 근처에서 자동 압축하게 하는 값입니다. 그 파일에 이미 값이 있거나 추적되는 `.claude/settings.json`에 값이 있으면 그 값을 존중해 쓰지 않고, 그 파일이 다른 `agent`를 두고 있거나 `--no-agent`면 쓰지 않습니다. 작업 폴더(`harness lane`)에서는 추적되는 `.claude/settings.json`에 이 키를 쓰지 않고 로컬 파일에 쓰는데, 추적되는 파일이 다른 `agent`를 두고 있으면 거기서도 쓰지 않습니다. worker는 환경 변수로 16만 토큰을 씁니다.
-- worker deny 규칙 아홉 개(`git reset *--hard*`, `git clean *`, force push 세 형태, `.env`·`.env.*`·`~/.ssh/**`·`~/.aws/**` 읽기 차단. 목록은 [docs/reference.md](docs/reference.md))를 옵션과 상관없이 항상 `.claude/settings.local.json`에 추가합니다. init을 실행한 체크아웃에만 생기고 끌 수 없습니다. 기존 `permissions` 항목은 유지하고 빠진 규칙만 덧붙입니다. 쓸 파일이 JSON이 아니거나 비어 있거나 최상위·`permissions`가 객체가 아니거나 `permissions.deny`가 배열이 아니면 init은 아무것도 만들지 않고 파일을 그대로 둔 채 이유를 stderr에 출력하고 실패합니다.
-- allow 규칙 `Bash(harness)`, `Bash(harness *)`와 ask 규칙 `Bash(harness * --force*)`(#316)도 같은 파일에 추가합니다. allow 규칙이 없으면 conductor의 `harness` 호출이 모두 auto 모드 분류기로 가는데, 분류기는 `harness lane rm`을 53번 중 3번 막았고 `harness wait`·`status`는 판정 없이 두 번 막았습니다. ask 규칙은 `--force`가 붙은 호출(`lane rm --force`, `close --force`, `-C <dir>` 형태 포함)을 사용자에게 묻습니다. worker는 같은 파일을 읽지만 `harness ask`, `-C`, `lane`, `close`는 `--disallowedTools`로 막혀 있습니다(deny가 allow보다 우선합니다). `harness status`, `report`, `metrics`, `wiki-lint`는 worker도 실행할 수 있습니다. 기존 `allow`·`ask` 항목은 유지하고 빠진 규칙만 덧붙이며, `permissions.allow`나 `permissions.ask`가 배열이 아니면 init이 실패합니다.
-- 이 규칙은 안전벨트이지 샌드박스가 아닙니다. `git -C`, `sh -c`, `+refspec` 푸시는 걸리지 않고 `git restore`·`git checkout -- <file>`도 막지 않습니다. `Read(.env.*)`는 `.env.example` 편집도 막습니다. `&&`로 이은 명령은 한 부분만 걸려도 통째로 거부됩니다.
+- worker deny 규칙 스물세 개(`git reset *--hard*`, `git clean *`, force push 세 형태, `git checkout .`·`git restore .`·`git stash drop`·`git stash clear`, 원격 브랜치 삭제 형태(`--delete`, `-d`, `+ref`, `:ref`), `.env`·`.env.*`·`~/.ssh/**`·`~/.aws/**`·`~/.config/gh/**`·`~/.gnupg/**`·`~/.npmrc`·`~/.git-credentials` 읽기 차단. 목록은 [docs/reference.md](docs/reference.md))를 옵션과 상관없이 항상 `.claude/settings.local.json`에 추가합니다. init을 실행한 체크아웃에만 생기고 끌 수 없습니다. 기존 `permissions` 항목은 유지하고 빠진 규칙만 덧붙입니다. 쓸 파일이 JSON이 아니거나 비어 있거나 최상위·`permissions`가 객체가 아니거나 `permissions.deny`가 배열이 아니면 init은 아무것도 만들지 않고 파일을 그대로 둔 채 이유를 stderr에 출력하고 실패합니다.
+- allow 규칙 `Bash(harness)`, `Bash(harness *)`와 ask 규칙 `Bash(harness * --force*)`(#316)와 `Bash(gh pr merge*)`(#413)도 같은 파일에 추가합니다. allow 규칙이 없으면 conductor의 `harness` 호출이 모두 auto 모드 분류기로 가는데, 분류기는 `harness lane rm`을 53번 중 3번 막았고 `harness wait`·`status`는 판정 없이 두 번 막았습니다. ask 규칙은 `--force`가 붙은 호출(`lane rm --force`, `close --force`, `-C <dir>` 형태 포함)을 사용자에게 묻습니다. worker는 같은 파일을 읽지만 `harness ask`, `-C`, `lane`, `close`는 `--disallowedTools`로 막혀 있습니다(deny가 allow보다 우선합니다). `harness status`, `report`, `metrics`, `wiki-lint`는 worker도 실행할 수 있습니다. 기존 `allow`·`ask` 항목은 유지하고 빠진 규칙만 덧붙이며, `permissions.allow`나 `permissions.ask`가 배열이 아니면 init이 실패합니다.
+- 이 규칙은 안전벨트이지 샌드박스가 아닙니다. `git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag(`git push -ud origin x`)는 걸리지 않고, 파일 하나를 되돌리는 `git restore <file>`·`git checkout -- <file>`은 막지 않습니다(결정 0021). `Read(.env.*)`는 `.env.example` 편집도 막습니다. `&&`로 이은 명령은 한 부분만 걸려도 통째로 거부됩니다.
 - `.harness/`(리포트, 로그, 진행 기록, 설정)는 git에 들어가지 않습니다. `harness init`이 git 제외 목록에 추가합니다.
 - `AGENTS.md`에 작업 규칙 블록(`<!-- harness:rules begin -->` … `<!-- harness:rules end -->`)을 씁니다. 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않으므로, 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
 - init하지 않은 저장소에서는 게이트와 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다.
-- 되돌리기(저장소별): `.harness/asks/`를 지우고, `agent` 키를 지웁니다. deny 규칙 아홉 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지웁니다. 이 규칙은 그 체크아웃에서 도는 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`. 전역 설치(링크와 훅)를 지우는 방법은 아래 "제거"에 있습니다. 이 저장소별 되돌리기는 `--uninstall`이 하지 않으므로 직접 합니다.
+- 되돌리기(저장소별): `.harness/asks/`를 지우고, `agent` 키를 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지웁니다. 이 규칙은 그 체크아웃에서 도는 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`. 전역 설치(링크와 훅)를 지우는 방법은 아래 "제거"에 있습니다. 이 저장소별 되돌리기는 `--uninstall`이 하지 않으므로 직접 합니다.
 
 ## 최신화
 
@@ -65,7 +65,8 @@ agents, skills, bin, 훅은 이 체크아웃에서 심링크되고 기본값은 
 - 다시 실행하면 도움이 되는 경우는 셋이며 필수는 아닙니다.
   - 2026-11-13 이전에 init한 저장소: git 제외 목록에 `.harness/`만 있습니다. 다시 실행하면 빠진 항목(`.claude/settings.local.json`, `.claude/settings.local.json.bak`, `.claude/agent-memory/`, `docs/superpowers/`)이 추가됩니다. 없으면 `git status`에 나타날 수 있습니다.
   - settings 파일에 `"agent": "conductor"`가 없는 경우.
-  - #165 이전에 init한 저장소: deny 규칙이 없습니다. 다시 실행하면 추가되고, 그 전에는 `harness ask`가 경고합니다.
+  - #165 이전에 init한 저장소: deny 규칙이 없습니다. 다시 실행하면 추가되고, 그 전에는 `harness ask`가 경고합니다. #413 이전에 init한 저장소는 새 deny 규칙 열네 개와 merge ask 규칙이 없어 같은 경고가 나옵니다.
+  - 설정 파일이 가리키는 hook 스크립트가 없으면 `harness ask`가 경고합니다. `conductor-gate`가 없으면 conductor가 gate 없이 돌게 되므로 시작을 거부합니다(#413). 체크아웃에서 `./install.sh`를 다시 실행하면 고쳐집니다.
   - #316 이전에 init한 체크아웃과 작업 폴더: `harness` allow·ask 규칙이 없습니다. 각 폴더에서 `harness init`을 한 번 더 실행해야 하고, 그 전에는 `harness ask`가 경고합니다.
   - #243 이전에 init한 저장소: `AGENTS.md`에 harness 규칙 블록이 없습니다. `harness init`을 다시 실행하면 만들거나 덧붙입니다.
 - `harness lane`이 만든 작업 폴더는 주 폴더의 제외 목록을 공유하고 새로 만들 때 `harness init`이 함께 돕니다. #165 이전에 만든 작업 폴더는 `harness -C <lane> ask`가 그 폴더 자신의 `settings.local.json`을 확인하므로 그 폴더에서 `harness init`을 실행할 때까지 경고합니다(주 폴더에서 다시 실행해도 소용없습니다).
@@ -99,7 +100,7 @@ cd ~/workspace/my-claude-harness
 3. `harness lane <issue#>`가 작업 폴더를 만듭니다. 저장소 옆 `../<repo>-<issue#>`의 git worktree이고 브랜치는 `feat|fix|docs/<issue#>-<slug>`입니다. 코드 변경은 항상 여기서 합니다. 기본 폴더에서 `harness ask implementer`는 거부됩니다.
 4. `harness -C <폴더> ask implementer '...'`로 구현합니다. lint·test를 통과해야 리포트가 나옵니다.
 5. 큰 작업(agent 프롬프트·스킬 변경인 `claude/agents/`, `claude/skills/`, `AGENTS.md` 포함)만 `/review`를 거칩니다. Critical/Major가 있으면 FAIL이고, Minor는 리뷰 한 번에 issue 하나로, `follow-up` 라벨을 붙여 남깁니다. FAIL을 고친 뒤에는 `/review`를 다시 하고, 마지막 리뷰가 FAIL인 PR은 사용자가 달리 정하지 않는 한 열지 않습니다.
-6. conductor가 PR을 만듭니다(본문에 `Fixes #N`). merge는 사용자가 합니다.
+6. conductor가 PR을 만듭니다(본문에 `Fixes #N`). merge는 사용자가 하거나, 사용자가 시킨 대로 conductor가 `gh pr merge <n> --squash`로 합니다. 이때 ask 규칙이 매번 사용자에게 확인을 받고, gate는 `--admin`을 거부합니다.
 7. merge 뒤 `harness lane rm <issue#>`가 폴더와 브랜치를 지웁니다. PR이 merge 또는 close되고 미푸시 커밋이 없을 때만 지워집니다. ignored 파일이 사라질 때도 거부합니다. PR이 merge됐으면 원격 브랜치도 지웁니다. 진행 기록은 주 폴더의 `progress.jsonl`에 이미 있으므로 지워지지 않습니다.
 
 겹치지 않는 파일을 건드리는 작업은 폴더를 나눠 병렬로 돌립니다. 상태(`.harness/`)가 폴더마다 따로라 implementer 여럿이 동시에 돕니다. 자세한 규칙은 [docs/wiki/how-to/work-folders.md](docs/wiki/how-to/work-folders.md).
