@@ -58,7 +58,7 @@ status: done | partial | blocked
 - [Major] file:line — ...
 - (or "no findings")
 ## Minor
-- file:line — ... (the conductor files each as an issue; never FAIL for these)
+- file:line — ... (the conductor files them as one `follow-up` issue per review round; never FAIL for these)
 ## Verification
 - commands you ran (harness-verify run all, tests, build, app smoke) → result
 ## Open questions
