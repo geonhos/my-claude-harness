@@ -53,12 +53,12 @@ check "1 rc 0" [ "$RC" -eq 0 ]
 check "1 no link into the repo left" [ "$(links_into "$T" "$REPO")" -eq 0 ]
 check "1 output has 13 remove link lines" [ "$(grep -c '^remove link ' "$T/out.txt")" -eq 13 ]
 check "1 three hooks gone" [ "$(jq --arg a "$GATE" --arg b "$RESUME" --arg c "$NOTIFY" '[.. | .command? | strings | select(. == $a or . == $b or . == $c)] | length' "$S")" -eq 0 ]
-check "1 seven keys gone" jq -e '(has("promptCacheTtl") or has("subagentPromptCacheTtl") or (.env | has("BASH_DEFAULT_TIMEOUT_MS")) or (.env | has("BASH_MAX_TIMEOUT_MS"))) | not' "$S" >/dev/null
-check "1 attribution gone" jq -e 'has("attribution") | not' "$S" >/dev/null
+check "1 seven keys gone" jqt '(has("promptCacheTtl") or has("subagentPromptCacheTtl") or (.env | has("BASH_DEFAULT_TIMEOUT_MS")) or (.env | has("BASH_MAX_TIMEOUT_MS"))) | not' "$S"
+check "1 attribution gone" jqt 'has("attribution") | not' "$S"
 check "1 settings equal to the pre-install file" [ "$(jq -S . "$S")" = "$ORIG" ]
 check "1 user skill dir kept" [ -f "$T/claude/skills/mine/SKILL.md" ]
 check "1 /opt hooks kept" [ "$(jq '[.. | .command? | strings | select(startswith("/opt/"))] | length' "$S")" -eq 4 ]
-check "1 settings backup made" ls "$T"/claude/settings.json.bak.* >/dev/null 2>&1
+check "1 settings backup made" [ -n "$(ls "$T"/claude/settings.json.bak.* 2>/dev/null)" ]
 check "1 prints the backup count" grep -q 'left in place: .* backup file' "$T/out.txt"
 check "1 prints the quit-sessions line" grep -q '^quit running conductor sessions' "$T/out.txt"
 check "1 prints the harness init hint" grep -q "harness init' state" "$T/out.txt"
@@ -121,17 +121,17 @@ uninst_from "$REPO" "$T"
 check "6 rc 0" [ "$RC" -eq 0 ]
 check "6 regular file agents/analyst.md kept" [ "$(cat "$T/claude/agents/analyst.md")" = mine ]
 check "6b dangling link to a name not in this checkout kept" [ "$(readlink "$T/claude/agents/mine.md")" = /x/claude/agents/mine.md ]
-check "6 hook with args kept" jq -e '[.. | .command? | strings | select(. == "/gone/claude/hooks/notify-decision.sh extra")] | length == 1' "$T/claude/settings.json" >/dev/null
-check "6 hook with a flag kept" jq -e '[.. | .command? | strings | select(. == "/gone/claude/hooks/notify-decision.sh --flag")] | length == 1' "$T/claude/settings.json" >/dev/null
-check "6 bash-prefixed hook kept" jq -e '[.. | .command? | strings | select(. == "bash /x/claude/hooks/conductor-gate.sh")] | length == 1' "$T/claude/settings.json" >/dev/null
-check "6 existing foreign gate path kept" jq -e --arg l "$T/x/claude/hooks/conductor-gate.sh" '[.. | .command? | strings | select(. == $l)] | length == 1' "$T/claude/settings.json" >/dev/null
+check "6 hook with args kept" jqt '[.. | .command? | strings | select(. == "/gone/claude/hooks/notify-decision.sh extra")] | length == 1' "$T/claude/settings.json"
+check "6 hook with a flag kept" jqt '[.. | .command? | strings | select(. == "/gone/claude/hooks/notify-decision.sh --flag")] | length == 1' "$T/claude/settings.json"
+check "6 bash-prefixed hook kept" jqt '[.. | .command? | strings | select(. == "bash /x/claude/hooks/conductor-gate.sh")] | length == 1' "$T/claude/settings.json"
+check "6 existing foreign gate path kept" jqt --arg l "$T/x/claude/hooks/conductor-gate.sh" '[.. | .command? | strings | select(. == $l)] | length == 1' "$T/claude/settings.json"
 check "6 settings unchanged" [ "$(jq -S . "$T/claude/settings.json")" = "$BEFORE" ]
 check "6 no settings backup (file did not change)" [ -z "$(ls "$T"/claude/settings.json.bak.* 2>/dev/null)" ]
 # a stale bare path IS removed (this is what the existence test decides; mutant target)
 jq -n '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:"/gone/claude/hooks/conductor-gate.sh"}]}]}}' > "$T/claude/settings.json"
 uninst_from "$REPO" "$T"
-check "6 stale bare gate path removed" jq -e '[.. | .command? | strings] | length == 0' "$T/claude/settings.json" >/dev/null
-check "6 emptied PreToolUse array dropped" jq -e '.hooks | has("PreToolUse") | not' "$T/claude/settings.json" >/dev/null
+check "6 stale bare gate path removed" jqt '[.. | .command? | strings] | length == 0' "$T/claude/settings.json"
+check "6 emptied PreToolUse array dropped" jqt '.hooks | has("PreToolUse") | not' "$T/claude/settings.json"
 
 # --- 7. different values kept --------------------------------------------------------------------
 T=$(newdir t7); mkdir -p "$T/claude"
@@ -140,24 +140,24 @@ uninst_from "$REPO" "$T"
 S="$T/claude/settings.json"
 check "7 rc 0" [ "$RC" -eq 0 ]
 check "7 promptCacheTtl 5m kept" [ "$(jq -r .promptCacheTtl "$S")" = 5m ]
-check "7 equal subagentPromptCacheTtl removed" jq -e 'has("subagentPromptCacheTtl") | not' "$S" >/dev/null
+check "7 equal subagentPromptCacheTtl removed" jqt 'has("subagentPromptCacheTtl") | not' "$S"
 check "7 differing BASH_DEFAULT_TIMEOUT_MS kept" [ "$(jq -r .env.BASH_DEFAULT_TIMEOUT_MS "$S")" = 1 ]
-check "7 equal BASH_MAX_TIMEOUT_MS removed" jq -e '.env | has("BASH_MAX_TIMEOUT_MS") | not' "$S" >/dev/null
+check "7 equal BASH_MAX_TIMEOUT_MS removed" jqt '.env | has("BASH_MAX_TIMEOUT_MS") | not' "$S"
 check "7 non-empty env kept with FOO" [ "$(jq -r .env.FOO "$S")" = bar ]
 check "7 reports the kept keys" grep -q '^keep key promptCacheTtl' "$T/out.txt"
 # attribution: custom value kept, install value removed, empty object dropped
 echo '{"attribution":{"commit":"Co-Authored-By: me","pr":""},"model":"m"}' > "$S"
 uninst_from "$REPO" "$T"
 check "7 custom attribution.commit kept" [ "$(jq -r .attribution.commit "$S")" = "Co-Authored-By: me" ]
-check "7 empty attribution.pr removed" jq -e '.attribution | has("pr") | not' "$S" >/dev/null
+check "7 empty attribution.pr removed" jqt '.attribution | has("pr") | not' "$S"
 check "7 reports kept attribution.commit" grep -q '^keep key attribution.commit' "$T/out.txt"
 echo '{"attribution":{"commit":"","pr":""},"model":"m"}' > "$S"
 uninst_from "$REPO" "$T"
-check "7 empty attribution object dropped" jq -e 'has("attribution") | not' "$S" >/dev/null
+check "7 empty attribution object dropped" jqt 'has("attribution") | not' "$S"
 # env left {} is dropped
 echo '{"env":{"BASH_DEFAULT_TIMEOUT_MS":"600000","BASH_MAX_TIMEOUT_MS":"7200000"},"model":"m"}' > "$S"
 uninst_from "$REPO" "$T"
-check "7 empty env dropped" jq -e 'has("env") | not' "$S" >/dev/null
+check "7 empty env dropped" jqt 'has("env") | not' "$S"
 check "7 model kept" [ "$(jq -r .model "$S")" = m ]
 
 # --- 8. co-located hook item ---------------------------------------------------------------------
@@ -317,7 +317,7 @@ check "13 the ordinary link next to it removed" [ ! -L "$T/claude/agents/solo.md
 T=$(newdir t13b); mkdir -p "$T/claude"
 echo '{"promptCacheTtl":"1h","env":{},"model":"m"}' > "$T/claude/settings.json"
 uninst_from "$REPO" "$T"
-check "13 promptCacheTtl removed" jq -e 'has("promptCacheTtl") | not' "$T/claude/settings.json" >/dev/null
+check "13 promptCacheTtl removed" jqt 'has("promptCacheTtl") | not' "$T/claude/settings.json"
 check "13 user's empty env kept" [ "$(jq -c .env "$T/claude/settings.json")" = '{}' ]
 
 # --- symlinked settings.json stays a symlink -----------------------------------------------------
@@ -348,7 +348,7 @@ check "custom attribution: three keep lines" [ "$(grep -c '^keep key attribution
 att_un partial '{"attribution":{"commit":"","pr":"","sessionUrl":false,"extra":1}}'
 check "owned attribution keys removed, extra kept" [ "$(jq -c .attribution "$AS")" = '{"extra":1}' ]
 att_un emptied '{"attribution":{"commit":"","pr":"","sessionUrl":false}}'
-check "emptied attribution object dropped" jq -e 'has("attribution") | not' "$AS" >/dev/null
+check "emptied attribution object dropped" jqt 'has("attribution") | not' "$AS"
 att_un su-true '{"attribution":{"commit":"","pr":"","sessionUrl":true}}'
 check "sessionUrl true not removed" [ "$(jq -c .attribution "$AS")" = '{"sessionUrl":true}' ]
 att_un nullattr '{"attribution":null,"model":"m"}'

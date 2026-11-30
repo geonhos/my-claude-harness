@@ -51,13 +51,13 @@ check "first run rc" [ "$RC" -eq 0 ]
 
 S="$CLAUDE_DIR/settings.json"
 GATE="$REPO/claude/hooks/conductor-gate.sh"
-check "settings valid json" jq -e . "$S" >/dev/null
+check "settings valid json" jqt . "$S"
 check "model preserved" [ "$(jq -r .model "$S")" = fable ]
 check "defaultMode preserved" [ "$(jq -r .permissions.defaultMode "$S")" = auto ]
-check "other PreToolUse hook preserved" jq -e '.hooks.PreToolUse[] | select(.hooks[0].command=="/opt/other-hook.sh")' "$S" >/dev/null
-check "Stop hook preserved" jq -e '.hooks.Stop[0].hooks[0].command=="/opt/stop.sh"' "$S" >/dev/null
+check "other PreToolUse hook preserved" jqt '.hooks.PreToolUse[] | select(.hooks[0].command=="/opt/other-hook.sh")' "$S"
+check "Stop hook preserved" jqt '.hooks.Stop[0].hooks[0].command=="/opt/stop.sh"' "$S"
 check "gate hook added once" [ "$(jq --arg g "$GATE" '[.hooks.PreToolUse[] | select(.hooks[] | .command==$g)] | length' "$S")" -eq 1 ]
-check "gate matcher" jq -e --arg g "$GATE" '.hooks.PreToolUse[] | select(.hooks[] | .command==$g) | .matcher=="Edit|Write|Read|Grep|Glob|Bash"' "$S" >/dev/null
+check "gate matcher" jqt --arg g "$GATE" '.hooks.PreToolUse[] | select(.hooks[] | .command==$g) | .matcher=="Edit|Write|Read|Grep|Glob|Bash"' "$S"
 check "promptCacheTtl" [ "$(jq -r .promptCacheTtl "$S")" = 1h ]
 check "subagentPromptCacheTtl" [ "$(jq -r .subagentPromptCacheTtl "$S")" = 1h ]
 check "BASH_DEFAULT_TIMEOUT_MS" [ "$(jq -r .env.BASH_DEFAULT_TIMEOUT_MS "$S")" = 600000 ]
@@ -65,7 +65,7 @@ check "BASH_MAX_TIMEOUT_MS" [ "$(jq -r .env.BASH_MAX_TIMEOUT_MS "$S")" = 7200000
 check "attribution.commit empty" [ "$(jq -c .attribution.commit "$S")" = '""' ]
 check "attribution.pr empty" [ "$(jq -c .attribution.pr "$S")" = '""' ]
 check "env.FOO preserved" [ "$(jq -r .env.FOO "$S")" = bar ]
-check "backup created" ls "$CLAUDE_DIR"/settings.json.bak.* >/dev/null 2>&1
+check "backup created" [ -n "$(ls "$CLAUDE_DIR"/settings.json.bak.* 2>/dev/null)" ]
 
 check "install does not write agent conductor (other agent kept)" [ "$(jq -r .agent "$S")" = something ]
 
@@ -76,7 +76,7 @@ for s in analyze implement review korean-writing; do
   check "skill symlink $s" [ "$(readlink "$CLAUDE_DIR/skills/$s")" = "$REPO/claude/skills/$s" ]
   check "skill symlink $s resolves" [ -f "$CLAUDE_DIR/skills/$s/SKILL.md" ]
 done
-check "foreign skill dir backed up" ls -d "$CLAUDE_DIR"/skills.bak/analyze.* >/dev/null 2>&1
+check "foreign skill dir backed up" [ -n "$(ls -d "$CLAUDE_DIR"/skills.bak/analyze.* 2>/dev/null)" ]
 check "no backup left inside skills/" [ -z "$(ls -d "$CLAUDE_DIR"/skills/*.bak.* 2>/dev/null)" ]
 check "foreign skill dir warning" grep -q 'skills/analyze existed and was backed up' "$T/out.txt"
 check "other UserPromptSubmit hook preserved" [ "$(jq '[.hooks.UserPromptSubmit[]? | select(any(.hooks[]?; .command=="/opt/prompt.sh"))] | length' "$S")" -eq 1 ]
@@ -112,12 +112,12 @@ T2=$(newdir fresh)
 mkdir -p "$T2/claude/skills"; ln -s /tmp/elsewhere "$T2/claude/skills/review"
 install_in "$T2"
 check "fresh install rc" [ "$RC" -eq 0 ]
-check "fresh settings created" jq -e '.hooks.PreToolUse | length == 1' "$T2/claude/settings.json" >/dev/null
+check "fresh settings created" jqt '.hooks.PreToolUse | length == 1' "$T2/claude/settings.json"
 
-check "fresh install has no UserPromptSubmit key" jq -e '.hooks | has("UserPromptSubmit") | not' "$T2/claude/settings.json" >/dev/null
+check "fresh install has no UserPromptSubmit key" jqt '.hooks | has("UserPromptSubmit") | not' "$T2/claude/settings.json"
 check "fresh install has skills" [ -L "$T2/claude/skills/review" ]
 check "misdirected skill symlink replaced" [ "$(readlink "$T2/claude/skills/review")" = "$REPO/claude/skills/review" ]
-check "misdirected skill symlink backed up" ls -d "$T2"/claude/skills.bak/review.* >/dev/null 2>&1
+check "misdirected skill symlink backed up" [ -n "$(ls -d "$T2"/claude/skills.bak/review.* 2>/dev/null)" ]
 
 # invalid settings must abort without side effects
 assert_untouched() { # DIR ORIGINAL_CONTENT
@@ -149,9 +149,9 @@ T9=$(newdir stale); mkdir -p "$T9/claude"
 jq -n --arg g "$GATE" '{hooks:{PreToolUse:[{matcher:"X",hooks:[]},{matcher:"Old",hooks:[{type:"command",command:$g}]}]}}' > "$T9/claude/settings.json"
 install_in "$T9"
 check "stale rc" [ "$RC" -eq 0 ]
-check "empty-hooks entry survives" jq -e '.hooks.PreToolUse[] | select(.matcher=="X" and (.hooks|length)==0)' "$T9/claude/settings.json" >/dev/null
+check "empty-hooks entry survives" jqt '.hooks.PreToolUse[] | select(.matcher=="X" and (.hooks|length)==0)' "$T9/claude/settings.json"
 check "stale gate replaced once" [ "$(jq --arg g "$GATE" '[.hooks.PreToolUse[] | select(any(.hooks[]?; .command==$g))] | length' "$T9/claude/settings.json")" -eq 1 ]
-check "stale matcher updated" jq -e '[.hooks.PreToolUse[] | select(.matcher=="Old")] | length == 0' "$T9/claude/settings.json" >/dev/null
+check "stale matcher updated" jqt '[.hooks.PreToolUse[] | select(.matcher=="Old")] | length == 0' "$T9/claude/settings.json"
 
 
 # symlinked settings.json stays a symlink
@@ -159,7 +159,7 @@ T6=$(newdir symlink); mkdir -p "$T6/claude" "$T6/real"; echo '{"model":"x"}' > "
 ln -s "$T6/real/settings.json" "$T6/claude/settings.json"
 install_in "$T6"
 check "settings still symlink" [ -L "$T6/claude/settings.json" ]
-check "symlink target updated" jq -e --arg g "$GATE" '.model=="x" and (.hooks.PreToolUse[0].hooks[0].command==$g)' "$T6/real/settings.json" >/dev/null
+check "symlink target updated" jqt --arg g "$GATE" '.model=="x" and (.hooks.PreToolUse[0].hooks[0].command==$g)' "$T6/real/settings.json"
 
 # user's own agent file is backed up, not clobbered
 T7=$(newdir agentfile); mkdir -p "$T7/claude/agents"; printf 'mine' > "$T7/claude/agents/analyst.md"
@@ -205,13 +205,13 @@ T13=$(newdir twogates); mkdir -p "$T13/claude" "$T13/other/claude/hooks"
 printf '#!/bin/sh\n' > "$T13/other/claude/hooks/conductor-gate.sh"
 jq -n --arg g "$T13/other/claude/hooks/conductor-gate.sh" '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:$g}]}]}}' > "$T13/claude/settings.json"
 install_in "$T13"
-check "other checkout's gate kept" jq -e --arg g "$T13/other/claude/hooks/conductor-gate.sh" '[.hooks.PreToolUse[].hooks[] | select(.command == $g)] | length == 1' "$T13/claude/settings.json" >/dev/null
+check "other checkout's gate kept" jqt --arg g "$T13/other/claude/hooks/conductor-gate.sh" '[.hooks.PreToolUse[].hooks[] | select(.command == $g)] | length == 1' "$T13/claude/settings.json"
 check "other checkout's gate warned about" grep -q 'belongs to another checkout' "$T13/out.txt"
 # no-space metacharacter hooks of the user are kept (mutant target: the metacharacter filter)
 T14=$(newdir metahooks); mkdir -p "$T14/claude"
 jq -n '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:"/opt/run.sh;/gone/claude/hooks/conductor-gate.sh"},{type:"command",command:"/x/$(id)/claude/hooks/conductor-gate.sh"}]}]}}' > "$T14/claude/settings.json"
 install_in "$T14"
-check "metacharacter hooks kept by install" jq -e '[.hooks.PreToolUse[].hooks[].command | select(. == "/opt/run.sh;/gone/claude/hooks/conductor-gate.sh" or . == "/x/$(id)/claude/hooks/conductor-gate.sh")] | length == 2' "$T14/claude/settings.json" >/dev/null
+check "metacharacter hooks kept by install" jqt '[.hooks.PreToolUse[].hooks[].command | select(. == "/opt/run.sh;/gone/claude/hooks/conductor-gate.sh" or . == "/x/$(id)/claude/hooks/conductor-gate.sh")] | length == 2' "$T14/claude/settings.json"
 
 # a failed write must fail loudly
 T11=$(newdir rofile); mkdir -p "$T11/claude"; echo '{}' > "$T11/claude/settings.json"; chmod 444 "$T11/claude/settings.json"
@@ -252,9 +252,9 @@ check "skill review demands VERDICT" grep -q 'VERDICT' "$REPO/claude/skills/revi
 RESUME="$REPO/claude/hooks/conductor-resume.sh"
 check "resume hook executable" [ -x "$RESUME" ]
 check "resume hook added once" [ "$(jq --arg r "$RESUME" '[.hooks.SessionStart[]? | select(any(.hooks[]?; .command==$r))] | length' "$S")" -eq 1 ]
-check "resume hook matcher" jq -e --arg r "$RESUME" '.hooks.SessionStart[] | select(any(.hooks[]?; .command==$r)) | .matcher=="startup|clear|compact"' "$S" >/dev/null
-check "resume hook type command" jq -e --arg r "$RESUME" '.hooks.SessionStart[] | select(any(.hooks[]?; .command==$r)) | .hooks[0].type=="command"' "$S" >/dev/null
-check "other SessionStart hooks preserved" jq -e '[.hooks.SessionStart[]? | select(any(.hooks[]?; .command=="/opt/session.sh"))] | length == 1' "$S" >/dev/null
+check "resume hook matcher" jqt --arg r "$RESUME" '.hooks.SessionStart[] | select(any(.hooks[]?; .command==$r)) | .matcher=="startup|clear|compact"' "$S"
+check "resume hook type command" jqt --arg r "$RESUME" '.hooks.SessionStart[] | select(any(.hooks[]?; .command==$r)) | .hooks[0].type=="command"' "$S"
+check "other SessionStart hooks preserved" jqt '[.hooks.SessionStart[]? | select(any(.hooks[]?; .command=="/opt/session.sh"))] | length == 1' "$S"
 
 HW=$(newdir hookwork); mkdir -p "$HW/.harness/asks"
 printf '# Progress — x (main)\nGoal: g\n' > "$HW/.harness/progress.md"
@@ -271,7 +271,7 @@ check "resume hook event name" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOutp
 check "resume hook prefix line" printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | head -1 | grep -qx 'Harness progress (resume from here; verify with harness status)'
 check "resume hook has file content" printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | grep -qx 'Goal: g'
 OUT=$(cd "$HE" && printf '{"cwd":"%s","source":"clear"}' "$HW" | env -u HARNESS_ROLE /bin/bash "$RESUME" 2>/dev/null)
-check "resume hook uses stdin cwd" printf '%s' "$OUT" | jq -e .hookSpecificOutput.additionalContext >/dev/null
+check "resume hook uses stdin cwd" jqt .hookSpecificOutput.additionalContext <<<"$OUT"
 OUT=$(cd "$HW" && env -u HARNESS_ROLE PATH=/usr/bin:/bin /bin/bash "$RESUME" </dev/null 2>&1); RC=$?
 check "resume hook works with no jq on PATH (rc 0)" [ "$RC" -eq 0 ]
 
@@ -323,7 +323,7 @@ check "other SessionStart still once" [ "$(jq '[.hooks.SessionStart[]? | select(
 # --- Notification hook (desktop notification when the conductor waits) ------------------------
 NOTIFY="$REPO/claude/hooks/notify-decision.sh"
 check "notify hook executable" [ -x "$NOTIFY" ]
-check "notify hook matcher" jq -e --arg r "$NOTIFY" '.hooks.Notification[] | select(any(.hooks[]?; .command==$r)) | .matcher=="permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input"' "$S" >/dev/null
+check "notify hook matcher" jqt --arg r "$NOTIFY" '.hooks.Notification[] | select(any(.hooks[]?; .command==$r)) | .matcher=="permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input"' "$S"
 check "notify hook added once" [ "$(jq --arg r "$NOTIFY" '[.hooks.Notification[]? | select(any(.hooks[]?; .command==$r))] | length' "$S")" -eq 1 ]
 check "other Notification still once" [ "$(jq '[.hooks.Notification[]? | select(any(.hooks[]?; .command=="/opt/notify.sh"))] | length' "$S")" -eq 1 ]
 install_in "$T"
@@ -552,7 +552,7 @@ for v in false true '"x"' 7 '["a"]'; do
   check "attribution $v: rc 0, links made" [ "$RC$RC2" = 00 ]
   check "attribution $v: value untouched" [ "$(jq -c .attribution "$AS")" = "$v" ]
   check "attribution $v: warning names the value" grep -qF "install: kept attribution (not an object: $v)" "$AD/out1.txt"
-  check "attribution $v: other keys and hooks merged" jq -e '.promptCacheTtl == "1h" and .model == "m" and (.hooks.PreToolUse | length) == 1' "$AS" >/dev/null
+  check "attribution $v: other keys and hooks merged" jqt '.promptCacheTtl == "1h" and .model == "m" and (.hooks.PreToolUse | length) == 1' "$AS"
   check "attribution $v: reinstall changes nothing" [ "$SAME" -eq 1 ]
 done
 attr_case custom '{"attribution":{"commit":"Co-Authored-By: me","pr":"PR by me","extra":1}}'
