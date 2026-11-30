@@ -27,9 +27,9 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    - **Constraints**: read-only: do not fix, do not commit.
    - **Report**: findings ordered by severity, each with `file:line` and why;
      the **last line must be `VERDICT: PASS` or `VERDICT: FAIL`**.
-   - **Steps**: a `## Steps` numbered list, one line per step (the worker band shows it).
-   - **Korean**: `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the worker band shows them; noun phrases, not 합니다체).
-2. Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`, `description`: `<role> <Title-ko> (#issue)`; the task notification wakes you):
+   - **Steps**: a `## Steps` numbered list, one line per step (the band shows `step/total`, the `/workers` pane the step list).
+   - **Korean**: `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not 합니다체).
+2. Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`, `description`: `<agent> <Title-ko> (#issue)`; the task notification wakes you):
 
    ```
    harness ask reviewer 'Read .harness/task-reviewer.md and do it.'
@@ -38,10 +38,10 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    To review a work folder's uncommitted tree, run it as `harness -C <folder> ask reviewer ...`; a pushed branch or PR can be reviewed from the primary folder.
 
 3. Exit codes: `0` = PASS. `5` = `VERDICT: FAIL`: hand the findings to
-   `/implement`, then `/review` again before the PR is opened or called mergeable; after 2 consecutive FAILs on one change, ask
-   the user (`AskUserQuestion`). Only Critical/Major findings fail a review. `3` = no
+   `/implement`, then `/review` again before the PR is opened or called mergeable, however many rounds it takes; ask the
+   user (`AskUserQuestion`) only when the same finding returns after a fix (the same defect, judged by what is wrong, not by `file:line`) or fixing it needs a change to the approved plan. Only Critical/Major findings fail a review. `3` = no
    final VERDICT line, ask it to rewrite the report ending with one. Others
    as in conductor.md.
-4. File every Minor finding as a GitHub issue (`gh issue create`) before the PR.
+4. File the Minor findings before the PR as one GitHub issue per review round (`gh issue create --label follow-up`).
    Relay findings and verdict. Anything the reviewer marks as a judgment call
    goes to the user.

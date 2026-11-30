@@ -2,7 +2,7 @@
 type: how-to
 status: active
 updated: 2026-11-30
-sources: ["https://github.com/geonhos/my-claude-harness/issues/291", install.sh:24-72, install.sh:222-238, install.sh:242-273, install.sh:360-387, install.sh:402-412, tests/uninstall.test.sh]
+sources: ["https://github.com/geonhos/my-claude-harness/issues/291", install.sh:24-72, install.sh:233-249, install.sh:253-284, install.sh:371-398, install.sh:413-423, tests/uninstall.test.sh]
 verified_by: tests/uninstall.test.sh (install and uninstall parts only; the Claude Code state steps are unverified)
 ---
 # Move or rename the harness checkout

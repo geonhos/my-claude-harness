@@ -155,7 +155,11 @@ if [ "${1:-}" = "--test" ]; then
     r=$(cat "$tdir/$1.rc")
     rm -f "$tdir/$1.pid"  # backstop: run_one may finish before the parent wrote the pid file
     echo "=== $1 ==="; cat "$tdir/$1.out"
-    if [ "$r" != 0 ]; then rc=1; failed="$failed $1"; echo "--- $1 FAILED (exit $r) ---"; fi
+    if [ "$r" != 0 ]; then
+      rc=1; failed="$failed $1"; echo "--- $1 FAILED (exit $r) ---"
+      { echo "=== $1 FAILED (exit $r) ==="; cat "$tdir/$1.out"; } >> "$tdir/failed.log"
+      grep '^FAIL' "$tdir/$1.out" | sed "s/^/$1: /" >> "$tdir/failed.lines" || true
+    fi
   }
   maxjobs=1000
   [ "${HARNESS_TEST_SERIAL:-0}" != 1 ] || maxjobs=1
@@ -198,7 +202,14 @@ if [ "${1:-}" = "--test" ]; then
     echo "FAILED: the test run registered temp worktrees of $REPO (use a temp repo):"; echo "$wt_leak"
     rc=1; failed="$failed worktree-guard"
   fi
-  [ -z "$failed" ] || echo "FAILED suites:$failed"
+  if [ -n "$failed" ]; then
+    # #329: keep what failed where a person and the Stop hook can read it (the temp dir is removed on exit)
+    flog=${HARNESS_TEST_LOG:-$REPO/.harness/verify-all.log}
+    mkdir -p "$(dirname "$flog")" 2>/dev/null && cp "$tdir/failed.log" "$flog" 2>/dev/null || flog=""
+    [ ! -s "$tdir/failed.lines" ] || { echo "Failing checks:"; cat "$tdir/failed.lines"; }
+    [ -z "$flog" ] || echo "Failing suite output: $flog"
+    echo "FAILED suites:$failed"
+  fi
   exit $rc
 fi
 

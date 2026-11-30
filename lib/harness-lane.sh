@@ -8,7 +8,7 @@ lane_primary() { git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktre
 # also to the primary's file with "lane":"<issue#>" and refresh the primary's progress.md (#246 C), so
 # `harness metrics` and the conductor see lane work after `harness lane rm`. Never fails the caller.
 lane_mirror() {
-  local prim b id
+  local prim b id label=""
   lane_in_primary && return 0
   prim=$(lane_primary)
   [ -n "$prim" ] && [ -d "$prim/.harness/asks" ] || return 0
@@ -17,7 +17,10 @@ lane_mirror() {
     feat/[0-9]*-*|fix/[0-9]*-*|docs/[0-9]*-*) id=${b#*/}; id=${id%%-*} ;;
     *) id=$(basename "$PWD") ;;
   esac
-  { printf '%s\n' "$1" | jq -c --arg l "$id" '. + {lane: $l}' >> "$prim/.harness/progress.jsonl"; } 2>/dev/null \
+  # `label`: what the harness-workers band shows for a folder without an all-digit issue number (its branch,
+  # else the folder name; mods/.../model.ts), so `status --recent` shows the same folder text (#345)
+  digits_only "$id" || { label=$(git symbolic-ref -q --short HEAD 2>/dev/null) || true; [ -n "$label" ] || label=$(basename "$PWD"); }
+  { printf '%s\n' "$1" | jq -c --arg l "$id" --arg lb "$label" '. + {lane: $l} + (if $lb == "" then {} else {label: $lb} end)' >> "$prim/.harness/progress.jsonl"; } 2>/dev/null \
     || { echo "harness: could not copy the progress row to $prim (folder row kept)" >&2; return 0; }
   ( cd "$prim" && write_progress_md ) 2>/dev/null
   return 0

@@ -390,14 +390,38 @@ check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
 check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL only' "$REPO/claude/agents/reviewer.md"
 check "implement skill: review big tasks only" grep -qi 'big task' "$REPO/claude/skills/implement/SKILL.md"
 check "review skill: big task scope" grep -q 'big task' "$REPO/claude/skills/review/SKILL.md"
-check "conductor files Minors as issues before the PR" grep -q 'Minors with `gh issue create` before the PR' "$REPO/claude/agents/conductor.md"
+check "conductor files Minors as issues before the PR" grep -q 'Minors with `gh issue create --label follow-up` before the PR' "$REPO/claude/agents/conductor.md"
+check "review skill: Minors filed with --label follow-up" grep -qF -- '--label follow-up' "$REPO/claude/skills/review/SKILL.md"
+check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
+check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
 check "conductor: no PR on a FAIL review" grep -qF 'is never opened or called mergeable unless the user decides otherwise' "$REPO/claude/agents/conductor.md"
 check "review skill: no PR before a passing re-review" grep -qF 'before the PR is opened or called mergeable' "$REPO/claude/skills/review/SKILL.md"
-check "conductor: FAIL rounds counted per change" grep -qF 'two consecutive review FAILs on one change' "$REPO/claude/agents/conductor.md"
-check "review skill: FAIL rounds counted per change" grep -qF '2 consecutive FAILs on one change' "$REPO/claude/skills/review/SKILL.md"
+check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -qF 'however many rounds it takes; open the PR when the review passes' "$REPO/claude/agents/conductor.md"
+check "conductor: ask when a finding returns or the fix changes the plan" grep -qF 'a finding that returns after its fix (the same defect, judged by what is wrong, not by `file:line`) or whose fix' "$REPO/claude/agents/conductor.md"
+check "conductor: verify failure asked only on the same step and error twice" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/agents/conductor.md"
+check "review skill: FAIL asked only on a returning finding or a plan change" grep -qF 'only when the same finding returns after a fix (the same defect, judged by what is wrong, not by `file:line`) or fixing it needs a change to the approved plan' "$REPO/claude/skills/review/SKILL.md"
+check "implement skill: verify failure asked only on the same step and error twice" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/skills/implement/SKILL.md"
+check "conductor: ask list names the repeated verify failure" grep -qF "a verify failure that repeats (exit 5)" "$REPO/claude/agents/conductor.md"
+check "no old two-FAIL rule in claude/" bash -c '! grep -rEq "consecutive (review )?FAILs|2 such rounds|2 failed rounds" "$1"' _ "$REPO/claude"
 check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent prompt or skill change' "$REPO/claude/agents/conductor.md"
 check "conductor: never merges" grep -qF 'Never merge' "$REPO/claude/agents/conductor.md"
-check "conductor: harness ask Bash description form (#368)" grep -qF '`<role> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
+check "conductor: harness ask Bash description form (#368)" grep -qF '`<agent> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
+check "conductor: no-issue description leaves out (#issue)" grep -qF 'leaving out `(#issue)` when the task has no issue' "$REPO/claude/agents/conductor.md"
+check "conductor: harness wait gets the same description" grep -qF 'give `harness wait` the same description' "$REPO/claude/agents/conductor.md"
+for sk in analyze implement review; do
+  check "$sk skill: harness ask Bash description form (#373)" grep -qF '`description`: `<agent> <Title-ko> (#issue)`' "$REPO/claude/skills/$sk/SKILL.md"
+done
+check "one placeholder name <agent> in conductor.md and skills" bash -c '! grep -qE "<role>|<worker>" "$1"/agents/conductor.md "$1"/skills/*/SKILL.md' _ "$REPO/claude"
+check "no 'worker band shows' in prompts and skills (#377)" bash -c '! grep -rqF "worker band shows" "$1"' _ "$REPO/claude"
+for f in agents/analyst agents/implementer agents/reviewer; do
+  check "$f prompt: /workers pane shows the Bash description (#377)" grep -qF 'the `/workers` pane shows it as the current action' "$REPO/claude/$f.md"
+done
+check "agents/conductor: /workers pane shows Title-ko and step names (#377)" grep -qF 'the `/workers` pane shows `Title-ko` and the step names' "$REPO/claude/agents/conductor.md"
+for sk in analyze implement review; do
+  check "$sk skill: /workers pane shows Title-ko and step names (#377)" grep -qF 'the `/workers` pane shows `Title-ko` and the step names' "$REPO/claude/skills/$sk/SKILL.md"
+  check "$sk skill: band shows step/total (#377)" grep -qF 'the band shows `step/total`' "$REPO/claude/skills/$sk/SKILL.md"
+done
+check "work-folders: band is one summary line, not one row per folder (#377)" bash -c '! grep -qF "one row per folder" "$1"' _ "$REPO/docs/wiki/how-to/work-folders.md"
 # the question rule is checked on the bullet joined into one line (a phrase may wrap)
 QB=$(sed -n '/^- Questions:/,/^$/p' "$REPO/claude/agents/conductor.md" | tr '\n' ' ' | tr -s ' ')
 check "conductor question rule: headline: no idle gap" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'leave no idle gap between a question, the work it unblocks and the next question'
@@ -443,14 +467,14 @@ mk_suites() {  # mk_suites DIR [failing|hanging]
   printf '#!/bin/bash\necho ok-a\n' > "$d/a.test.sh"
   printf '#!/bin/bash\necho ok-c\n' > "$d/c.test.sh"
   case "${2:-}" in
-    failing) printf '#!/bin/bash\necho boom-b\nexit 1\n' > "$d/b.test.sh" ;;
+    failing) printf '#!/bin/bash\necho boom-b\necho "FAIL [chk-b]: why"\nexit 1\n' > "$d/b.test.sh" ;;
     hanging) printf '#!/bin/bash\necho start-b\nsleep 60 &\necho $! > "%s/bg.pid"\nsleep 60 &\necho $! > "%s/fg.pid"\nwait\n' "$d" "$d" > "$d/b.test.sh" ;;
     *)       printf '#!/bin/bash\necho ok-b\n' > "$d/b.test.sh" ;;
   esac
 }
 run_runner() {  # run_runner DIR [ENV=VAL...] — sets RRC, output in DIR.out
   local d=$1; shift
-  env HARNESS_TESTS_DIR="$d" "$@" /bin/bash "$RUNNER" --test > "$d.out" 2>&1
+  env HARNESS_TESTS_DIR="$d" HARNESS_TEST_LOG="$d.log" "$@" /bin/bash "$RUNNER" --test > "$d.out" 2>&1
   echo $? > "$d.rc"
 }
 for mode in parallel serial; do
@@ -460,6 +484,7 @@ for mode in parallel serial; do
   check "runner $mode: all pass exits 0" [ "$RRC" -eq 0 ]
   check "runner $mode: all blocks printed" sh -c 'grep -q ok-a "$1" && grep -q ok-b "$1" && grep -q ok-c "$1"' _ "$D.out"
   check "runner $mode: no FAILED line when green" not_grep FAILED "$D.out"
+  check "runner $mode: no log when green" [ ! -e "$D.log" ]
 
   D=$ROOT/rn-fail-$mode; mk_suites "$D" failing
   start=$(date +%s)
@@ -469,6 +494,9 @@ for mode in parallel serial; do
   check "runner $mode: FAILED line names the suite" grep -qx 'FAILED suites: b' "$D.out"
   check "runner $mode: failing suite block printed" sh -c 'grep -q "boom-b" "$1" && grep -q "b FAILED (exit 1)" "$1"' _ "$D.out"
   check "runner $mode: other suites still printed" sh -c 'grep -q ok-a "$1" && grep -q ok-c "$1"' _ "$D.out"
+  check "runner $mode: failing suite output kept in the log" sh -c 'grep -q "boom-b" "$1" && grep -q "b FAILED (exit 1)" "$1" && ! grep -q ok-a "$1"' _ "$D.log"
+  check "runner $mode: FAIL line printed with suite name" grep -qx 'b: FAIL \[chk-b\]: why' "$D.out"
+  check "runner $mode: log path printed" grep -qx "Failing suite output: $D.log" "$D.out"
   check "runner $mode: failing run finishes quickly" [ $(( $(date +%s) - start )) -lt 20 ]
 
   D=$ROOT/rn-hang-$mode; mk_suites "$D" hanging
