@@ -1,14 +1,15 @@
 #!/bin/bash
 # install.sh — symlink agents, skills and the harness CLI into ~/.claude and ~/.local/bin and merge
 # the hooks and env into settings.json. Idempotent; prunes dangling links and hooks left by a moved
-# checkout. `--test` runs the suites in parallel and exits.
+# checkout and skill links whose skill was removed. `--test` runs the suites in parallel and exits.
 # `--uninstall [--dry-run] [--force]` removes what this checkout installed (links, the three hooks, the
 # seven settings keys when still at their install value) and nothing else; --dry-run only lists, --force
-# skips the live harness-run guard. Backups (*.bak.<ts>) are left in place.
+# skips the live harness-run guard. Backups (settings.json.bak.<ts>, agents/<n>.bak.<ts>, skills.bak/<n>.<ts>) stay.
 # Overridable for tests: CLAUDE_DIR, BIN_DIR; HARNESS_UNINSTALL_PS (file used instead of `ps` output)
 set -eu
 
 REPO=$(cd "$(dirname "$0")" && pwd)
+REPO_P=$(cd "$(dirname "$0")" && pwd -P)  # physical path: links made through another spelling of the folder resolve to it
 CLAUDE_DIR=${CLAUDE_DIR:-$HOME/.claude}
 BIN_DIR=${BIN_DIR:-$HOME/.local/bin}
 SETTINGS="$CLAUDE_DIR/settings.json"
@@ -22,6 +23,17 @@ need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required but not on PATH"
 
 # --- ownership rules shared by install (prune) and --uninstall -----------------------------------
 HOOK_BASES="conductor-gate.sh conductor-resume.sh notify-decision.sh"
+
+# phys_dir <path>: physical directory of an absolute path's parent (empty when it does not exist)
+phys_dir() { case "$1" in /*) (cd "${1%/*}/" 2>/dev/null && pwd -P) || true ;; esac; }
+# in_repo_skills <target>: a direct entry of this checkout's claude/skills (parent resolved physically;
+# the two spellings of $REPO when the parent is gone too). Not a prefix match.
+in_repo_skills() {
+  local d p
+  case "$1" in /*) ;; *) return 1 ;; esac
+  d=${1%/*}; p=$(phys_dir "$1")
+  if [ -n "$p" ]; then [ "$p" = "$REPO_P/claude/skills" ]; else [ "$d" = "$REPO/claude/skills" ] || [ "$d" = "$REPO_P/claude/skills" ]; fi
+}
 
 # link_suffix <kind> <name>: the repo-relative path (with leading /) when <name> exists in this checkout
 link_suffix() {
@@ -223,8 +235,15 @@ if [ "${1:-}" = "--uninstall" ]; then
     if [ -n "${HARNESS_UNINSTALL_PS:-}" ] && [ ! -r "$HARNESS_UNINSTALL_PS" ]; then
       die "HARNESS_UNINSTALL_PS=$HARNESS_UNINSTALL_PS is not a readable file"
     fi
+    # a live run is `[shell] .../harness-run <role> <id> <root>`: the script path (spaces allowed after a shell) then
+    # three or more arguments; `vim harness-run` or a bare fixture process does not count
     if { if [ -n "${HARNESS_UNINSTALL_PS:-}" ]; then cat "$HARNESS_UNINSTALL_PS"; else ps -axo pid=,command=; fi; } 2>/dev/null \
-      | awk '{ for (i = 2; i <= 3 && i <= NF; i++) { n = split($i, p, "/"); if (p[n] == "harness-run") f = 1 } } END { exit !f }'; then
+      | awk '{ c = $0; sub(/^ *[0-9]+ +/, "", c); if (index(c, "harness-run ") == 1) c = "./" c
+               k = index(c, "/harness-run "); if (k == 0) next
+               h = substr(c, 1, k - 1); r = substr(c, k + 13); sub(/^ +/, "", r)
+               na = (r == "") ? 0 : split(r, a, / +/)
+               split(h, w, " "); m = split(w[1], p, "/")
+               if (na >= 3 && (index(h, " ") == 0 || p[m] ~ /^(bash|sh|zsh|dash)$/)) f = 1 } END { exit !f }'; then
       die "a harness-run process is alive; its worker would lose harness-verify. Wait for it, or pass --force"
     fi
   fi
@@ -241,7 +260,12 @@ if [ "${1:-}" = "--uninstall" ]; then
       t=$(readlink "$l" || true)
       suf=$(link_suffix "$kind" "$n")
       own=0
-      case "$t" in "$REPO"/*) own=1 ;; esac
+      case "$t" in "$REPO"/*|"$REPO_P"/*) own=1 ;; esac
+      # the same folder reached through another spelling (symlinked parent, /tmp vs /private/tmp)
+      if [ "$own" -eq 0 ] && case "$t" in /*) true ;; *) false ;; esac; then
+        td=$(phys_dir "$t")
+        case "$td" in "$REPO_P"/*) own=1 ;; esac
+      fi
       if [ "$own" -eq 0 ] && [ -n "$suf" ]; then
         case "$t" in
           *"$suf")
@@ -264,7 +288,11 @@ if [ "${1:-}" = "--uninstall" ]; then
     rm_cmds=""; nset=0
     while IFS="$(printf '\t')" read -r ev cmd; do
       [ -n "$cmd" ] || continue
-      case "$(classify_hook "$cmd")" in
+      cls=$(classify_hook "$cmd")
+      if [ "$cls" = foreign ]; then  # this checkout's hook file reached through another spelling of the path
+        for b in $HOOK_BASES; do [ "$cmd" -ef "$REPO/claude/hooks/$b" ] && cls=ours; done
+      fi
+      case "$cls" in
         ours|stale) echo "$verb hook $ev $cmd"; rm_cmds="$rm_cmds$cmd
 "; nset=$((nset + 1)) ;;
         foreign) echo "warning: hook $cmd belongs to another checkout; run its install.sh --uninstall" >&2 ;;
@@ -284,7 +312,7 @@ EOF
           echo "$verb key $key"; nset=$((nset + 1))
           dels=$(printf '%s' "$dels" | jq -c --argjson p "$path" '. + [$p]')
           case "$key" in env.*) envdel=1 ;; attribution.*) attrdel=1 ;; esac ;;
-        diff) echo "keep key $key (value differs from the install value $val)" ;;
+        diff) echo "keep key $key (value differs from the install value $(printf '%s' "$val" | jq -r 'if type == "string" and length > 0 then . else tojson end'))" ;;
         nonobj) [ "$attrwarn" -eq 1 ] || echo "keep key attribution (not an object; left untouched)"; attrwarn=1 ;;
       esac
     done
@@ -360,6 +388,13 @@ done
 for d in "$REPO"/claude/skills/*/; do
   d=${d%/}
   [ -f "$d/SKILL.md" ] && link_item "$d" "$CLAUDE_DIR/skills/$(basename "$d")" "$CLAUDE_DIR/skills.bak/$(basename "$d")"
+done
+# prune (#354): a skill link whose target is inside this repo's skills dir and no longer exists (the skill was removed)
+# stays dangling otherwise. Only symlinks, only a direct entry of this checkout's skills dir, only when dead; shipped names were relinked above.
+for l in "$CLAUDE_DIR"/skills/*; do
+  { [ -L "$l" ] && [ ! -e "$l" ]; } || continue
+  t=$(readlink "$l" || true)
+  if in_repo_skills "$t"; then rm -f "$l"; echo "pruned dangling link $l -> $t"; fi
 done
 # bin/* by glob; lib/ needs no link: the scripts resolve their symlink back into the repo
 for f in "$REPO"/bin/*; do
