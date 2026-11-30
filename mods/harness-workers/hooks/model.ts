@@ -223,18 +223,15 @@ function exitText(w: Worker): string {
 /**
  * Compare two consecutive snapshots. An event is a worker that was running in `prev` and has
  * stopped in `next` (same ask). A worker that vanished, or whose ask was replaced, gives none.
- * `deadAt` gets the stop time of each such worker.
  */
-export function diffSnapshots(prev: Snapshot | null, next: Snapshot, nowS: number): { events: ExitEvent[]; deadAt: Record<string, number> } {
+export function diffSnapshots(prev: Snapshot | null, next: Snapshot, nowS: number): { events: ExitEvent[] } {
   const events: ExitEvent[] = []
-  const deadAt: Record<string, number> = {}
-  if (prev === null || !prev.ok || !next.ok) return { events, deadAt }
+  if (prev === null || !prev.ok || !next.ok) return { events }
   const before = new Map<string, Worker>()
   for (const w of prev.workers) before.set(w.key, w)
   for (const w of next.workers) {
     const p = before.get(w.key)
     if (!p || p.state !== 'running' || w.state === 'running' || p.askId !== w.askId) continue
-    deadAt[w.key] = nowS
     const parts = [`harness: ${w.role} ${w.folder} ${exitText(w)}`]
     if (w.verify === 'pass' || w.verify === 'fail') parts.push(`verify ${w.verify}`)
     if (w.verdict) parts.push(w.verdict)
@@ -243,7 +240,7 @@ export function diffSnapshots(prev: Snapshot | null, next: Snapshot, nowS: numbe
     const failed = w.state === 'dead' || (w.rc !== null && w.rc !== 0) || w.verify === 'fail'
     events.push({ key: w.key, text: parts.join(' · '), notify: failed })
   }
-  return { events, deadAt }
+  return { events }
 }
 
 // ---------- lines ----------
@@ -451,15 +448,13 @@ export function failureLine(reason: string, columns: number): Line {
 
 // ---------- the poll loop's decisions (kept pure: register.tsx only calls these) ----------
 
-export const KEEP_DEAD_S = 300 // how long a dead worker's stop time is remembered
-
 /**
  * What the loop does when `session.end` fires, by `SessionEndReason` (types of Claude Code 2.1.332:
  * `'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other'`):
  * - `retire`: the process ends (`prompt_input_exit` /exit, ctrl+c; `logout`; `other` -p finish or a signal).
  * - `continue`: the process goes on under a new session id and no `session.start` fires (`clear`, `resume`),
- *   so the loop keeps running and its state stays: `expandedKeys` survives, and the snapshot and `deadAt`
- *   survive so an old exit is not toasted again.
+ *   so the loop keeps running and its state stays: `expandedKeys` survives, and the snapshot
+ *   survives so an old exit is not toasted again.
  * An unknown future reason continues: a timer of a process that is ending dies with it anyway.
  */
 export function sessionEndAction(reason: string): 'retire' | 'continue' {
@@ -477,13 +472,6 @@ export function snapshotOf(out: { exitCode: number; stdout: string } | string): 
 export function failureSnapshot(stage: string, err: unknown): Snapshot {
   const msg = err instanceof Error ? err.message : String(err)
   return { ok: false, reason: `${stage} failed${msg ? `: ${msg}` : ''}` }
-}
-
-/** `deadAt` after a poll: the old times, the new ones, minus those older than KEEP_DEAD_S. */
-export function mergeDeadAt(old: Record<string, number>, fresh: Record<string, number>, nowS: number): Record<string, number> {
-  const merged = { ...old, ...fresh }
-  for (const k of Object.keys(merged)) if (nowS - merged[k]! > KEEP_DEAD_S) delete merged[k]
-  return merged
 }
 
 /**

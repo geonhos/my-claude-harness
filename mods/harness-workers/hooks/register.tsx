@@ -5,7 +5,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Snapshot } from '../types'
-import { anyRunning, asKeys, diffSnapshots, failureLine, failureSnapshot, findHarnessRoot, layout, mergeDeadAt, pruneExpanded, selectHistory, selectWorkers, sessionEndAction, snapshotOf, toggleKey } from './model'
+import { anyRunning, asKeys, diffSnapshots, failureLine, failureSnapshot, findHarnessRoot, layout, pruneExpanded, selectHistory, selectWorkers, sessionEndAction, snapshotOf, toggleKey } from './model'
 
 const FAST_MS = 3_000 // while a worker runs
 const SLOW_MS = 30_000 // otherwise, and after a failed poll
@@ -16,7 +16,6 @@ const MAX_BAND_ROWS = 8
 const snapshot = atom({ plugin: 'harness-workers', key: 'snapshot' } as const, null as Snapshot | null)
 const now = atom({ plugin: 'harness-workers', key: 'now' } as const, 0)
 const expanded = atom({ plugin: 'harness-workers', key: 'expandedKeys' } as const, [] as string[]) // not `expanded`: that key once held a boolean, and the host keeps stored values across a reload
-const deadAt = atom({ plugin: 'harness-workers', key: 'deadAt' } as const, {} as Record<string, number>)
 
 const nowS = () => Math.floor(Date.now() / 1000)
 
@@ -106,8 +105,6 @@ async function start($: Dollar): Promise<void> {
           const prev = await read($, snapshot)
           if (me.dead) return
           const d = diffSnapshots(prev, fresh, t)
-          await update($, deadAt, old => mergeDeadAt(old, d.deadAt, t))
-          if (me.dead) return
           for (const ev of d.events) {
             try {
               $.ui.toast(ev.text)

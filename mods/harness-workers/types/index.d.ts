@@ -58,8 +58,6 @@ declare module 'claude-code' {
       now: number
       /** at most one open item: a worker key, the history row (plus one of its runs), survives the session */
       expandedKeys: string[]
-      /** worker key -> epoch seconds at which the poll saw it stop (finish time the document lacks) */
-      deadAt: Record<string, number>
     }
   }
 }

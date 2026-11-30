@@ -11,7 +11,6 @@ import {
   layout,
   pruneExpanded,
   toggleKey,
-  mergeDeadAt,
   NARROW_COLS,
   asKeys,
   HISTORY_KEY,
@@ -304,9 +303,8 @@ test('failure line text', () => {
 test('notifications: running to exited rc 0 is a toast only', () => {
   const prev = snap(w({ askId: 'a1' }))
   const next = snap(w({ askId: 'a1', state: 'exited', rc: 0, verify: 'pass', durationS: 422, startedAt: NOW - 422 }))
-  const { events, deadAt } = diffSnapshots(prev, next, NOW)
+  const { events } = diffSnapshots(prev, next, NOW)
   expect(events).toEqual([{ key: '/p|implementer', text: 'harness: implementer #305 exit 0 · verify pass · 7m02s', notify: false }])
-  expect(deadAt).toEqual({ '/p|implementer': NOW })
 })
 
 test('notifications: rc 5, dead and verify fail also notify', () => {
@@ -388,10 +386,6 @@ test('poll stages: a result becomes a snapshot, a throw becomes a failure row', 
   expect(f).toEqual({ ok: false, reason: 'update failed: boom' })
   expect(failureLine((f as { reason: string }).reason, 80).text).toBe('harness-workers: update failed: boom')
   expect(failureSnapshot('toast', 'x')).toEqual({ ok: false, reason: 'toast failed: x' })
-})
-
-test('deadAt merge keeps new times and drops old ones', () => {
-  expect(mergeDeadAt({ a: NOW - 400, b: NOW - 10 }, { c: NOW }, NOW)).toEqual({ b: NOW - 10, c: NOW })
 })
 
 test('harness root: nearest ancestor with .harness/asks, up to .git inclusive', async () => {

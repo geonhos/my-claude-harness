@@ -330,7 +330,7 @@ test('retire during a poll, then session.start: exactly one loop resumes', async
 test('retire during the last store write with a running worker: no 1 s clock starts', async ($, on) => {
   const r = rig($, on, { slowSetMs: 400 })
   await r.start()
-  await r.clock.advance(1_000) // deadAt (400) and snapshot (400) written; the `now` write is in flight
+  await r.clock.advance(1_000) // snapshot (400) and the prune (400) written; the `now` write is in flight
   await r.end('prompt_input_exit')
   await r.clock.advance(2_000) // the write settles
   const writes = r.everys.writes
@@ -571,3 +571,59 @@ for (const bad of [true, ['/FIXTURE|ghost', 7], 'x']) {
     expect(r.everys.keys.filter(k => k === 'now').length).toBeGreaterThan(0)
   })
 }
+
+// the rows as drawn: [indent Text?, Button, Text]. The indent is its own Text, so compare it untrimmed.
+async function rowsOf(ui: any): Promise<{ key: string; indent: string; label: string }[]> {
+  const boxes = (await ui.findAll({ type: 'Box' })).filter((b: { props?: { key?: string } }) => /^row\d+$/.test(b.props?.key ?? ''))
+  type Kid = { type: string; props?: { key?: string; label?: string }; children?: string[] }
+  return boxes.filter((b: { children: Kid[] }) => b.children.some(c => c.type === 'Button')).map((b: { children: Kid[] }) => {
+    const btn = b.children.find(c => c.type === 'Button')!
+    return { key: btn.props!.key!, indent: b.children[0]!.type === 'Text' ? (b.children[0]!.children ?? []).join('') : '', label: btn.props!.label! }
+  })
+}
+
+test('a history row and a run inside it are drawn with ▾ when open and ▸ when closed; runs are indented', async ($, on) => {
+  const stdout = recentDoc(1)
+  const r = rig($, on, { stdout })
+  await r.start()
+  await r.clock.advance(1_000)
+  const ui = await $.ui.mount(WIDE)
+  const run = recentKey(stdout, 'implementer')
+  let rows = await rowsOf(ui)
+  expect(rows.map(x => x.label)).toEqual(['▸ ', '▸ ']) // the worker and the closed history row
+  await ui.press({ key: 'history' })
+  rows = await rowsOf(ui)
+  expect(rows.find(x => x.key === 'history')!.label).toBe('▾ ')
+  expect(rows.find(x => x.key === '/FIXTURE|analyst')!.label).toBe('▸ ')
+  const runs = rows.filter(x => x.key !== 'history' && x.key !== '/FIXTURE|analyst')
+  expect(runs.length).toBe(3)
+  for (const x of runs) expect(x.label).toBe('▸ ')
+  for (const x of runs) expect(x.indent).toBe('  ') // children of the history row
+  expect(rows.filter(x => !runs.includes(x)).map(x => x.indent)).toEqual(['', '']) // the worker and history rows are not
+  await ui.press({ key: run })
+  rows = await rowsOf(ui)
+  expect(rows.find(x => x.key === run)!.label).toBe('▾ ')
+  expect(rows.filter(x => x.key !== run && x.key !== 'history').every(x => x.label === '▸ ')).toBe(true)
+  await ui.unmount()
+})
+
+// review round 1: the poll prunes with the history, so an open history row and its open run survive a poll.
+test('an open history row and run survive the next polls', async ($, on) => {
+  const stdout = recentDoc(1)
+  const r = rig($, on, { stdout })
+  await r.start()
+  await r.clock.advance(1_000)
+  const ui = await $.ui.mount(WIDE)
+  await ui.press({ key: 'history' })
+  await ui.press({ key: recentKey(stdout, 'implementer') })
+  const before = await texts(ui)
+  expect(before).toContain('✓ 1 읽기')
+  const polls = r.st.runs
+  await r.clock.advance(10_000) // a worker runs: fast polls, 3 s apart
+  expect(r.st.runs).toBeGreaterThan(polls)
+  const after = await texts(ui)
+  expect(after.filter(t => t.includes('exit'))).toEqual(before.filter(t => t.includes('exit')))
+  expect(after).toContain('✓ 1 읽기')
+  expect(after).toContain('· 2 Do it')
+  await ui.unmount()
+})

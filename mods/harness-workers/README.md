@@ -21,15 +21,15 @@ contract version 1, `docs/reference.md`; goldens `tests/fixtures/status-v1.json`
   with `…`. `NARROW_COLS` (60) only sets the indent of the action line under the current step: 6 at
   60 columns or more, 2 below. Example at 40 columns: `● impl #331 4m12s 2/4 실패하는 테스트 …`.
 
-- One row per running worker, across all work folders: `●` running, `✗` a dead worker. A finished worker
-  leaves the list at the next poll (there is no 60 s linger) and appears in the history row. Nothing is
-  drawn when there is no worker and no recent run.
+- One row per running worker (`●`), across all work folders. A worker that exited or died leaves the list
+  at the next poll (there is no 60 s linger): its exit shows as a toast (a native notification when it
+  failed) and as a run in the history row. Nothing is drawn when there is no running worker and no recent run.
 - Each worker row has its own `▸`/`▾` button at the left; it expands only that worker's step list
   (done `✓`, current `▸` with the `now` text, pending `·`). Only one item is open at a time: opening a
   worker, the history row or a history run closes the others (the history row and one run inside it may be
   open together). A stored value with several keys keeps the first. The toggle belongs to the role in that
-  work folder (key `path|role`), so a new ask by the same role in the same folder keeps it open; it is
-  forgotten when the worker is no longer listed. The band is at most 8 rows (also when the host
+  work folder (key `path|role`); it is forgotten at the first poll that no longer lists the worker, so a
+  new ask by the same role in the same folder keeps it open only if it is running again by that poll. The band is at most 8 rows (also when the host
   allows more). When the rows do not fit, rows go in this priority, each tier over all workers in order: header,
   current step, `지시`, action line, then the other steps nearest the current one; the history row and its
   rows are the lowest tier. Both headers of two workers
