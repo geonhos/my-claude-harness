@@ -77,10 +77,7 @@ export function wrapCells(text: string, cols: number, indent: number): string[] 
   const pad = ' '.repeat(ind)
   const out: string[] = []
   let i = 0
-  if (width(text) > cols) {
-    while (i < chars.length && chars[i] === ' ') i++
-    if (i >= chars.length) return ['']
-  }
+  if (width(text) > cols) while (i < chars.length && chars[i] === ' ') i++ // all spaces: the loop below returns ['']
   while (true) {
     const prefix = out.length === 0 ? '' : pad
     const limit = cols - prefix.length
@@ -236,7 +233,7 @@ export function selectWorkers(s: { workers: Worker[] }): Worker[] {
   return s.workers.filter(w => w.state === 'running').sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || a.key.localeCompare(b.key))
 }
 
-/** The runs of the history row: those finished within HISTORY_WINDOW_S, newest first, at most HISTORY_MAX. */
+/** The runs of the history list: those finished within HISTORY_WINDOW_S, newest first, at most HISTORY_MAX. */
 export function selectHistory(s: { recent: readonly Run[] }, nowS: number): Run[] {
   return s.recent
     .filter(r => nowS - r.tsS <= HISTORY_WINDOW_S)
@@ -374,8 +371,10 @@ export function paneList(workers: readonly Worker[], history: readonly Run[], no
   return { items, more: all.length - items.length, running: workers.length, recent: history.length }
 }
 
-/** The step lines of a worker or run: `✓` done, `▸` the current one, `·` pending. `cur`: the current number or null. */
-/** `act` (a running worker's current action) goes right after the last wrapped line of the current step. */
+/**
+ * The step lines of a worker or run: `✓` done, `▸` the current one, `·` pending. `cur`: the current number or null.
+ * `act` (a running worker's current action) goes right after the last wrapped line of the current step.
+ */
 function stepLines(steps: readonly Step[], cur: number | null, doneUpTo: boolean, cols: number, act: Line | null = null): Line[] {
   return steps.flatMap(s => {
     const done = cur !== null && (doneUpTo ? s.n <= cur : s.n < cur)

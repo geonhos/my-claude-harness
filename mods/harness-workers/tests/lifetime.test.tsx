@@ -8,7 +8,7 @@ import { golden } from './golden'
 
 if (golden === '') throw new Error('tests/golden.ts is the empty placeholder: run these tests through bash tests/mod.test.sh')
 
-type Opts = { failOnce?: 'fs' | 'env' | 'cwd'; slowStateMs?: number; slowSetMs?: number; env?: Record<string, string>; cwd?: string; dirs?: string[]; delayMs?: number; mode?: 'ok' | 'reject' | 'hang'; stdout?: string; stale?: Record<string, unknown> }
+type Opts = { failOnce?: 'fs' | 'env' | 'cwd'; slowStateMs?: number; slowSetMs?: number; slowEnvMs?: number; env?: Record<string, string>; cwd?: string; dirs?: string[]; delayMs?: number; mode?: 'ok' | 'reject' | 'hang'; stdout?: string; stale?: Record<string, unknown> }
 const SLOW = 30_000
 
 // The golden status with its running analyst turned into an exited one: the next poll toasts it.
@@ -39,7 +39,11 @@ function rig($: any, on: any, o: Opts = {}) {
   let failed = false // the one failure of `failOnce`
   const failNow = (what: string) => (o.failOnce === what && !failed ? ((failed = true), (st.faults++, true)) : false)
   if (o.failOnce === 'env') {
-    on('env.get', (_: unknown, e: { name: string }) => (failNow('env') ? { deny: 'env down' } : { value: vars[e.name] }))
+    on('env.get', async (_: unknown, e: { name: string }) => {
+      if (o.slowEnvMs) await clock.sleep(o.slowEnvMs) // a slow env read: a retire lands while the gate awaits it
+      st.envGets++
+      return failNow('env') ? { deny: 'env down' } : { value: vars[e.name] }
+    })
   } else {
     mock.env(on, vars)
   }
@@ -61,7 +65,7 @@ function rig($: any, on: any, o: Opts = {}) {
     })
   }
   const dirs = new Set(o.dirs ?? ['/w/repo/.harness/asks', '/w/repo/.git'])
-  const st = { argvs: [] as string[][], runs: 0, active: 0, maxActive: 0, cwds: [] as string[], toasts: 0, faults: 0, exited: false, commands: [] as string[], panes: [] as string[], cwd: o.cwd ?? '/w/repo', mode: o.mode ?? 'ok', delayMs: o.delayMs ?? 0 }
+  const st = { argvs: [] as string[][], runs: 0, active: 0, maxActive: 0, cwds: [] as string[], toasts: 0, faults: 0, envGets: 0, exited: false, commands: [] as string[], panes: [] as string[], cwd: o.cwd ?? '/w/repo', mode: o.mode ?? 'ok', delayMs: o.delayMs ?? 0 }
   on('session.cwd', () => (failNow('cwd') ? { deny: 'cwd down' } : { value: st.cwd }))
   on('fs.exists', (_: unknown, e: { path: string }) => (failNow('fs') ? { deny: 'fs down' } : { value: dirs.has(e.path) }))
   on('ui.toast', () => (st.toasts++, { value: undefined }))
@@ -232,6 +236,31 @@ async function hasGateRow($: any): Promise<boolean> {
   await ui.unmount()
   return !!found
 }
+
+// Retire while the start gate is failing (#328; mutants: the `me.dead` check of `schedule`, and the one in the gate's catch).
+test('retire while the failing start gate writes its row: the gate is not retried', async ($, on) => {
+  const r = rig($, on, { failOnce: 'env', slowSetMs: 500 })
+  await r.start()
+  await r.clock.advance(100) // the gate failed once; its row is being written
+  expect(r.st.faults).toBe(1)
+  await r.end('logout')
+  const gets = r.st.envGets
+  await r.clock.advance(SLOW + 120_000) // a leftover retry timer would read the env again (the retired gate stops there, so no run)
+  expect(r.st.envGets).toBe(gets)
+  expect(r.st.runs).toBe(0)
+})
+
+test('retire while the start gate awaits a read that then fails: no row is written', async ($, on) => {
+  const r = rig($, on, { failOnce: 'env', slowEnvMs: 500 })
+  await r.start()
+  await r.clock.advance(100) // the gate is inside env.get
+  await r.end('logout')
+  await r.clock.advance(1_000) // the read fails after the retire
+  expect(r.st.faults).toBe(1)
+  expect(await hasGateRow($)).toBe(false)
+  await r.clock.advance(SLOW + 120_000)
+  expect(r.st.runs).toBe(0)
+})
 
 // The release path after a failed gate: the retry finds no root. The row goes, the claim is released
 // (so a later /clear can start a loop), nothing polls. (review round 4, Q6/Q6b; mutants m10, m12)
