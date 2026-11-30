@@ -1,6 +1,6 @@
 # Wiki index
 
-Read this first. Open a page only when it is relevant. Schema and promotion rules: the Wiki section of `AGENTS.md`. Lessons belong in comments on the `wiki inbox` issue (0020); until #383 lands `harness` still files one `wiki`-label issue per Note, so triage those too. Lessons go stale fast: check `git log` for a fix before promoting one. A `file:line` cited from an unmerged reviewed branch moves when it merges, so recheck each one on `main`.
+Read this first. Open a page only when it is relevant. Schema and promotion rules: the Wiki section of `AGENTS.md`. Lessons belong in comments on the `wiki inbox` issue (0020). Lessons go stale fast: check `git log` for a fix before promoting one. A `file:line` cited from an unmerged reviewed branch moves when it merges, so recheck each one on `main`.
 
 ## Troubleshooting: ask completion and timeouts
 - [ask --timeout is ms](troubleshooting/ask-timeout-is-milliseconds.md): `--timeout 1200` = 1.2s, in tests too (`007` = 7 ms); defaults are role-aware (active, 2026-11-27)
