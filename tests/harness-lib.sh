@@ -28,6 +28,8 @@ setup() {
 }
 
 # run ARGS... -> sets OUT, RC  (killed by SIGALRM after 10s so a hang fails fast)
+# Suites that never call setup() get an empty fake home, so the hook-file check (#413) never reads the real ~/.claude.
+FAKE_HOME="${FAKE_HOME:-/nonexistent-harness-test-home}"
 GUARD="perl -e alarm(10);exec(@ARGV)"
 run() {
   OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 PATH="$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
