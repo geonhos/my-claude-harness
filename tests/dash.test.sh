@@ -249,6 +249,20 @@ mkrun "$GT" analyst g-2 $((SJ_NOW - 60))
 rm -f $GT/.harness/asks/analyst.pid
 sj -C "$GT" status --json
 check "start grace: no .pid, past the grace: dead" jqt '.folders[0].workers[0].state == "dead"' <<<"$OUT"
+# #314: a live harness-run pid whose pid file names another ask (a reused pid) is not this ask's worker
+mkrun "$GT" analyst g-3 $((SJ_NOW - 60))
+printf 'g-OLD %s %s\n' "$SJ_LIVE" "$SJ_LIVE" > $GT/.harness/asks/analyst.pid
+sj -C "$GT" status --json
+check "pid file of another ask, live harness-run pid, past the grace: dead" jqt '.folders[0].workers[0].state == "dead"' <<<"$OUT"
+printf 'g-3 %s %s\n' "$SJ_LIVE" "$SJ_LIVE" > $GT/.harness/asks/analyst.pid
+sj -C "$GT" status --json
+check "pid file of this ask, live harness-run pid: running" jqt '.folders[0].workers[0].state == "running"' <<<"$OUT"
+# #314: status --help and -h print usage on stdout and exit 0, like harness --help
+for h in --help -h; do
+  sj status $h
+  check "status $h: rc 0" [ "$RC" -eq 0 ]
+  check "status $h: usage on stdout, stderr empty" bash -c 'grep -q "^usage:" <<<"$1" && [ ! -s "$2" ]' _ "$OUT" "$WORK/sj.err"
+done
 # arguments: an unknown flag is a usage error, a plain extra word is ignored as before
 sj status --bogus
 check "status --bogus: usage error, exit 1" [ "$RC" -eq 1 ]

@@ -515,6 +515,7 @@ cmd_status() {
       --all) all=1 ;;
       --recent) [ $# -gt 0 ] || usage; recent=$1; shift
         case "$recent" in ''|*[!0-9]*|0|0[0-9]*) usage ;; esac ;;
+      --help|-h) usage help ;;
       -*) usage ;;
     esac
   done
