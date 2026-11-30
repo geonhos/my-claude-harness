@@ -20,6 +20,7 @@ import {
   snapshotOf,
   truncate,
   width,
+  wrapCells,
 } from '../hooks/model'
 
 const NOW = 10_000
@@ -349,6 +350,62 @@ test('pane detail: lines are cut to the width; a gone or empty key is null', () 
   for (const l of d) expect(width(l.text)).toBeLessThanOrEqual(12)
   expect(paneDetail('gone', [RUNNING], [PAST], NOW, 80)).toBeNull()
   expect(paneDetail(null, [RUNNING], [PAST], NOW, 80)).toBeNull()
+})
+
+test('wrapCells: text that fits is one unchanged line', () => {
+  expect(wrapCells('지시: 밴드 요약 구현', 80, 4)).toEqual(['지시: 밴드 요약 구현'])
+  expect(wrapCells('', 80, 4)).toEqual([''])
+})
+
+test('wrapCells: breaks at a space, every line within cols, continuation lines indented', () => {
+  const lines = wrapCells('alpha beta gamma delta epsilon zeta', 14, 4)
+  expect(lines).toEqual(['alpha beta', '    gamma', '    delta', '    epsilon', '    zeta'])
+  for (const l of lines) expect(width(l)).toBeLessThanOrEqual(14)
+})
+
+test('wrapCells: a string without a space is split mid-word', () => {
+  const lines = wrapCells('abcdefghijklmnopqrstuvwxyz', 10, 2)
+  expect(lines).toEqual(['abcdefghij', '  klmnopqr', '  stuvwxyz'])
+  for (const l of lines) expect(width(l)).toBeLessThanOrEqual(10)
+})
+
+test('wrapCells: Hangul is split by cells and no character is broken', () => {
+  const text = '가나다라마바사아자차카타파하'
+  const lines = wrapCells(text, 9, 4)
+  for (const l of lines) expect(width(l)).toBeLessThanOrEqual(9)
+  expect(lines.map(l => l.trim()).join('')).toBe(text)
+  expect(lines.slice(1).every(l => l.startsWith('    '))).toBe(true)
+  expect(lines[0]).toBe('가나다라')
+})
+
+test('wrapCells: a cols too small to make progress still terminates and keeps every character', () => {
+  const lines = wrapCells('가나다 abc', 1, 4)
+  expect(lines.join('').replace(/ /g, '')).toBe('가나다abc')
+  expect(wrapCells('abc', 0, 4).join('').replace(/ /g, '')).toBe('abc')
+})
+
+test('pane detail: a long 지시 and a long step wrap with indent 4; no line is cut', () => {
+  const longKo = '밴드 요약을 구현하고 그 결과를 상세 화면에서 끝까지 읽을 수 있게 줄바꿈 처리합니다'
+  const longStep = { n: 2, text: 'Implement the wrapping of long lines in the detail view of the pane', ko: null }
+  const wk = w({ key: 'x', folder: '#9', titleKo: longKo, steps: [{ n: 1, text: 'Read', ko: null }, longStep], step: 2, now: null })
+  const d = paneDetail('x', [wk], [], NOW, 30)!
+  const text = d.map(l => l.text)
+  for (const t of text) expect(width(t)).toBeLessThanOrEqual(30)
+  expect(text.some(t => t.includes('…'))).toBe(false)
+  const i = text.findIndex(t => t.startsWith('지시: '))
+  const j = text.findIndex(t => t.startsWith('▸ 2 '))
+  expect(j - i).toBeGreaterThan(2)
+  expect(text.slice(i + 1, j).filter((_, k) => k < 2).every(t => t.startsWith('    '))).toBe(true)
+  expect(text.slice(i, j - 1).join('').replace(/\s+/g, '')).toContain(longKo.replace(/\s+/g, ''))
+  expect(text.slice(j).join(' ').replace(/\s+/g, ' ')).toContain('Implement the wrapping of long lines in')
+  expect(text.slice(j + 1).every(t => t.startsWith('    '))).toBe(true)
+  expect(paneList([wk], [], NOW, 30).items.every(it => !it.label.includes('\n'))).toBe(true)
+})
+
+test('pane list: a long label stays one cut line', () => {
+  const wk = w({ key: 'x', folder: '#9', titleKo: '아주 긴 지시 '.repeat(10), steps: STEPS, step: 1 })
+  const it = paneList([wk], [], NOW, 20).items[0]!
+  expect(width(it.label)).toBeLessThanOrEqual(17)
 })
 
 test('selection: a stored value of another shape is none; prune keeps only a listed key', () => {
