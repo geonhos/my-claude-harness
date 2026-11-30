@@ -9,7 +9,7 @@ into `~/.claude` and `~/.local/bin`.
 <!-- harness:rules begin -->
 ## Working rules
 - Language and style: text for people (chat, issues, PR bodies, README.md) in Korean, 합니다체, following the `korean-writing` skill (`~/.claude/skills/korean-writing/SKILL.md`); machine-facing text (code, commits, PR titles in conventional-commit form, agent prompts, briefs, worker reports, wiki) in English. In a PR body, `## Summary`, `## Test plan` and `Fixes #N` stay English. No AI stock phrases or filler; plain sentences: fact, conclusion, evidence.
-- Every task the user asks for has a GitHub issue (no kind label; `Fixes #N`). Items the harness finds (review Minors, follow-ups, open questions, flake records) become issues labelled `follow-up` at once. A lesson from a report's `## Notes` is a comment on the one open `wiki inbox` issue, never an issue of its own (wiki: `decisions/0020-issue-kinds`).
+- Every task the user asks for (chat request or user-filed issue) has a GitHub issue (no kind label; `Fixes #N`). Items the harness finds (review Minors, follow-ups, open questions, flake records, reminders) become issues labelled `follow-up` at once. A lesson from a report's `## Notes` belongs in a comment on the one open `wiki inbox` issue, not in an issue of its own.
 - Branch `feat|fix|docs/<issue#>-<slug>`; conventional commits; PR body Summary / Test plan / `Fixes #N`; squash merge; the user merges.
 <!-- harness:rules end -->
 
@@ -33,7 +33,7 @@ history); record traps, reasons and decisions the code does not show.
   `harness wiki-lint` checks all of this in the tests.
 - Decisions are kept forever (superseded ones keep a banner); a troubleshooting page is deleted
   when its trap's code is gone, recorded in `log.md`.
-- Promotion ladder: 1 lesson comment on the `wiki inbox` issue (unreviewed lesson with evidence) → 2 wiki page, through
+- Promotion ladder: 1 lesson comment on the `wiki inbox` issue (unreviewed lesson with evidence; until #383 lands `harness` still files one `wiki`-label issue per Note: triage those too) → 2 wiki page, through
   a triage PR that references the inbox without `Fixes` → 3 (after 2+ recurrences) `AGENTS.md` for cross-agent rules; for
   Claude-specific ones `.claude/rules/` or one line in an agent prompt → 4 `SKILL.md` for a
   repeated procedure → 5 hook or test for a rule that must always hold. Promotions (steps 2-5)
