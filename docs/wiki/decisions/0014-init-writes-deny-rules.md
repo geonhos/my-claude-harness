@@ -26,7 +26,7 @@ verified_by: tests/harness.test.sh, tests/lane.test.sh
 **Status note (2026-11-30, #413).** The rule set grew from nine to twenty-three and the ask list gained `Bash(gh pr merge*)`; see [0021](0021-irreversible-actions.md).
 
 **Consequences.**
-- The rules are a seatbelt, not a sandbox: `git -C . reset --hard`, `sh -c '...'`, absolute `git` paths and `git push origin +HEAD:main` are not matched; `git restore` and `git checkout -- <file>` are not blocked.
+- The rules are a seatbelt, not a sandbox: `git -C . reset --hard`, `sh -c '...'`, absolute `git` paths and `git push origin +HEAD:main` are not matched; `git restore` and `git checkout -- <file>` are not blocked. (Superseded by [0021](0021-irreversible-actions.md) for the forms it now covers: `+ref` pushes, `git restore .` and `git checkout .`; the rest still holds, and 0021 lists the current gaps.)
 - `Read(.env.*)` also blocks editing `.env.example` and `.env.sample`; a deny cannot be overridden by an allow.
 - One matching subcommand denies the whole compound call (`;` too: `head -50; git clean -nd` was denied), and the model sees only "Permission to use Bash with command <whole chain> has been denied.", no rule name (runs a-T3-2/b-T3-2, .harness/deny-bypass-experiment-detail.md:7). A harmless command chained to a denied one is blocked with it (`git commit --amend && git push --force-with-lease`).
 - Checkouts initialised before #165 have no rules until `harness init` runs again; `harness ask` warns meanwhile.

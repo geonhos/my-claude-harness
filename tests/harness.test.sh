@@ -439,9 +439,9 @@ check "init --no-agent: allow/ask still written (#316)" [ "$(jq -c '[.permission
 
 # an unmergeable settings file fails init before anything is created (#165, user decision 2026-11-19)
 # odd_case LABEL CONTENT MSG — init exits non-zero, file byte-identical, no .bak, message names the file + MSG, nothing created
-# nothing_created LABEL — init left no trace: no .harness/asks, no config.json, no ignore line in .git/info/exclude
+# nothing_created LABEL — init left no trace: no .harness/asks, no config.json, no ignore line in .git/info/exclude (git's stock template comments and blank lines do not count)
 nothing_created() {
-  check "init odd ($1): nothing created" bash -c '[ ! -e .harness/asks ] && [ ! -e .harness/config.json ] && ! grep -qs . .git/info/exclude && [ ! -e AGENTS.md ]' _
+  check "init odd ($1): nothing created" bash -c '[ ! -e .harness/asks ] && [ ! -e .harness/config.json ] && ! grep -qsvE "^[[:space:]]*(#|\$)" .git/info/exclude && [ ! -e AGENTS.md ]' _
 }
 odd_case() {
   setup; git init -q; rm -rf .harness AGENTS.md; mkdir -p .claude; printf "$2" > .claude/settings.local.json; cp .claude/settings.local.json "$WORK/before.json"

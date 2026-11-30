@@ -13,7 +13,7 @@ verified_by: tests/harness.test.sh (gate-off refusal, init rules, old-rules warn
 
 **Scope.**
 - Enforced: gate-off start (exactly: `harness ask` refuses when a hook command that is a plain path, absolute or starting with `~/`, `$HOME/`, `${HOME}/` or `$CLAUDE_PROJECT_DIR/` with arguments allowed, names `conductor-gate` and points at a missing or unreadable file; `install.sh` writes an unquoted absolute path, which is covered), merge, `--admin`, discarding the working tree (`git checkout .`, `git restore .`, `git stash drop|clear`), remote branch delete (`--delete`, `-d`, `+ref`, `:ref`), reading credential files.
-- Not enforced: the `git -C <dir>` form of any rule (e.g. `git -C <dir> push --delete …`), `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `git branch -D`, `rm -rf`, release and tag pushes, `sh -c`/`cat` forms of any rule, review-keyed merge checks.
+- Not enforced: the `git -C <dir>` form of any rule (e.g. `git -C <dir> push --delete …`), `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, combined short flags (`git push -ud origin x` matches neither `-d` rule), `git branch -D`, `rm -rf`, release and tag pushes, `sh -c`/`cat` forms of any rule, review-keyed merge checks.
 - Gate-off limits (not refused): the gate entry removed from settings; a quoted path; `bash /path/gate.sh`; an env prefix; a relative path; invalid settings JSON (jq output is ignored); user settings under `CLAUDE_CONFIG_DIR` (only `$HOME/.claude/settings.json` is read).
 
 **Decision.**
