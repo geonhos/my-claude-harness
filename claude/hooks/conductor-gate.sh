@@ -56,12 +56,11 @@ fi
 CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 [ -n "$CWD" ] || CWD=$PWD
 CWD=${CWD%/}
-SESSION_ID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)
 
 # Fixed strings: never interpolate per-call data (keeps the prompt cache stable).
 MSG_WRITE="Conductor cannot edit source. Delegate with the /implement skill (implementer worker). Direct writes are allowed only under docs/**/*.md, .harness/, and the .harness/ of a registered work folder (git worktree)."
 MSG_READ="Conductor does not read source. Delegate with the /analyze skill (analyst worker) and read its report. Direct reads are allowed only under .harness/, docs/, and *.md files."
-MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this session's Bash task output files (/private/tmp/claude-*/<slug>/<session_id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
+MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
 
 # --- Bash allow/deny lists ---------------------------------------------------
 # Each piece below is one alternative; they are joined with | into one regex.
@@ -486,13 +485,14 @@ git_show_ok() {
   [ "$stat" -eq 1 ]
 }
 
-# task_output_ok PATH -> 0 for a task output file of the calling session:
-# /private/tmp/claude-<x>/<slug>/<session_id>/tasks/*.output (absolute, symlinks resolved);
+# task_output_ok PATH -> 0 for one of this project's Bash task output files:
+# /private/tmp/claude-<x>/<slug>/<id>/tasks/*.output (absolute, symlinks resolved);
 # <x> is non-empty and <slug> is this project's slug: CWD with every character outside
-# A-Za-z0-9 turned into '-' (Claude Code's project directory naming)
+# A-Za-z0-9 turned into '-' (Claude Code's project directory naming). <id> is any session
+# id, not only this session's: after a session switch Claude Code links carried tasks into
+# the new session dir and, after /clear, writes new ones under the old id (#335)
 task_output_ok() {
   local full rest a b c d e slug
-  case "$SESSION_ID" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
   case "$1" in /*) ;; *) return 1 ;; esac
   full=$(physical "$1") || return 1
   case "$full" in /private/tmp/claude-*) ;; *) return 1 ;; esac
@@ -504,7 +504,8 @@ RESTEOF
   # tr works per byte, so one multibyte UTF-8 character becomes several '-' where Claude Code
   # may write one: such a cwd is falsely denied, never falsely allowed (fail closed)
   slug=$(printf '%s' "$CWD" | tr -c 'A-Za-z0-9' '-')
-  [ -n "$b" ] && [ "$b" = "$slug" ] && [ "$c" = "$SESSION_ID" ] && [ "$d" = tasks ] || return 1
+  [ -n "$b" ] && [ "$b" = "$slug" ] && [ -n "$c" ] && [ "$d" = tasks ] || return 1
+  case "$c" in *[!A-Za-z0-9_-]*) return 1 ;; esac
   case "$e" in ''|*/*|*[!A-Za-z0-9._-]*) return 1 ;; esac
   case "$e" in *.output) return 0 ;; esac
   return 1

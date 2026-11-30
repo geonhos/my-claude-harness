@@ -658,6 +658,14 @@ SLUG=$(printf '%s' "$LR/main" | sed 's/[^A-Za-z0-9]/-/g')   # Claude Code's proj
 TD=/private/tmp/claude-test70/$SLUG
 TASKS=$TD/sess/tasks
 mkdir -p "$TASKS" 2>/dev/null && echo x > "$TASKS/abc.output" && echo x > "$TASKS/abc.txt"
+# another session of this project, and the symlinks Claude Code leaves after a session switch (#335)
+mkdir -p "$TD/other/tasks" "$TD/a.b/tasks" && echo x > "$TD/other/tasks/abc.output" && echo x > "$TD/other/x.output" && echo x > "$TD/a.b/tasks/x.output"
+ln -sf "$TD/other/tasks/abc.output" "$TASKS/lnk.output"
+ln -sf "$TD/other/x.output" "$TASKS/lnk-notasks.output"
+mkdir -p "$TD/other/notasks" && echo x > "$TD/other/notasks/y.output" && ln -sf "$TD/other/notasks/y.output" "$TASKS/lnk-notasksdir.output"
+ln -sf /etc/hosts "$TASKS/lnk-hosts.output"
+mkdir -p "$LR/.claude/projects/p/s/subagents" && echo x > "$LR/.claude/projects/p/s/subagents/x.jsonl"
+ln -sf "$LR/.claude/projects/p/s/subagents/x.jsonl" "$TASKS/lnk-agent.output"
 ltool() { jq -n -c --arg t "$1" --argjson i "$2" --arg c "$LR/main" '{tool_name:$t, tool_input:$i, cwd:$c, session_id:"sess"}'; }
 lb() { ltool Bash "$(jq -n -c --arg c "$1" '{command:$c}')"; }
 lw() { ltool Write "$(jq -n -c --arg p "$1" '{file_path:$p, content:"x"}')"; }
@@ -743,11 +751,16 @@ expect deny  $C "git show HEAD~1:src"        "$(lb 'git show HEAD~1:bin/harness'
 expect deny  $C "git show --stat HEAD~"      "$(lb 'git show --stat HEAD~x')"
 expect deny  $C "git show ~ at word start"   "$(lb 'git show --stat ~1')"
 expect deny  $C "git show glob"              "$(lb 'git show --stat HEAD*')"
-expect deny  $C "cat other-session task output" "$(lb "cat $TD/other/tasks/abc.output")"
+expect allow $C "cat another session of this project" "$(lb "cat $TD/other/tasks/abc.output")"
+expect allow $C "cat task output symlink to other session" "$(lb "cat $TASKS/lnk.output")"
+expect deny  $C "cat task symlink outside tasks dir" "$(lb "cat $TASKS/lnk-notasks.output")"
+expect deny  $C "cat task symlink to non-tasks dir"  "$(lb "cat $TASKS/lnk-notasksdir.output")"
+expect deny  $C "cat task symlink to /etc/hosts"     "$(lb "cat $TASKS/lnk-hosts.output")"
+expect deny  $C "cat task symlink to subagent jsonl" "$(lb "cat $TASKS/lnk-agent.output")"
+expect deny  $C "cat task output id with dot"        "$(lb "cat $TD/a.b/tasks/x.output")"
 expect deny  $C "cat task output no slug"    "$(lb "cat /private/tmp/claude-test70/sess/tasks/abc.output")"
 expect deny  $C "cat task output deep"       "$(lb "cat $TD/x/sess/tasks/abc.output")"
 expect deny  $C "cat task output subdir"     "$(lb "cat $TASKS/d/abc.output")"
-expect deny  $C "cat task output no session id" "$(ltool Bash "$(jq -n -c --arg c "cat $TASKS/abc.output" '{command:$c}')" | jq -c 'del(.session_id)')"
 expect allow $C "Read lane .harness"         "$(ltool Read "$(jq -n -c --arg p "$LR/lane/.harness/task.md" '{file_path:$p}')")"
 expect allow $C "Read lane .harness symlink dir" "$(ltool Read "$(jq -n -c --arg p "$LR/lanelink/task.md" '{file_path:$p}')")"
 expect deny  $C "Read lane raw stream"       "$(ltool Read "$(jq -n -c --arg p "$LR/lane/.harness/log/a.jsonl" '{file_path:$p}')")"
@@ -830,7 +843,7 @@ bare deny  "env -i: Bash two commands"     "$(bcmd 'ls; ls')"
 bare allow "env -i: harness status"        "$(bcmd 'harness status')"
 bare allow "env -i: cat under .harness"    "$(bcmd 'cat .harness/progress.md')"
 bare allow "env -i: Write docs md"         "$(tool Write '{"file_path":"/repo/docs/a.md","content":"x"}')"
-bare deny  "env -i: other-session task output" "$(bcmd 'cat /private/tmp/claude-501/x/other/tasks/a.output')"
+bare deny  "env -i: other-project task output" "$(bcmd 'cat /private/tmp/claude-501/x/other/tasks/a.output')"
 bare deny  "env -i: garbage input"         'not json at all'
 
 echo "PASS $pass / FAIL $fail"

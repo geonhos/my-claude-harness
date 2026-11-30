@@ -156,6 +156,7 @@ suggesting `/clear`: the goal and progress file come back, and each later reques
 
 ## Exit codes from `harness ask`
 
+- `-1` ("exit code unknown"): Claude Code lost the wrapper's exit status when the session changed; the run itself finished: read the task output file, or `harness report <worker>`.
 - `2` a tool call was denied and the worker wrote no report; the denied tool and
   reason are printed. Nothing to answer: re-ask with a changed brief (or ask the
   user to adjust the permissions).
@@ -209,8 +210,8 @@ Unhandled items become issues right away
 `.harness/` or `docs/`, or `*.md`), `ls` (never recursive) and `stat` on any
 path, `date`, `date -u` and `date +FORMAT` (read-only), and `cat`/`head`/`tail -n N` under `.harness/` or `docs/`, in a work
 folder's `.harness/` (absolute path of a registered worktree) and of Bash
-background task output files of this session
-(`/private/tmp/claude-*/<slug>/<session_id>/tasks/*.output`); the Read tool also reads a
+background task output files of this project
+(`/private/tmp/claude-*/<slug>/<id>/tasks/*.output`); the Read tool also reads a
 work folder's `.harness/`; no
 quotes, globs or `$` in their arguments. You
 may write Markdown under `docs/` and anything under `.harness/`, also in a work
