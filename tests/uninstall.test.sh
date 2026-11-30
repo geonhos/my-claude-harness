@@ -145,12 +145,18 @@ check "7 differing BASH_DEFAULT_TIMEOUT_MS kept" [ "$(jq -r .env.BASH_DEFAULT_TI
 check "7 equal BASH_MAX_TIMEOUT_MS removed" jqt '.env | has("BASH_MAX_TIMEOUT_MS") | not' "$S"
 check "7 non-empty env kept with FOO" [ "$(jq -r .env.FOO "$S")" = bar ]
 check "7 reports the kept keys" grep -q '^keep key promptCacheTtl' "$T/out.txt"
+# #310: the install value is printed plainly (strings without quotes; an empty string as "")
+check "7 keep line: string value plain" grep -qxF 'keep key promptCacheTtl (value differs from the install value 1h)' "$T/out.txt"
+check "7 keep line: numeric-string value plain" grep -qxF 'keep key env.BASH_DEFAULT_TIMEOUT_MS (value differs from the install value 600000)' "$T/out.txt"
 # attribution: custom value kept, install value removed, empty object dropped
 echo '{"attribution":{"commit":"Co-Authored-By: me","pr":""},"model":"m"}' > "$S"
 uninst_from "$REPO" "$T"
 check "7 custom attribution.commit kept" [ "$(jq -r .attribution.commit "$S")" = "Co-Authored-By: me" ]
 check "7 empty attribution.pr removed" jqt '.attribution | has("pr") | not' "$S"
-check "7 reports kept attribution.commit" grep -q '^keep key attribution.commit' "$T/out.txt"
+check "7 reports kept attribution.commit" grep -qxF 'keep key attribution.commit (value differs from the install value "")' "$T/out.txt"
+echo '{"attribution":{"sessionUrl":true}}' > "$S"
+uninst_from "$REPO" "$T"
+check "7 keep line: boolean value plain" grep -qxF 'keep key attribution.sessionUrl (value differs from the install value false)' "$T/out.txt"
 echo '{"attribution":{"commit":"","pr":""},"model":"m"}' > "$S"
 uninst_from "$REPO" "$T"
 check "7 empty attribution object dropped" jqt 'has("attribution") | not' "$S"

@@ -286,7 +286,7 @@ EOF
           echo "$verb key $key"; nset=$((nset + 1))
           dels=$(printf '%s' "$dels" | jq -c --argjson p "$path" '. + [$p]')
           case "$key" in env.*) envdel=1 ;; attribution.*) attrdel=1 ;; esac ;;
-        diff) echo "keep key $key (value differs from the install value $val)" ;;
+        diff) echo "keep key $key (value differs from the install value $(printf '%s' "$val" | jq -r 'if type == "string" and length > 0 then . else tojson end'))" ;;
         nonobj) [ "$attrwarn" -eq 1 ] || echo "keep key attribution (not an object; left untouched)"; attrwarn=1 ;;
       esac
     done
