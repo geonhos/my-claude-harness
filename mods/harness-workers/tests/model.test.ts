@@ -292,7 +292,7 @@ test('band: +N folds trailing workers, the head alone is the last step, then the
   expect(line(four, 10)).toBe('● 4 runni…')
 })
 
-test('band: nothing running and no recent run draws nothing', () => {
+test('band: nothing running draws nothing', () => {
   expect(summaryLine([], 80)).toEqual([])
 })
 

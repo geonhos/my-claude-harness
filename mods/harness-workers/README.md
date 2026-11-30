@@ -59,6 +59,6 @@ Claude Code 2.1.332입니다. 모드 API(`AbovePrompt`와 `Pane`의 `ui.render`,
 
 ## 문제 해결
 
-- 아무것도 보이지 않음: 실행 중인 worker가 없고 2시간 안에 끝난 실행도 없거나, 세션이 harness checkout 안이 아닙니다.
+- 아무것도 보이지 않음: 실행 중인 worker가 없거나(최근 실행은 `/workers`에서 봅니다), 세션이 harness checkout 안이 아닙니다.
 - `harness-workers: harness status did not run`: `harness`가 PATH에도 `~/.local/bin`에도 없습니다. `./install.sh`를 실행합니다.
 - `harness-workers: status format v2 is not supported`: checkout에서 모드를 업데이트합니다.

@@ -179,7 +179,7 @@ suggesting `/clear`: the goal and progress file come back, and each later reques
 - Closing: a run ends with its process, so there is nothing to clean up. `harness close <worker>` clears an ended
   run's slot and drops that role's session, so a later `--keep` starts fresh (exit 4 = still running; `--force` only if
   the user agrees, and it kills the run; exit 1 = the role is idle, nothing to close).
-  The harness-workers band (mods/harness-workers) shows live and recent runs; `harness status` prints one state line per role for the current folder only; recent runs and steps come from `harness status --json --all --recent 3`, `harness report <role>` and `.harness/progress.md`.
+  The harness-workers band (mods/harness-workers) shows running workers and its `/workers` pane adds recent runs; `harness status` prints one state line per role for the current folder only; recent runs and steps come from `harness status --json --all --recent 3`, `harness report <role>` and `.harness/progress.md`.
 
 ## Metrics
 
