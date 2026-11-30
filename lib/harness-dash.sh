@@ -184,14 +184,14 @@ st_folder_json() {
 
 # dash_recent_json <n> — the newest <n> finished runs (a JSON array, newest first) from the primary checkout's
 # progress.jsonl: lane work is mirrored there at finish, so each run appears once. Rows without the step fields
-# (written before #338) get title_ko null, steps [], step null; folder is `#<lane>` for a mirrored row, else `main`.
+# (written before #338) get title_ko null, steps [], step null; folder is `#<lane>` for a mirrored row (its `label` when the lane id is not all digits: the band's text), else `main`.
 dash_recent_json() {
   local prim
   prim=$(lane_primary); [ -n "$prim" ] || prim=$(pwd -P)
   { grep '"agent":"' "$prim/$JSONL" 2>/dev/null || true; } | tail -n $(( $1 + 20 )) | jq -R -s -c --argjson n "$1" '
     [split("\n")[] | fromjson? | select(type == "object" and (.agent | type) == "string")]
     | reverse | .[0:$n]
-    | map({ts: (.ts // null), agent, folder: (if .lane != null then "#\(.lane)" else "main" end),
+    | map({ts: (.ts // null), agent, folder: (if .lane == null then "main" elif (.label | type) == "string" and .label != "" then .label else "#\(.lane)" end),
            exit: (.exit // null), verify: (.verify // null), dur_s: (.dur_s // null), summary: (.summary // null),
            title_ko: (.title_ko // null), steps: (if (.steps | type) == "array" then .steps else [] end), step: (.step // null)})' 2>/dev/null || echo '[]'
 }

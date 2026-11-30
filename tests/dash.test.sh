@@ -446,6 +446,29 @@ if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/rgold.out" "$RGOLD"; fi
 check "golden: status --json --all --recent 3 equals tests/fixtures/status-v1-recent.json" cmp -s "$WORK/rgold.out" "$RGOLD"
 check "golden: status-v1.json has no recent" jqt 'has("recent") | not' < "$GOLD"
 
+# #345: lane_mirror (the real function) tags a row with the band's folder text; status --recent shows it
+setup
+git init -q -b main . && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+mkdir -p .harness/asks; : > .harness/progress.jsonl
+LP=$(pwd -P)
+. "$HERE/../lib/harness-lane.sh"
+write_progress_md() { :; }
+mirror_in() { # mirror_in BRANCH-OR-"" DIRNAME -> one mirrored analyst row from that work folder
+  local d="$LP/../lane-lb-$$-$2"
+  WORKS="$WORKS $d"
+  if [ -n "$1" ]; then git worktree add -q -b "$1" "$d"; else git worktree add -q --detach "$d"; fi
+  ( cd "$d" && lane_mirror "{\"ts\":\"2026-11-29T0$3:00:00Z\",\"agent\":\"analyst\",\"exit\":0,\"summary\":\"$2\"}" )
+}
+mirror_in feat/21-x num 1
+mirror_in feat/12abc-x mixed 2
+mirror_in scratch plain 3
+mirror_in "" detached 4
+sj status --json --all --recent 4
+check "recent folder: digits lane -> #21, else the band text (branch, or folder name when detached)" jqt '[.recent | reverse[] | .folder] == ["#21", "feat/12abc-x", "scratch", "lane-lb-'"$$"'-detached"]' <<<"$OUT"
+printf '{"ts":"2026-11-29T05:00:00Z","agent":"analyst","exit":0,"lane":"old-id"}\n' >> .harness/progress.jsonl
+sj status --json --all --recent 1
+check "recent folder: an old non-numeric row without label keeps #<lane>" jqt '.recent[0].folder == "#old-id"' <<<"$OUT"
+
 kill $SJ_LIVE $SJ_LIVE2 2>/dev/null; wait $SJ_LIVE $SJ_LIVE2 2>/dev/null
 
 echo "dash: $pass passed, $fail failed"

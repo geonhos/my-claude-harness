@@ -109,7 +109,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 |------|------|------|
 | `recent[].ts` | string | 기록 시각(UTC, ISO 8601) |
 | `recent[].agent` | string | 역할 |
-| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 `#<lane>`, 주 폴더는 `main` |
+| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`, 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>` |
 | `recent[].exit` | number\|null | ask의 exit code |
 | `recent[].verify` | string\|null | implementer의 검증 결과. 그 밖의 역할은 `null` |
 | `recent[].dur_s` | number\|null | 실행 시간(초) |
