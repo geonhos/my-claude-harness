@@ -15,29 +15,29 @@ cd ~/workspace/my-claude-harness
 
 `install.sh`는 여러 번 실행해도 결과가 같습니다.
 
-- `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/`으로 옮깁니다).
+- `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/<이름>.<타임스탬프>`로 옮깁니다).
 - `claude/skills/korean-writing/`은 conductor와 워커가 모두 쓰는 한국어 작성 스킬입니다(결정 0015). 나머지 스킬 넷은 conductor 전용입니다.
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다. `lib/`는 링크 없이 실제 경로로 찾습니다.
 - `~/.claude/settings.json`에 PreToolUse 게이트 훅, SessionStart 훅(`conductor-resume.sh`), Notification 훅(`notify-decision.sh`), `env.BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS`, `promptCacheTtl`/`subagentPromptCacheTtl: 1h`, `attribution.commit`/`attribution.pr`(빈 문자열)과 `attribution.sessionUrl: false`(커밋 trailer, PR 꼬리말, 세션 링크를 붙이지 않음)를 병합합니다. 이미 값이 있으면 남기고 경고하며, 객체가 아닌 `attribution`은 건드리지 않습니다(백업을 남깁니다). 전역 `agent` 키는 쓰지 않습니다.
 
 ### 제거: `./install.sh --uninstall [--dry-run] [--force]`
 
-이 체크아웃이 설치한 것만 지웁니다(링크, 훅 세 개, 키 일곱 개: `promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 백업(`*.bak.<ts>`)은 남깁니다.
+이 체크아웃이 설치한 것만 지웁니다(링크, 훅 세 개, 키 일곱 개: `promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 백업(`settings.json.bak.<ts>`, `agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`)은 남깁니다.
 
-- `--dry-run`: 아무것도 바꾸지 않고 live-run 검사도 하지 않습니다. 실제 실행과 같은 `remove …` 줄, 경고, `keep key …` 줄, 백업 목록, 힌트 두 줄을 출력하고 `dry run: nothing was changed`로 끝납니다.
-- `--force`: 살아 있는 `harness-run`이 있어도 지웁니다. 없으면 거부합니다(워커가 `harness-verify`를 잃습니다). 거부는 프로세스 목록에서 명령의 첫 두 단어 중 하나의 basename이 `harness-run`인지로 판단합니다.
+- `--dry-run`: 아무것도 바꾸지 않고 live-run 검사도 하지 않습니다. 실제 실행과 같은 `remove …` 줄, 경고, `keep key …` 줄을 출력합니다. 지울 것이 있으면 이어서 백업 목록(백업이 있을 때)과 힌트 두 줄을 출력하고 `dry run: nothing was changed`로 끝납니다. 지울 것이 없으면 `nothing to remove`만 출력하고 끝납니다.
+- `--force`: 살아 있는 `harness-run`이 있어도 지웁니다. 없으면 거부합니다(워커가 `harness-verify`를 잃습니다). 거부는 프로세스 목록에서 `harness-run <role> <id> <root>` 모양(스크립트가 첫 단어이거나 `bash` 같은 셸 다음 단어이고 인자가 셋 이상)을 찾아 판단합니다. `vim harness-run`이나 인자 없는 `harness-run` 프로세스는 막지 않습니다.
 - 인자가 틀리거나 `settings.json`이 객체 JSON이 아니면 아무것도 바꾸지 않고 실패합니다. `settings.json`이 없으면 링크만 처리합니다.
 - 지울 것이 없으면 `nothing to remove`를 출력하고 끝납니다.
 
 소유 규칙(`install.sh`의 install 정리와 `--uninstall`이 같은 함수를 씁니다):
 
-- U1: `agents/`, `skills/`, `~/.local/bin`의 심링크 중 대상이 `$REPO/`로 시작하는 것을 지웁니다(저장소에서 지워진 이름도 포함).
+- U1: `agents/`, `skills/`, `~/.local/bin`의 심링크 중 대상이 `$REPO/`로 시작하거나, 같은 폴더를 다른 경로(심링크된 상위 폴더, `/tmp`와 `/private/tmp`)로 가리키는 것을 지웁니다(저장소에서 지워진 이름도 포함). 같은 폴더를 가리키는 훅 경로도 이 체크아웃의 것으로 봅니다.
 - U2: 끊어진 링크는 그 이름이 이 체크아웃에 있고 대상 끝이 `/claude/agents/<n>.md`, `/claude/skills/<n>`, `/bin/<n>`으로 같을 때만 지웁니다. 다른 dotfiles 저장소를 가리키는 끊어진 링크는 남습니다.
 - U3: 이 체크아웃 밖의 존재하는 경로를 가리키는 링크(작업 폴더, 다른 클론)는 남기고 `installed from <path>; run its install.sh --uninstall`로 경고합니다. 일반 파일과 디렉터리는 건드리지 않습니다.
 - U4: 훅 항목은 `.command`가 `$REPO/claude/hooks/<b>`와 같거나, 같은 세 이름으로 끝나는 절대 경로인데 파일이 없을 때만 지웁니다. 존재하는 다른 체크아웃의 경로는 경고하고 남깁니다. 인자·따옴표가 있거나 이름이 다른 명령은 건드리지 않습니다. 항목이 비면 그 항목과 빈 이벤트 배열도 지웁니다. `$REPO`와 정확히 같은 명령은 경로에 어떤 문자가 있어도 지웁니다. 옛 경로에 공백이나 셸 특수문자가 있던 오래된 훅은 래퍼 명령과 구별되지 않아 남습니다. 직접 지웁니다.
 - U5: 키 일곱 개는 값이 install 값과 같을 때만 지웁니다. 다르면 남기고 알립니다. 사용자가 install 전에 같은 값을 직접 넣어 두었어도(예: 자기 `attribution.sessionUrl: false`) 값이 같으면 지웁니다. `env`와 `attribution`은 `{}`가 될 때만 지웁니다. 객체가 아닌 `attribution`(예: `false`)은 건드리지 않고 `keep key attribution (not an object; left untouched)` 줄로 알립니다.
 
-install도 같은 규칙으로 정리합니다. 끊어진 harness 링크(U2 모양)는 백업 없이 바꾸고, U4의 오래된 훅 항목은 지우고, 다른 존재하는 체크아웃의 훅은 경고만 합니다. 그래서 `mv` 뒤 `./install.sh`만으로 옮길 수 있습니다([wiki](wiki/how-to/move-checkout.md)).
+install도 같은 규칙으로 정리합니다. 끊어진 harness 링크(U2 모양)는 백업 없이 바꾸고, U4의 오래된 훅 항목은 지우고, 다른 존재하는 체크아웃의 훅은 경고만 합니다. 싣는 이름의 자리에 있는 링크가 살아 있는 다른 체크아웃의 링크이거나 끊어졌어도 U2 모양이 아니면 `agents`·`skills`에서는 백업하고(`agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`) 새로 링크하고, `~/.local/bin`에서는 백업 없이 덮어씁니다. 또 `~/.claude/skills`의 끊어진 링크는 대상의 디렉터리(`dirname`)를 U1과 같이 `pwd -P`로 풀었을 때 정확히 `<이 체크아웃>/claude/skills`이면(접두 일치가 아닙니다) `pruned dangling link <path> -> <target>`을 출력하고 지웁니다. 그 디렉터리가 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills` 두 표기만 같은 것으로 봅니다. 다른 체크아웃이나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크, 일반 디렉터리, 살아 있는 링크는 건드리지 않습니다(`agents`와 `bin`은 정리하지 않습니다). 그래서 `mv` 뒤 `./install.sh`만으로 옮길 수 있습니다([wiki](wiki/how-to/move-checkout.md)).
 
 ## 저장소마다 `harness init`
 
@@ -71,7 +71,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 
 - `--json`: 현재 폴더의 문서를 출력합니다.
 - `--all`: `git worktree list`의 폴더 중 `.harness/asks/`가 있는 폴더를 모두 담습니다. 주 폴더가 먼저입니다. `--json` 없이 `--all`만 주면 usage 오류(exit 1)입니다.
-- `--recent N`: 최상위에 `recent` 배열을 더합니다(아래 표). `--json --all`과 함께만 쓸 수 있고, 그렇지 않거나 `N`이 양의 정수가 아니면 usage 오류(exit 1)입니다. 이 옵션이 없으면 문서는 그대로입니다.
+- `--recent N`: 최상위에 `recent` 배열을 더합니다(아래 표). `--json --all`과 함께만 쓸 수 있고, 그렇지 않거나 `N`이 양의 정수가 아니면 usage 오류(exit 1)입니다. 앞에 0이 붙은 수(`01`)와 13자리 이상의 수도 usage 오류입니다. 이 옵션이 없으면 문서는 그대로입니다.
 - 상태 파일이 깨졌거나 쓰는 중이면 읽을 수 있는 값만 담고 나머지는 `null`로 둡니다. exit 코드는 0입니다.
 
 문서 모양은 `{"version":1,"generated_at":N,"folders":[…]}`이고, 전체 예는 `tests/fixtures/status-v1.json`입니다.
@@ -90,26 +90,26 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 | `ask_id` | string\|null | 현재 ask |
 | `started_at` | number\|null | 시작 시각(epoch 초) |
 | `elapsed_s` | number\|null | `running`이면 시작부터 지금까지, `exited`면 `exit.json`의 실행 시간. `dead`는 `null` |
-| `idle_s` | number\|null | `running`일 때 스트림이 마지막으로 바뀐 뒤 지난 초. `exited`와 `dead`는 `null` |
-| `turns` | number\|null | assistant 턴 수. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
-| `ctx` | number\|null | 컨텍스트 토큰 수. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
-| `model` | string\|null | 모델. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
+| `idle_s` | number\|null | `running`일 때 현재 ask의 스트림이 마지막으로 바뀐 뒤 지난 초. 스트림이 생기기 전의 시작 구간과 `exited`, `dead`는 `null` |
+| `turns` | number\|null | assistant 턴 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
+| `ctx` | number\|null | 컨텍스트 토큰 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
+| `model` | string\|null | 모델. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
 | `brief_title` | string\|null | 브리프의 제목 줄. 세 상태 모두 같습니다 |
 | `now` | string\|null | `running`일 때 워커가 지금 하는 일(마지막 텍스트나 도구 호출, 120자까지). `exited`와 `dead`는 `null` |
 | `title_ko` | string\|null | 브리프 첫 `## ` 제목 위의 `Title-ko: <한글>` 줄. 없거나 비어 있으면 `null` |
 | `steps` | array | 브리프 `## Steps`의 `{"n": number, "text": string, "ko": string\|null}`. `ko`는 항목 끝 `[ko: <한글>]`의 이름이고 없으면 `null`. `text`에는 `[ko: …]` 꼬리가 없습니다. 없으면 `[]` |
 | `step` | number\|null | 현재 단계. 현재 ask의 스트림 전체에서 마지막 `STEP <n>` 표시의 번호입니다. 표시는 assistant text 블록 안에서 `STEP <숫자>`만 있는 줄이고, 뒤에 공백이나 탭이 올 수 있습니다. 도구 입력, 도구 결과, 프롬프트, thinking 안의 줄은 표시가 아닙니다. 번호가 1보다 작거나 `steps` 개수보다 크면 그 표시는 무시하고 앞의 유효한 표시를 씁니다. 표시가 없거나 `steps`가 `[]`이면 `null`입니다. 현재 ask의 스트림이 생기기 전(`.stream`이 아직 이전 ask를 가리키는 시작 구간)에도 `null`입니다. 앞의 0은 허용하고(`STEP 007`은 7), 서브에이전트 메시지(`parent_tool_use_id`가 null이 아닌 것)는 세지 않으며, worker 자신의 text 안 코드 블록에 있는 표시 줄은 셉니다. 새 ask(`--keep` 포함)는 `null`에서 시작하고, `exited`와 `dead`는 마지막 표시를 그대로 둡니다. 관례로 이 번호보다 앞의 단계는 완료, 이 번호는 진행 중, 뒤는 대기입니다 |
-| `verify` | string\|null | 세 상태 모두 스트림의 Stop hook 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null` |
+| `verify` | string\|null | 세 상태 모두 현재 ask의 스트림의 Stop hook 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null`. 시작 직후 현재 ask의 스트림이 생기기 전에도 `null` |
 | `exit` | object\|null | 상태가 `exited`일 때만 `{rc, result, cost_usd, duration_s, verdict}`. `running`과 `dead`는 `null` |
 | `exit.verdict` | string\|null | reviewer가 `exited`이고 `.harness/reports/reviewer.md`가 `.current`보다 오래되지 않았으며 마지막 비어 있지 않은 줄이 정확히 `VERDICT: PASS` 또는 `VERDICT: FAIL`일 때 `PASS` 또는 `FAIL`. 그 밖에는 줄 끝의 CR을 포함해 `null` |
 
-`recent`는 끝난 실행 가운데 가장 새로운 `N`개를 새것부터 담은 배열입니다. 주 폴더의 `.harness/progress.jsonl` 끝에서 읽으며, 작업 폴더의 실행도 끝날 때 그 파일에 복사되므로 한 번씩만 나옵니다. 모양은 `tests/fixtures/status-v1-recent.json`입니다.
+`recent`는 끝난 실행 가운데 가장 새로운 `N`개를 새것부터 담은 배열입니다. 주 폴더의 `.harness/progress.jsonl` 끝에서 읽으며, 작업 폴더의 실행도 끝날 때 그 파일에 복사되므로 한 번씩만 나옵니다. 모양은 `tests/fixtures/status-v1-recent.json`입니다. `progress.jsonl`이 1 MiB를 넘으면 `.gz`로 회전하는데(`HARNESS_JSONL_MAX`), `recent`는 `.gz` 파일을 읽지 않습니다. 회전 직후에는 새 실행이 쌓일 때까지 `N`건보다 적게 나올 수 있습니다.
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `recent[].ts` | string | 기록 시각(UTC, ISO 8601) |
 | `recent[].agent` | string | 역할 |
-| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 `#<lane>`, 주 폴더는 `main` |
+| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`, 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>` |
 | `recent[].exit` | number\|null | ask의 exit code |
 | `recent[].verify` | string\|null | implementer의 검증 결과. 그 밖의 역할은 `null` |
 | `recent[].dur_s` | number\|null | 실행 시간(초) |

@@ -17,7 +17,7 @@ you do not fix.
 ## Your job
 
 - Never run `harness`; you are a worker, not the conductor.
-- Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the worker band shows it).
+- Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the `/workers` pane shows it as the current action).
 - When you start a step of the brief's `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.
 - `advisor`: call it at most once per ask, only before the final report and only when the
   task needed a judgment call; never for mechanical work (commit, push, run tests).
@@ -58,7 +58,7 @@ status: done | partial | blocked
 - [Major] file:line — ...
 - (or "no findings")
 ## Minor
-- file:line — ... (the conductor files each as an issue; never FAIL for these)
+- file:line — ... (the conductor files them as one `follow-up` issue per review round; never FAIL for these)
 ## Verification
 - commands you ran (harness-verify run all, tests, build, app smoke) → result
 ## Open questions

@@ -21,12 +21,12 @@ change yourself (`harness ask` refuses to run in a worker session anyway).
      other attribution line), and whether to push.
      Say "do not commit" when unsure.
    - **Report**: files touched, how it verified, the commit hash.
-   - **Steps**: a `## Steps` numbered list, one line per step (the worker band shows it).
-   - **Korean**: `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the worker band shows them; noun phrases, not 합니다체).
+   - **Steps**: a `## Steps` numbered list, one line per step (the band shows `step/total`, the `/workers` pane the step list).
+   - **Korean**: `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not 합니다체).
 2. Work folder: `harness lane <issue#>` (once per issue; it prints the absolute folder path), then pass
    `-C <that path>` to every harness call below (`harness -C <path> ask implementer ...`, `wait`, `report`).
    The brief goes to `<path>/.harness/task-implementer.md`. Run independent tasks in parallel, one folder each.
-   Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`, `description`: `<role> <Title-ko> (#issue)`; the task notification wakes you):
+   Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`, `description`: `<agent> <Title-ko> (#issue)`; the task notification wakes you):
 
    ```
    harness -C <path> ask implementer 'Read .harness/task-implementer.md and do it.'
@@ -37,7 +37,7 @@ change yourself (`harness ask` refuses to run in a worker session anyway).
    section says. In particular `5` means its lint/test checks failed after
    retries: send the printed failure back with another `/implement`. After a 5
    a new ask starts a fresh session; add `--keep` when the fix needs the
-   implementer's previous conversation. After 2 failed rounds, ask the user.
+   implementer's previous conversation. Ask the user only when two consecutive `/implement` rounds fail at the same step with the same error.
 4. Big task (as conductor.md defines it): follow with `/review` before the PR.
    Small task: open the PR after the implementer's lint/test pass.
 5. Relay the substance of the report, not the report verbatim.
