@@ -16,12 +16,12 @@ verified_by: tests/install.test.sh
 
 Lesson triage:
 - A triage PR adds or extends wiki pages and references the inbox without `Fixes`. The triager then posts `triaged YYYY-MM-DD: promoted …, dropped …` on the inbox.
-- The conductor opens a triage task when the newest checkpoint is 7 or more days old, or 20 or more lessons are untriaged (comments after the newest checkpoint). K = lesson comments after the newest comment that starts with `triaged ` (`recurred:` lines do not count); D = whole days since that checkpoint, or since the inbox was created when there is none. The code change prints `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)`; until then the conductor reads the inbox with `gh issue view <inbox> --json comments`.
+- The conductor opens a triage task when the newest checkpoint is 7 or more days old, or 20 or more lessons are untriaged (comments after the newest checkpoint). K = lesson comments after the newest comment that starts with `triaged ` (`recurred:` lines do not count); D = whole days since that checkpoint, or since the inbox was created when there is none. `harness` prints `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)` after it files Notes.
 - A repeated lesson is a `recurred: <title> (<ask-id>)` comment. `1 + recurred lines` is the recurrence count for ladder step 3 in `AGENTS.md`.
 - At about 90 comments the triager opens `wiki inbox (2)`, carries undecided lessons forward in one comment and renames the old issue.
 - Task list: `gh issue list --search "-label:wiki -label:follow-up"`.
 
-**Status.** Active. The prompts, skill and docs state this rule; `bin/harness` still files one `wiki`-label issue per Note until the code change (#383) lands, so until then triage those issues too. `AGENTS.md` ladder step 1 and `docs/wiki/index.md:3` say so; `README.md:151` still says Notes become `wiki`-label issues, which is true until then. The #383 PR must update all three.
+**Status.** Active. The prompts, skill, docs and code state this rule. The code landed in #398 (2026-11-30): `queue_learned` in `bin/harness` posts each Notes lesson as a comment on the `wiki inbox` issue. `AGENTS.md` ladder step 1, `docs/wiki/index.md:3` and `README.md` state the same.
 
 **Consequences.**
 - Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md`; `tests/install.test.sh` checks the `--label follow-up` wording.
