@@ -692,6 +692,8 @@ HARNESS_DENY_RULES='[
   "Bash(git stash drop*)",
   "Bash(git stash clear*)",
   "Bash(git push *--delete*)",
+  "Bash(git push -d*)",
+  "Bash(git push * -d*)",
   "Bash(git push * +*)",
   "Bash(git push * :**)",
   "Read(~/.config/gh/**)",

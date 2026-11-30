@@ -23,7 +23,7 @@ verified_by: tests/harness.test.sh, tests/lane.test.sh
 
 **Status.** Active. 2026-11-30 (#316, user approved): init also writes allow and ask rules for `harness`. Reason: no allow rule existed anywhere, so every conductor `harness` call went to the auto-mode classifier, which blocked `harness lane rm` 3 times in 53 auto-mode calls and `harness wait`/`status` twice with "no verdict". Rules, always in `.claude/settings.local.json` (same file and re-add behaviour as D1/D2): allow `Bash(harness)`, `Bash(harness *)`; ask `Bash(harness * --force*)` (`--force` discards files the classifier cannot see; an ask beats an allow). Workers load the same file, so `bin/harness-run` passes `--disallowedTools` for `Bash(harness ask *)`, `Bash(harness -C *)`, `Bash(harness lane *)`, `Bash(harness close *)`. Constants `HARNESS_ALLOW_RULES`, `HARNESS_ASK_RULES`; `require_checkout` warns when any of the three lists lacks a rule; `permissions.allow`/`.ask` not an array fails init. Checkouts initialised earlier need `harness init` once more.
 
-**Status note (2026-11-30, #413).** The rule set grew from nine to twenty-one and the ask list gained `Bash(gh pr merge*)`; see [0021](0021-irreversible-actions.md).
+**Status note (2026-11-30, #413).** The rule set grew from nine to twenty-three and the ask list gained `Bash(gh pr merge*)`; see [0021](0021-irreversible-actions.md).
 
 **Consequences.**
 - The rules are a seatbelt, not a sandbox: `git -C . reset --hard`, `sh -c '...'`, absolute `git` paths and `git push origin +HEAD:main` are not matched; `git restore` and `git checkout -- <file>` are not blocked.

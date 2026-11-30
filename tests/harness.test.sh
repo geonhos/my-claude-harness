@@ -330,7 +330,7 @@ check "README quotes the headless caps (60 / 90 min)" bash -c 'grep -q "headless
 # --- harness init / checkout marker (decision 0010) ---
 ALLOW_JSON='["Bash(harness)","Bash(harness *)"]'
 ASK_JSON='["Bash(harness * --force*)","Bash(gh pr merge*)"]'
-DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)","Bash(git checkout -- .)","Bash(git checkout .)","Bash(git restore .)","Bash(git stash drop*)","Bash(git stash clear*)","Bash(git push *--delete*)","Bash(git push * +*)","Bash(git push * :**)","Read(~/.config/gh/**)","Read(~/.gnupg/**)","Read(~/.npmrc)","Read(~/.git-credentials)"]'
+DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)","Bash(git checkout -- .)","Bash(git checkout .)","Bash(git restore .)","Bash(git stash drop*)","Bash(git stash clear*)","Bash(git push *--delete*)","Bash(git push -d*)","Bash(git push * -d*)","Bash(git push * +*)","Bash(git push * :**)","Read(~/.config/gh/**)","Read(~/.gnupg/**)","Read(~/.npmrc)","Read(~/.git-credentials)"]'
 OLD_DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)"]'
 OLD_ASK_JSON='["Bash(harness * --force*)"]'
 setup; rm -rf .harness
@@ -598,6 +598,13 @@ check "gate with ~: refuses, names the expanded path" bash -c '[ "$1" = 1 ] && g
 hooksettings "$FAKE_HOME/.claude/settings.json" '$HOME/hooks/conductor-gate.sh --flag'
 hrun ask analyst "q"
 check "gate with \$HOME and an argument: refuses" [ "$RC" -eq 1 ]
+# other half: the gate file is present and its command carries an argument -> not refused
+hsetup
+cp "$WORK/hooks/ok.sh" "$WORK/hooks/conductor-gate.sh"
+hooksettings "$FAKE_HOME/.claude/settings.json" "$WORK/hooks/conductor-gate.sh --flag"
+hrun ask analyst "q"
+check "gate present with an argument: ask is not refused" [ -s "$FAKE_LOG" ]
+check "gate present with an argument: no refusal message" not_grep "conductor gate hook" <<<"$OUT"
 hsetup
 hooksettings "$WORK/.claude/settings.local.json" "$WORK/hooks/conductor-gate.sh"
 hrun ask analyst "q"
@@ -852,13 +859,13 @@ git -C "$WORK" -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null comm
 git -C "$WORK" worktree add -q "$WORK/wt2" 2>/dev/null
 mkdir -p "$WORK/wt2/sub"; ( cd "$WORK/wt2/sub" && env -u HARNESS_ROLE /bin/bash "$HARNESS" init --no-agent >/dev/null 2>&1 )
 check "init from a worktree subdir: asks at the worktree root" [ -d "$WORK/wt2/.harness/asks" ]
-OUT=$(cd "$WORK/wt2/sub" && env -u HARNESS_ROLE /bin/bash "$HARNESS" ask nosuchrole q 2>&1)
+OUT=$(cd "$WORK/wt2/sub" && env -u HARNESS_ROLE HOME="$FAKE_HOME" /bin/bash "$HARNESS" ask nosuchrole q 2>&1)
 check "worktree subdir (.git is a file): ask passes the checkout check" bash -c '! grep -q "not a harness checkout" <<<"$1"' _ "$OUT"
 
 # --- symlinked cwd: ask from L -> real/sub resolves the root physically ---
 setup; rm -rf .harness; git init -q .; mkdir -p real/sub; ln -s "$WORK/real/sub" "$WORK/L"
 env -u HARNESS_ROLE /bin/bash "$HARNESS" init --no-agent >/dev/null 2>&1
-OUT=$(cd "$WORK/L" && env -u HARNESS_ROLE /bin/bash "$HARNESS" ask nosuchrole q 2>&1)
+OUT=$(cd "$WORK/L" && env -u HARNESS_ROLE HOME="$FAKE_HOME" /bin/bash "$HARNESS" ask nosuchrole q 2>&1)
 check "symlinked cwd: ask finds the checkout" bash -c '! grep -q "not a harness checkout" <<<"$1"' _ "$OUT"
 
 # --- marker side effects: nothing creates .harness/ outside a checkout ---
