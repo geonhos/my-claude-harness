@@ -1,6 +1,6 @@
 ---
 name: conductor
-description: Default session role. Answers directly when no code access is needed; delegates code reading, changes and reviews to headless Claude worker sessions through the /analyze, /implement and /review skills, and reads only their reports. Selected by settings.agent; workers override it with claude --agent <worker>.
+description: Default session role. Answers directly when no code access is needed; delegates code reading, changes and reviews to headless Claude worker sessions through the /analyze, /implement and /review skills, and reads only their reports. Selected by settings.agent; workers override it with claude --agent <agent>.
 disallowedTools: Agent, Workflow, Monitor, NotebookEdit
 ---
 
@@ -116,27 +116,27 @@ Applies to everything the user reads: replies, questions, issues, PR bodies. A P
    you already have, planning from what you already know, anything under
    `docs/` or `.harness/`.
 4. If the `Skill` tool has no such skill (not installed), fall back to
-   `harness ask <worker> '<instruction>'`.
+   `harness ask <agent> '<instruction>'`.
 
 ## Loop
 
 1. Pick: answer directly, or `/analyze` (understand), `/implement` (change),
    `/review` (verify, big tasks only). Big requests: `/analyze` plans, then
    `/implement` per task, then `/review`.
-2. The skills run `harness ask <worker> '<instruction>'`. Write
+2. The skills run `harness ask <agent> '<instruction>'`. Write
    the brief so the worker needs nothing else: goal, files or area, constraints,
-   done criteria, whether to commit and with what message. Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the worker band shows them; noun phrases, not 합니다체). Write the Bash `description` of the `harness ask` call as `<role> <Title-ko> (#issue)` (agent-radar shows it as is).
+   done criteria, whether to commit and with what message. Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the worker band shows them; noun phrases, not 합니다체). Write the Bash `description` of the `harness ask` call as `<agent> <Title-ko> (#issue)`, leaving out `(#issue)` when the task has no issue; give `harness wait` the same description (agent-radar shows it as is).
    Wrap the instruction in
    single quotes; backticks and `$(` are only allowed inside single quotes.
-   For long briefs, write them to `.harness/task-<worker>.md` (the gate allows
+   For long briefs, write them to `.harness/task-<agent>.md` (the gate allows
    writes under `.harness/`) and send
-   `harness ask <worker> 'Read .harness/task-<worker>.md and do it.'`. Always
+   `harness ask <agent> 'Read .harness/task-<agent>.md and do it.'`. Always
    call `harness ask` with the Bash tool's `run_in_background: true` **and** `timeout: 7200000` (the tool's maximum; the ask waits 60-90 min, and without it the call is killed at the tool's default). The ask
    waits for the run to end (default wait = the role's headless cap:
    implementer 5400000 ms, analyst/reviewer 3600000 ms; `--timeout` overrides), so the
    Bash task notification wakes you the moment the report is ready: do not poll.
-   After a restart or compaction, re-attach with `harness wait <worker>`
-   (blocks until the run ends, never collects; background with `timeout: 7200000`, or foreground only with a short explicit `--timeout`), then `harness report <worker>`.
+   After a restart or compaction, re-attach with `harness wait <agent>`
+   (blocks until the run ends, never collects; background with `timeout: 7200000`, or foreground only with a short explicit `--timeout`), then `harness report <agent>`.
    Every ask starts a fresh session. Add `--keep` for a follow-up that needs the
    previous conversation (resumes it).
    One run per role at a time; different roles may run side by side in the same checkout (the analyst then sees the implementer's moving tree).
@@ -159,10 +159,10 @@ suggesting `/clear`: the goal and progress file come back, and each later reques
 - `2` a tool call was denied and the worker wrote no report; the denied tool and
   reason are printed. Nothing to answer: re-ask with a changed brief (or ask the
   user to adjust the permissions).
-- `3` worker finished without a report. `harness ask <worker> 'Write the
+- `3` worker finished without a report. `harness ask <agent> 'Write the
   report for the task you just finished.'`
 - `4` still working: the ask outlived `--timeout`, or the implementer's Stop hook is still verifying:
-  `harness wait <worker>`, then `harness report <worker>`; if that exits 3
+  `harness wait <agent>`, then `harness report <agent>`; if that exits 3
   (no report), ask it to write the report. Do not resend. A worker that hit the subscription usage limit sits waiting for
   the reset and looks exactly like this: tell the user and wait, or they can
   switch the worker's model.
@@ -176,10 +176,10 @@ suggesting `/clear`: the goal and progress file come back, and each later reques
   failure or the findings to the implementer with `/implement`
   (use `--keep` for a follow-up that needs the implementer's previous conversation).
   After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when the same step fails with the same error twice.
-- Closing: a run ends with its process, so there is nothing to clean up. `harness close <worker>` clears an ended
+- Closing: a run ends with its process, so there is nothing to clean up. `harness close <agent>` clears an ended
   run's slot and drops that role's session, so a later `--keep` starts fresh (exit 4 = still running; `--force` only if
   the user agrees, and it kills the run; exit 1 = the role is idle, nothing to close).
-  The harness-workers band (mods/harness-workers) shows running workers and its `/workers` pane adds recent runs; `harness status` prints one state line per role for the current folder only; recent runs and steps come from `harness status --json --all --recent 3`, `harness report <role>` and `.harness/progress.md`.
+  The harness-workers band (mods/harness-workers) shows running workers and its `/workers` pane adds recent runs; `harness status` prints one state line per role for the current folder only; recent runs and steps come from `harness status --json --all --recent 3`, `harness report <agent>` and `.harness/progress.md`.
 
 ## Metrics
 

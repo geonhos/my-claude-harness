@@ -364,7 +364,13 @@ check "implement skill: verify failure asked only on the same step and error twi
 check "no old two-FAIL rule in claude/" bash -c '! grep -rEiq "consecutive|2 such rounds|2 failed rounds" "$1"' _ "$REPO/claude"
 check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent prompt or skill change' "$REPO/claude/agents/conductor.md"
 check "conductor: never merges" grep -qF 'Never merge' "$REPO/claude/agents/conductor.md"
-check "conductor: harness ask Bash description form (#368)" grep -qF '`<role> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
+check "conductor: harness ask Bash description form (#368)" grep -qF '`<agent> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
+check "conductor: no-issue description leaves out (#issue)" grep -qF 'leaving out `(#issue)` when the task has no issue' "$REPO/claude/agents/conductor.md"
+check "conductor: harness wait gets the same description" grep -qF 'give `harness wait` the same description' "$REPO/claude/agents/conductor.md"
+for sk in analyze implement review; do
+  check "$sk skill: harness ask Bash description form (#373)" grep -qF '`description`: `<agent> <Title-ko> (#issue)`' "$REPO/claude/skills/$sk/SKILL.md"
+done
+check "one placeholder name <agent> in conductor.md and skills" bash -c '! grep -qE "<role>|<worker>" "$1"/agents/conductor.md "$1"/skills/*/SKILL.md' _ "$REPO/claude"
 # the question rule is checked on the bullet joined into one line (a phrase may wrap)
 QB=$(sed -n '/^- Questions:/,/^$/p' "$REPO/claude/agents/conductor.md" | tr '\n' ' ' | tr -s ' ')
 check "conductor question rule: headline: no idle gap" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'leave no idle gap between a question, the work it unblocks and the next question'

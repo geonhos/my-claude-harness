@@ -23,7 +23,7 @@ investigation yourself (`harness ask` refuses to run in a worker session anyway)
      it and names the file.
    - **Steps**: a `## Steps` numbered list, one line per step (the worker band shows it).
    - **Korean**: `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the worker band shows them; noun phrases, not 합니다체).
-2. Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`, `description`: `<role> <Title-ko> (#issue)`; the task notification wakes you):
+2. Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`, `description`: `<agent> <Title-ko> (#issue)`; the task notification wakes you):
 
    ```
    harness ask analyst 'Read .harness/task-analyst.md and do it.'
