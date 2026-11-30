@@ -399,7 +399,32 @@ test('pane detail: a long 지시 and a long step wrap with indent 4; no line is 
   expect(text.slice(i, j - 1).join('').replace(/\s+/g, '')).toContain(longKo.replace(/\s+/g, ''))
   expect(text.slice(j).join(' ').replace(/\s+/g, ' ')).toContain('Implement the wrapping of long lines in')
   expect(text.slice(j + 1).every(t => t.startsWith('    '))).toBe(true)
-  expect(paneList([wk], [], NOW, 30).items.every(it => !it.label.includes('\n'))).toBe(true)
+})
+
+test('wrapCells: the first line is never empty when leading spaces force a wrap', () => {
+  const lines = wrapCells('  bxx나가', 7, 4)
+  expect(lines[0]).not.toBe('')
+  expect(lines.map(l => l.trim()).join('')).toBe('bxx나가')
+  for (const l of lines) expect(width(l)).toBeLessThanOrEqual(7)
+  expect(wrapCells('          ', 5, 2)).toEqual([''])
+})
+
+test('pane detail: the action line follows the last wrapped line of the current step', () => {
+  const steps = [
+    { n: 1, text: 'Read the long plan and the diff of the branch against main', ko: null },
+    { n: 2, text: 'Run the long running tests of the whole suite now', ko: null },
+    { n: 3, text: 'Ship', ko: null },
+  ]
+  const wk = w({ key: 'x', folder: '#9', steps, step: 2, now: 'editing model.ts' })
+  const text = paneDetail('x', [wk], [], NOW, 30)!.map(l => l.text)
+  for (const t of text) expect(width(t)).toBeLessThanOrEqual(30)
+  const cur = text.findIndex(t => t.startsWith('▸ 2 '))
+  const act = text.indexOf('  → editing model.ts')
+  const next = text.findIndex(t => t.startsWith('· 3 '))
+  expect(text.slice(cur, act).length).toBeGreaterThan(1) // the current step wrapped
+  expect(text.slice(cur + 1, act).every(t => t.startsWith('    '))).toBe(true)
+  expect(act).toBe(next - 1)
+  expect(text.filter(t => t.includes('→')).length).toBe(1)
 })
 
 test('pane list: a long label stays one cut line', () => {
