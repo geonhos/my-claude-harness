@@ -90,16 +90,16 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 | `ask_id` | string\|null | 현재 ask |
 | `started_at` | number\|null | 시작 시각(epoch 초) |
 | `elapsed_s` | number\|null | `running`이면 시작부터 지금까지, `exited`면 `exit.json`의 실행 시간. `dead`는 `null` |
-| `idle_s` | number\|null | `running`일 때 스트림이 마지막으로 바뀐 뒤 지난 초. `exited`와 `dead`는 `null` |
-| `turns` | number\|null | assistant 턴 수. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
-| `ctx` | number\|null | 컨텍스트 토큰 수. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
-| `model` | string\|null | 모델. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
+| `idle_s` | number\|null | `running`일 때 현재 ask의 스트림이 마지막으로 바뀐 뒤 지난 초. 스트림이 생기기 전의 시작 구간과 `exited`, `dead`는 `null` |
+| `turns` | number\|null | assistant 턴 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
+| `ctx` | number\|null | 컨텍스트 토큰 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
+| `model` | string\|null | 모델. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
 | `brief_title` | string\|null | 브리프의 제목 줄. 세 상태 모두 같습니다 |
 | `now` | string\|null | `running`일 때 워커가 지금 하는 일(마지막 텍스트나 도구 호출, 120자까지). `exited`와 `dead`는 `null` |
 | `title_ko` | string\|null | 브리프 첫 `## ` 제목 위의 `Title-ko: <한글>` 줄. 없거나 비어 있으면 `null` |
 | `steps` | array | 브리프 `## Steps`의 `{"n": number, "text": string, "ko": string\|null}`. `ko`는 항목 끝 `[ko: <한글>]`의 이름이고 없으면 `null`. `text`에는 `[ko: …]` 꼬리가 없습니다. 없으면 `[]` |
 | `step` | number\|null | 현재 단계. 현재 ask의 스트림 전체에서 마지막 `STEP <n>` 표시의 번호입니다. 표시는 assistant text 블록 안에서 `STEP <숫자>`만 있는 줄이고, 뒤에 공백이나 탭이 올 수 있습니다. 도구 입력, 도구 결과, 프롬프트, thinking 안의 줄은 표시가 아닙니다. 번호가 1보다 작거나 `steps` 개수보다 크면 그 표시는 무시하고 앞의 유효한 표시를 씁니다. 표시가 없거나 `steps`가 `[]`이면 `null`입니다. 현재 ask의 스트림이 생기기 전(`.stream`이 아직 이전 ask를 가리키는 시작 구간)에도 `null`입니다. 앞의 0은 허용하고(`STEP 007`은 7), 서브에이전트 메시지(`parent_tool_use_id`가 null이 아닌 것)는 세지 않으며, worker 자신의 text 안 코드 블록에 있는 표시 줄은 셉니다. 새 ask(`--keep` 포함)는 `null`에서 시작하고, `exited`와 `dead`는 마지막 표시를 그대로 둡니다. 관례로 이 번호보다 앞의 단계는 완료, 이 번호는 진행 중, 뒤는 대기입니다 |
-| `verify` | string\|null | 세 상태 모두 스트림의 Stop hook 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null` |
+| `verify` | string\|null | 세 상태 모두 현재 ask의 스트림의 Stop hook 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null`. 시작 직후 현재 ask의 스트림이 생기기 전에도 `null` |
 | `exit` | object\|null | 상태가 `exited`일 때만 `{rc, result, cost_usd, duration_s, verdict}`. `running`과 `dead`는 `null` |
 | `exit.verdict` | string\|null | reviewer가 `exited`이고 `.harness/reports/reviewer.md`가 `.current`보다 오래되지 않았으며 마지막 비어 있지 않은 줄이 정확히 `VERDICT: PASS` 또는 `VERDICT: FAIL`일 때 `PASS` 또는 `FAIL`. 그 밖에는 줄 끝의 CR을 포함해 `null` |
 

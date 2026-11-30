@@ -331,6 +331,7 @@ sj -C "$ST" status --json
 check "step: ... state is exited" jqt '.folders[0].workers[0].state == "exited"' <<<"$OUT"
 mkrun "$ST" implementer s-4 $((SJ_NOW - 10))
 # the window first: .stream still names the previous ask (s-3), whose log carries STEP 2
+rm -f $ST/.harness/asks/implementer.exit.json   # `ask` removes it; left over, it would lead the lookup to the shared s-implementer log (rewritten by mkrun) and hide the guard
 printf 's-3 .harness/log/s-new.jsonl\n' > $ST/.harness/asks/implementer.stream
 cp $ST/$SR $ST/.harness/log/s-new.jsonl; evt_text n5 'STEP 2' >> $ST/.harness/log/s-new.jsonl
 check "step: a new ask whose .stream is still the old ask's -> null" [ "$(step_of)" = null ]

@@ -261,11 +261,13 @@ ask_headless() {
   rm -f "$a.session"
   rm -f "$report"
   id="$(date +%s)-$$-$RANDOM"; start=$(date +%s)
+  # .prompt before .current: status reads the brief through .prompt, so with the other order the new ask
+  # would briefly show the previous ask's steps and title (#319)
+  printf '%s\n' "$text" > "$a.prompt"
   printf '%s %s\n' "$id" "$start" > "$a.current"
   rm -f "$a.exit.json" "$a.pid"
   if [ "$role" = implementer ]; then verify_tool baseline implementer 2>/dev/null || rm -f .harness/verify/implementer.json; fi
   max_s=$(hl_max_s "$role")
-  printf '%s\n' "$text" > "$a.prompt"
   hl_launch "$role" "$id" "$resume" "$max_s" "$ctxb" "$start_s" "$poll"
   deadline=$((start + (timeout + 999) / 1000))
   # no --timeout: wait for the run to end (its cap plus a margin for the watchdog kill and exit.json), so a
