@@ -371,6 +371,16 @@ for sk in analyze implement review; do
   check "$sk skill: harness ask Bash description form (#373)" grep -qF '`description`: `<agent> <Title-ko> (#issue)`' "$REPO/claude/skills/$sk/SKILL.md"
 done
 check "one placeholder name <agent> in conductor.md and skills" bash -c '! grep -qE "<role>|<worker>" "$1"/agents/conductor.md "$1"/skills/*/SKILL.md' _ "$REPO/claude"
+check "no 'worker band shows' in prompts and skills (#377)" bash -c '! grep -rqF "worker band shows" "$1"' _ "$REPO/claude"
+for f in agents/analyst agents/implementer agents/reviewer; do
+  check "$f prompt: /workers pane shows the Bash description (#377)" grep -qF 'the `/workers` pane shows it as the current action' "$REPO/claude/$f.md"
+done
+check "agents/conductor: /workers pane shows Title-ko and step names (#377)" grep -qF 'the `/workers` pane shows `Title-ko` and the step names' "$REPO/claude/agents/conductor.md"
+for sk in analyze implement review; do
+  check "$sk skill: /workers pane shows Title-ko and step names (#377)" grep -qF 'the `/workers` pane shows `Title-ko` and the step names' "$REPO/claude/skills/$sk/SKILL.md"
+  check "$sk skill: band shows step/total (#377)" grep -qF 'the band shows `step/total`' "$REPO/claude/skills/$sk/SKILL.md"
+done
+check "work-folders: band is one summary line, not one row per folder (#377)" bash -c '! grep -qF "one row per folder" "$1"' _ "$REPO/docs/wiki/how-to/work-folders.md"
 # the question rule is checked on the bullet joined into one line (a phrase may wrap)
 QB=$(sed -n '/^- Questions:/,/^$/p' "$REPO/claude/agents/conductor.md" | tr '\n' ' ' | tr -s ' ')
 check "conductor question rule: headline: no idle gap" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'leave no idle gap between a question, the work it unblocks and the next question'
