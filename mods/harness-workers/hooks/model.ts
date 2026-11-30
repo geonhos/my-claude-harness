@@ -261,32 +261,25 @@ const joinGroups = (groups: Part[][]): Part[] => groups.flatMap((g, i) => (i ===
 const widthOf = (ps: readonly Part[]): number => width(ps.map(p => p.text).join(''))
 
 /**
- * The band: one line, `● 3 running · impl #341 4/9 · anl 1/4 · 최근 2 · /workers`, or `[]` when there is
- * nothing to draw. `workers` is selectWorkers' result, `history` selectHistory's. It shrinks to `columns`
- * cells in steps: `최근 N` goes first, then the `/workers` hint, then trailing workers fold into `+N`, then
- * only `● N running`, and last the end is cut with `…`. With no running worker: `최근 N · /workers`, then
- * `최근 N`.
+ * The band: one line, `● 3 running · impl #341 4/9 · anl 1/4 · /workers`, or `[]` while no worker runs
+ * (finished runs live in the pane and the toasts). `workers` is selectWorkers' result. It shrinks to
+ * `columns` cells in steps: the `/workers` hint goes first, then trailing workers fold into `+N`, then
+ * only `● N running`, and last the end is cut with `…`.
  */
-export function summaryLine(workers: readonly Worker[], history: readonly Run[], columns: number): Part[] {
+export function summaryLine(workers: readonly Worker[], columns: number): Part[] {
   const n = workers.length
-  const recent: Part[] = [{ text: `최근 ${history.length}`, dim: n > 0 }]
+  if (n === 0) return []
   const hint: Part[] = [{ text: HINT, dim: true }]
-  let forms: Part[][]
-  if (n === 0) {
-    if (history.length === 0) return []
-    forms = [joinGroups([recent, hint]), recent]
-  } else {
-    const head: Part[] = [{ text: '●', color: 'blue' }, { text: ` ${n} running` }]
-    const items = workers.map(workerItem)
-    forms = [joinGroups([head, ...items, ...(history.length > 0 ? [recent] : []), hint]), joinGroups([head, ...items, hint]), joinGroups([head, ...items])]
-    for (let k = n - 1; k >= 1; k--) {
-      const shown = items.slice(0, k)
-      const last = shown[k - 1] as Part[]
-      shown[k - 1] = [...last, { text: ` +${n - k}` }]
-      forms.push(joinGroups([head, ...shown]))
-    }
-    forms.push(head)
+  const head: Part[] = [{ text: '●', color: 'blue' }, { text: ` ${n} running` }]
+  const items = workers.map(workerItem)
+  const forms: Part[][] = [joinGroups([head, ...items, hint]), joinGroups([head, ...items])]
+  for (let k = n - 1; k >= 1; k--) {
+    const shown = items.slice(0, k)
+    const last = shown[k - 1] as Part[]
+    shown[k - 1] = [...last, { text: ` +${n - k}` }]
+    forms.push(joinGroups([head, ...shown]))
   }
+  forms.push(head)
   const fit = forms.find(f => widthOf(f) <= columns)
   if (fit) return fit
   return [{ text: truncate((forms[forms.length - 1] as Part[]).map(p => p.text).join(''), columns) }]

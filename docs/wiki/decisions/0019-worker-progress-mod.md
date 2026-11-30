@@ -2,7 +2,7 @@
 type: decision
 status: active
 updated: 2026-11-30
-sources: ["https://github.com/geonhos/my-claude-harness/issues/356", "https://github.com/geonhos/my-claude-harness/issues/305", "46a2c4a", mods/harness-workers/hooks/model.ts, tests/mod.test.sh, tests/fixtures/status-v1.json, tests/fixtures/status-v1-recent.json, "https://github.com/geonhos/my-claude-harness/issues/338"]
+sources: ["https://github.com/geonhos/my-claude-harness/issues/369", "https://github.com/geonhos/my-claude-harness/issues/356", "https://github.com/geonhos/my-claude-harness/issues/305", "46a2c4a", mods/harness-workers/hooks/model.ts, tests/mod.test.sh, tests/fixtures/status-v1.json, tests/fixtures/status-v1-recent.json, "https://github.com/geonhos/my-claude-harness/issues/338"]
 verified_by: tests/mod.test.sh
 ---
 # 0019: worker progress is a mod in this repository, reading `status --json`
@@ -22,10 +22,15 @@ verified_by: tests/mod.test.sh
 - A missing or malformed `recent` means no history. History items are not matched to running folders (#345): `folder` is shown as the status gives it.
 
 **Amendment 2026-11-30 (#356).** Supersedes #337's D1 (per-worker toggles, no summary line) and the #338 decision "one item expanded at a time"; the #338 history and linger decisions stay.
-- The band is always one summary line without any button: `● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · 최근 2 · /workers`. When it is too narrow, `최근 N` goes first, then the hint, then trailing workers fold into `+N`. Nothing running and no recent run: no line.
+- The band is always one summary line without any button: `● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · 최근 2 · /workers`. When it is too narrow, `최근 N` goes first, then the hint, then trailing workers fold into `+N`. Nothing running and no recent run: no line. *(Superseded in part by #369: the band has no `최근 N` and draws no line whenever nothing runs, recent runs or not; the hint is dropped first when narrow.)*
 - Step lists, `지시`, the current action, and each run's exit code and verify result live in a `/workers` pane (list with hotkeys 1-9, detail view, `b` back, `q` close), after agent-radar's `/radar`. The pane's open state is not stored.
 - Reason: the summary line replaces the worker rows, so "a summary row always adds one more line" (the reason #337 rejected it) no longer holds; the user chose the agent-radar pane on 2026-11-30.
 - Removed: the per-worker toggle, the `최근 N건` toggle, the `expandedKeys` atom, the expanded-band row tiers and the 8-row cap. The data source, poll interval and toasts are unchanged.
+
+**Amendment 2026-11-30 (#369).** Supersedes the #356 band form `… · 최근 2 · /workers`, the rule "`최근 N` goes first" and the idle rule "no line only when nothing runs and no recent run".
+- Idle draws no band, also when recent runs exist. The band is `● N running · … · /workers` and `최근 N` is gone from it.
+- When narrow, the hint is dropped first, then trailing workers fold into `+N`, then the head alone, then the end is cut with `…`.
+- Unchanged: the `/workers` pane (recent runs are listed there), toasts, notifications, poll intervals and `--recent 3`.
 
 **Removed in exchange.** The Ghostty and Terminal.app backends of `harness open-watch` (0 of 13 uses; amendment in 0013). PR #315 (46a2c4a) removed them in exchange for this mod; nothing else was removed here. 2026-11-30 (#341): `harness watch`, `harness open-watch`, the `/watch` skill and the viewer frame code (`hl_dash_frame`, `dash_watch`) were removed too: the band and its history row replace the live dashboard (superseded by the #356 amendment: the band line and the `/workers` pane replace it, there is no history row). The usage numbers above (6 %, 208, 74, 13) come from the analysis of 2026-11-27 of `progress.jsonl` and the conductor transcripts, made for issue #305.
 

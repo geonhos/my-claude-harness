@@ -217,7 +217,7 @@ export const register: Register = on => {
       )
     }
     await read($, now) // redraw on the clock tick
-    const parts = summaryLine(selectWorkers(snap), selectHistory(snap, nowS()), columns)
+    const parts = summaryLine(selectWorkers(snap), columns)
     if (parts.length === 0) return next(e)
     return (
       <Box>

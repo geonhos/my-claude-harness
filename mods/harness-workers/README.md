@@ -5,14 +5,14 @@ Claude Code 모드입니다. 지휘자(conductor) 세션의 프롬프트 위에 
 ## 밴드: 항상 한 줄, 버튼 없음
 
 ```
-● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · 최근 2 · /workers
+● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · /workers
 ```
 
 - `●`는 파란색, 진행도는 기본색, 폴더 태그(`#N`)와 `/workers` 안내는 흐린 색입니다.
 - 역할 이름은 `impl`, `anl`, `rev`로 줄입니다. 폴더 태그는 작업 폴더(`#N`)의 worker에만 붙입니다. `n/N`은 현재 단계와 전체 단계이며, 단계를 모르면 생략합니다.
-- 줄은 줄바꿈되지 않습니다. 표시 너비(한글 2칸)가 `columns`를 넘으면 다음 순서로 줄입니다. `최근 N`, `/workers`, 뒤쪽 worker를 `+N`으로 접기, `● N running`만 남기기, 마지막으로 끝을 `…`로 자르기. 40칸에서 worker 4개는 `● 4 running · impl #341 4/9 · anl 1/4 +2`입니다.
-- 실행 중인 worker가 없고 2시간 안의 실행(`최근`)만 있으면 `최근 N · /workers` 한 줄입니다. 둘 다 없으면 아무것도 그리지 않습니다.
-- worker는 모든 작업 폴더에서 실행 중인 것만 셉니다. 끝났거나 죽은 worker는 다음 폴링에서 줄에서 빠집니다. 끝난 worker는 토스트로 알리고 `최근`에 들어갑니다. 시스템 알림은 실패했을 때만 보냅니다(종료 코드가 0이 아니거나, dead이거나, verify가 fail인 경우).
+- 줄은 줄바꿈되지 않습니다. 표시 너비(한글 2칸)가 `columns`를 넘으면 다음 순서로 줄입니다. `/workers`, 뒤쪽 worker를 `+N`으로 접기, `● N running`만 남기기, 마지막으로 끝을 `…`로 자르기. 40칸에서 worker 4개는 `● 4 running · impl #341 4/9 · anl 1/4 +2`입니다.
+- 실행 중인 worker가 없으면 최근 실행이 있어도 아무것도 그리지 않습니다. 최근 실행은 `/workers` 창에서 봅니다.
+- worker는 모든 작업 폴더에서 실행 중인 것만 셉니다. 끝났거나 죽은 worker는 다음 폴링에서 줄에서 빠집니다. 끝난 worker는 토스트로 알리고 `/workers` 창의 최근 실행에 들어갑니다. 시스템 알림은 실패했을 때만 보냅니다(종료 코드가 0이 아니거나, dead이거나, verify가 fail인 경우).
 
 ## `/workers` pane
 
@@ -59,6 +59,6 @@ Claude Code 2.1.332입니다. 모드 API(`AbovePrompt`와 `Pane`의 `ui.render`,
 
 ## 문제 해결
 
-- 아무것도 보이지 않음: 실행 중인 worker가 없고 2시간 안에 끝난 실행도 없거나, 세션이 harness checkout 안이 아닙니다.
+- 아무것도 보이지 않음: 실행 중인 worker가 없거나(최근 실행은 `/workers`에서 봅니다), 세션이 harness checkout 안이 아닙니다.
 - `harness-workers: harness status did not run`: `harness`가 PATH에도 `~/.local/bin`에도 없습니다. `./install.sh`를 실행합니다.
 - `harness-workers: status format v2 is not supported`: checkout에서 모드를 업데이트합니다.

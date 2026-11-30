@@ -243,7 +243,7 @@ test('history: only runs within 2 h, newest first, at most 3', () => {
 
 // ---------- the band: one summary line ----------
 
-const line = (workers: Worker[], history: Run[], cols: number): string => summaryLine(workers, history, cols).map(p => p.text).join('')
+const line = (workers: Worker[], cols: number): string => summaryLine(workers, cols).map(p => p.text).join('')
 const four = [
   w({ key: 'a', role: 'implementer', folder: '#341', step: 4, steps: Array.from({ length: 9 }, (_, i) => ({ n: i + 1, text: `s${i}`, ko: null })) }),
   w({ key: 'b', role: 'analyst', folder: 'main', step: 1, steps: STEPS }),
@@ -251,11 +251,10 @@ const four = [
   w({ key: 'd', role: 'reviewer', folder: 'main', step: 1, steps: STEPS }),
 ]
 const three = four.filter(x => x.key !== 'c')
-const H2 = hist([run(60), run(120)])
 
 test('band: full line at 80 columns, short roles, #N only for a work folder, colours', () => {
-  expect(line(three, H2, 80)).toBe('● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · 최근 2 · /workers')
-  const parts = summaryLine(three, H2, 80)
+  expect(line(three, 80)).toBe('● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · /workers')
+  const parts = summaryLine(three, 80)
   expect(parts[0]).toEqual({ text: '●', color: 'blue' })
   expect(parts.find(p => p.text === ' #341')?.dim).toBe(true)
   expect(parts.find(p => p.text === '/workers')?.dim).toBe(true)
@@ -264,48 +263,37 @@ test('band: full line at 80 columns, short roles, #N only for a work folder, col
 })
 
 test('band: one worker, with and without a known step', () => {
-  expect(line([four[0]!], [], 80)).toBe('● 1 running · impl #341 4/9 · /workers')
-  expect(line([w({ folder: 'main', step: null })], [], 80)).toBe('● 1 running · impl · /workers')
+  expect(line([four[0]!], 80)).toBe('● 1 running · impl #341 4/9 · /workers')
+  expect(line([w({ folder: 'main', step: null })], 80)).toBe('● 1 running · impl · /workers')
 })
 
 test('band: 4 workers at 80, 60 and 40 columns never exceed the width (display cells)', () => {
-  for (const h of [[], H2]) {
-    for (const cols of [80, 60, 40, 30, 20, 10]) {
-      expect(width(line(four, h, cols))).toBeLessThanOrEqual(cols)
-      expect(width(line(three, h, cols))).toBeLessThanOrEqual(cols)
-    }
+  for (const cols of [80, 60, 40, 30, 20, 10]) {
+    expect(width(line(four, cols))).toBeLessThanOrEqual(cols)
+    expect(width(line(three, cols))).toBeLessThanOrEqual(cols)
   }
-  expect(line(four, H2, 80)).toBe('● 4 running · impl #341 4/9 · anl 1/4 · impl 1/4 · rev 1/4 · 최근 2 · /workers')
-  expect(line(four, [], 60)).toBe('● 4 running · impl #341 4/9 · anl 1/4 · impl 1/4 · rev 1/4')
-  expect(line(four, H2, 40)).toBe('● 4 running · impl #341 4/9 · anl 1/4 +2')
+  expect(line(four, 80)).toBe('● 4 running · impl #341 4/9 · anl 1/4 · impl 1/4 · rev 1/4 · /workers')
+  expect(line(four, 60)).toBe('● 4 running · impl #341 4/9 · anl 1/4 · impl 1/4 · rev 1/4')
+  expect(line(four, 40)).toBe('● 4 running · impl #341 4/9 · anl 1/4 +2')
 })
 
-test('band: 최근 N is dropped before any worker is folded', () => {
-  const full = line(three, H2, 80)
-  const noRecent = '● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · /workers'
-  expect(width(full)).toBeGreaterThan(width(noRecent))
-  expect(line(three, H2, width(full) - 1)).toBe(noRecent) // one cell short: only 최근 goes
-  expect(line(three, H2, width(noRecent))).toBe(noRecent)
-  expect(line(three, H2, width(noRecent) - 1)).toBe('● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4') // then the hint
+test('band: the hint is dropped before any worker is folded', () => {
+  const full = line(three, 80)
   const noHint = '● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4'
-  expect(line(three, H2, width(noHint) - 1)).toBe('● 3 running · impl #341 4/9 · anl 1/4 +1') // only then a worker folds
+  expect(width(full)).toBeGreaterThan(width(noHint))
+  expect(line(three, width(full) - 1)).toBe(noHint) // one cell short: only the hint goes
+  expect(line(three, width(noHint))).toBe(noHint)
+  expect(line(three, width(noHint) - 1)).toBe('● 3 running · impl #341 4/9 · anl 1/4 +1') // only then a worker folds
 })
 
 test('band: +N folds trailing workers, the head alone is the last step, then the end is cut', () => {
-  expect(line(four, [], 36)).toBe('● 4 running · impl #341 4/9 +3')
-  expect(line(four, [], 20)).toBe('● 4 running')
-  expect(line(four, [], 10)).toBe('● 4 runni…')
+  expect(line(four, 36)).toBe('● 4 running · impl #341 4/9 +3')
+  expect(line(four, 20)).toBe('● 4 running')
+  expect(line(four, 10)).toBe('● 4 runni…')
 })
 
-test('band: history only is one line, `최근 N · /workers`, then `최근 N`', () => {
-  expect(line([], H2, 80)).toBe('최근 2 · /workers')
-  expect(line([], H2, 8)).toBe('최근 2')
-  expect(line([], H2, 5)).toBe('최근…') // truncated by cells, never wider
-  expect(width(line([], H2, 5))).toBeLessThanOrEqual(5)
-})
-
-test('band: nothing running and no recent run draws nothing', () => {
-  expect(summaryLine([], [], 80)).toEqual([])
+test('band: nothing running draws nothing', () => {
+  expect(summaryLine([], 80)).toEqual([])
 })
 
 // ---------- the /workers pane ----------
