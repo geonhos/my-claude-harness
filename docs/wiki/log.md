@@ -134,3 +134,8 @@
 - 2026-11-30 · implementer · #298 · how-to/move-checkout: skill backups are `skills.bak/<n>.<ts>`, not `*.bak.<ts>`; no troubleshooting page affected, none deleted
 - 2026-11-30 · implementer · #354 · how-to/move-checkout: install prunes dead skill links into this checkout; no troubleshooting page affected, none deleted
 - 2026-11-30 · implementer · #354 · how-to/move-checkout: sources ranges rechecked, prune described by resolved target dir; no troubleshooting page affected, none deleted
+- 2026-11-30 · implementer · #296,#348,#362,#366 · troubleshooting/half-assertion-tests: shapes 9-12 added (redirected check output, stale fake on first reads, deleted view's parser, rendered view vs state)
+- 2026-11-30 · implementer · #313,#363 · troubleshooting/doc-rewrite-moves-scope: shape 4 added (table row per enum value, exact flag combination)
+- 2026-11-30 · implementer · #359,#370 · troubleshooting/mod-host-ui-defaults: new page (AbovePrompt per plugin, pane Text wraps)
+- 2026-11-30 · implementer · #375 · troubleshooting/two-dot-diff-after-base-moves: new page
+- 2026-11-30 · implementer · #385 · troubleshooting/gh-search-index-lag: new page
