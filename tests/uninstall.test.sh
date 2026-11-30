@@ -213,12 +213,13 @@ check "10 harness-run only inside an argument or another tool does not block" [ 
 check "10 ... and the uninstall ran" [ "$(links_into "$T2" "$REPO")" -eq 0 ]
 # #295: a fixture process (`.../harness-run analyst`, no id and root), `vim harness-run` and a bare script do not count;
 # a direct start and a start through zsh with the three arguments do
-printf '  104 /x/scratchpad/bin/harness-run analyst\n  105 vim harness-run\n  106 /x/bin/harness-run\n  107 /bin/bash /x/bin/harness-run analyst\n' > "$T/ps3.txt"
+printf '  104 /x/scratchpad/bin/harness-run analyst\n  105 vim harness-run\n  106 /x/bin/harness-run\n  107 /bin/bash /x/bin/harness-run analyst\n  109 /x/bin/harness-run analyst R-1\n  110 /bin/bash /x y/bin/harness-run analyst R-5\n' > "$T/ps3.txt"
 T3=$(newdir t10d); seed "$T3"; inst_from "$REPO" "$T3"
 PS_FILE="$T/ps3.txt" uninst_from "$REPO" "$T3"
 check "10 fixture and editor processes do not block: rc 0" [ "$RC" -eq 0 ]
 check "10 ... and the uninstall ran (narrow)" [ "$(links_into "$T3" "$REPO")" -eq 0 ]
-for line in '/x/bin/harness-run implementer R-2 /work' '/usr/bin/zsh /x/bin/harness-run reviewer R-3 /a b'; do
+# boundary: 2 arguments (109, 110 above) are not a run, 3 are; a script path with a space after a shell is found
+for line in '/x/bin/harness-run implementer R-2 /work' '/usr/bin/zsh /x/bin/harness-run reviewer R-3 /a b' '/bin/bash /x y/bin/harness-run implementer R-4 /work'; do
   printf '  108 %s\n' "$line" > "$T/ps4.txt"
   T4=$(newdir "t10e-$(printf '%s' "$line" | cksum | cut -d' ' -f1)"); seed "$T4"; inst_from "$REPO" "$T4"
   PS_FILE="$T/ps4.txt" uninst_from "$REPO" "$T4"

@@ -25,7 +25,7 @@ cd ~/workspace/my-claude-harness
 - `claude/agents/*.md`와 `claude/skills/*/`(한국어 작성 스킬 `korean-writing` 포함)를 `~/.claude/`에 심링크합니다.
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다.
 - `~/.claude/settings.json`에 게이트·SessionStart·알림 훅과 환경변수를 병합합니다(백업을 남깁니다).
-- 체크아웃을 옮겨서 끊어진 harness 링크는 백업 없이 새 링크로 바꿉니다. 존재하지 않는 경로를 가리키는 harness 훅 항목은 지웁니다. 다른 체크아웃의 훅 항목은 지우지 않고 경고합니다. 싣는 이름의 자리에 다른 링크가 있으면, 살아 있는 다른 체크아웃의 링크이거나 끊어졌어도 harness 모양이 아닌 경우 `agents`에서는 `agents/<이름>.bak.<타임스탬프>`로, `skills`에서는 `skills.bak/<이름>.<타임스탬프>`로 백업하고 새로 링크하며, `~/.local/bin`에서는 백업 없이 덮어씁니다. 이 체크아웃의 `claude/skills/` 안을 가리키는데 skill이 지워져 대상이 없는 `skills` 링크는 `pruned dangling link …` 줄을 출력하고 지웁니다. 다른 위치를 가리키는 링크와 일반 디렉터리, 살아 있는 링크는 건드리지 않습니다.
+- 체크아웃을 옮겨서 끊어진 harness 링크는 백업 없이 새 링크로 바꿉니다. 존재하지 않는 경로를 가리키는 harness 훅 항목은 지웁니다. 다른 체크아웃의 훅 항목은 지우지 않고 경고합니다. 싣는 이름의 자리에 다른 링크가 있으면, 살아 있는 다른 체크아웃의 링크이거나 끊어졌어도 harness 모양이 아닌 경우 `agents`에서는 `agents/<이름>.bak.<타임스탬프>`로, `skills`에서는 `skills.bak/<이름>.<타임스탬프>`로 백업하고 새로 링크하며, `~/.local/bin`에서는 백업 없이 덮어씁니다. `skills`의 끊어진 링크는 대상의 디렉터리(`dirname`)를 실제 경로로 풀었을 때 이 체크아웃의 `claude/skills`와 정확히 같으면(경로를 다른 표기로 적었어도 같습니다) `pruned dangling link …` 줄을 출력하고 지웁니다. 그 디렉터리도 이미 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills`(논리 경로와 `pwd -P` 경로) 두 표기만 같은 것으로 봅니다. 다른 체크아웃의 `claude/skills`나 이 체크아웃의 다른 디렉터리, 하위 디렉터리를 가리키는 링크와 일반 디렉터리, 살아 있는 링크는 건드리지 않습니다.
 
 ## 레포에 적용
 

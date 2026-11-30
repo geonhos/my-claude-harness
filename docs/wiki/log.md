@@ -131,3 +131,4 @@
 - 2026-11-30 · implementer · #369 · decisions/0019: amended, idle draws no band and `최근 N` leaves the band (supersedes parts of #356); no troubleshooting page affected, none deleted
 - 2026-11-30 · implementer · #298 · how-to/move-checkout: skill backups are `skills.bak/<n>.<ts>`, not `*.bak.<ts>`; no troubleshooting page affected, none deleted
 - 2026-11-30 · implementer · #354 · how-to/move-checkout: install prunes dead skill links into this checkout; no troubleshooting page affected, none deleted
+- 2026-11-30 · implementer · #354 · how-to/move-checkout: sources ranges rechecked, prune described by resolved target dir; no troubleshooting page affected, none deleted

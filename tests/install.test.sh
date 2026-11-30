@@ -198,14 +198,32 @@ ln -s "$REPO/claude/skills/removed-skill" "$T15/claude/skills/removed-skill"    
 ln -s "$T15/other-repo/claude/skills/gone" "$T15/claude/skills/foreign-dead"           # another location, dead: kept
 ln -s "$T15/live" "$T15/claude/skills/live-elsewhere"                                  # live link elsewhere: kept
 mkdir -p "$T15/claude/skills/realdir"; echo mine > "$T15/claude/skills/realdir/SKILL.md"   # real directory: kept
+ln -s "$REPO" "$T15/alias"; mkdir -p "$T15/sibrepo/claude/skills"; ln -s "$T15/sibrepo" "$T15/sibalias"
+ln -s "$T15/alias/claude/skills/dead-alias" "$T15/claude/skills/dead-alias"            # third spelling of this repo, dead: pruned
+ln -s "$T15/sibalias/claude/skills/dead-sib" "$T15/claude/skills/dead-sib"             # dir resolves to a sibling checkout's skills: kept
+ln -s "${REPO}-383/claude/skills/x" "$T15/claude/skills/dead-prefix"                   # sibling-prefix path, parent missing: kept
+ln -s "$REPO/claude/skillsXX/q" "$T15/claude/skills/dead-skillsxx"                     # prefix of the dir name: kept
+ln -s "$REPO/other/x" "$T15/claude/skills/dead-other"                                  # elsewhere in this repo: kept
+ln -s "$REPO/claude/skills/sub/x" "$T15/claude/skills/dead-nested"                     # nested, not a direct entry: kept
+ln -s "$REPO/claude/hooks/gone" "$T15/claude/skills/dead-hooks"                        # parent exists, resolves to another dir of this repo: kept
+ln -s "$REPO/claude/skills/analyze/gone" "$T15/claude/skills/dead-deep"                # parent exists, resolves below skills: kept
 install_in "$T15"
 check "prune: rc 0" [ "$RC" -eq 0 ]
 check "prune: dead link into this repo's skills removed" [ ! -L "$T15/claude/skills/removed-skill" ]
-check "prune: one line printed for it" [ "$(grep -c '^pruned dangling link ' "$T15/out.txt")" -eq 1 ]
 check "prune: line names link and target" grep -qxF "pruned dangling link $T15/claude/skills/removed-skill -> $REPO/claude/skills/removed-skill" "$T15/out.txt"
 check "prune: dead link to another location kept" [ "$(readlink "$T15/claude/skills/foreign-dead")" = "$T15/other-repo/claude/skills/gone" ]
 check "prune: live link elsewhere kept" [ "$(readlink "$T15/claude/skills/live-elsewhere")" = "$T15/live" ]
 check "prune: real directory kept" [ -f "$T15/claude/skills/realdir/SKILL.md" ]
+check "prune: dead link through an alias spelling removed" [ ! -L "$T15/claude/skills/dead-alias" ]
+check "prune: alias line names the target as written" grep -qxF "pruned dangling link $T15/claude/skills/dead-alias -> $T15/alias/claude/skills/dead-alias" "$T15/out.txt"
+check "prune: exactly 2 lines printed" [ "$(grep -c '^pruned dangling link ' "$T15/out.txt")" -eq 2 ]
+check "prune: dead link into a sibling checkout's skills kept" [ -L "$T15/claude/skills/dead-sib" ]
+check "prune: sibling-prefix path kept" [ -L "$T15/claude/skills/dead-prefix" ]
+check "prune: skillsXX path kept" [ -L "$T15/claude/skills/dead-skillsxx" ]
+check "prune: other dir of this repo kept" [ -L "$T15/claude/skills/dead-other" ]
+check "prune: nested path kept" [ -L "$T15/claude/skills/dead-nested" ]
+check "prune: existing other dir of this repo kept" [ -L "$T15/claude/skills/dead-hooks" ]
+check "prune: existing dir below skills kept" [ -L "$T15/claude/skills/dead-deep" ]
 check "prune: shipped skills still linked" [ "$(readlink "$T15/claude/skills/analyze")" = "$REPO/claude/skills/analyze" ]
 check "prune: no backup made for the pruned link" [ -z "$(ls -d "$T15"/claude/skills.bak/removed-skill* 2>/dev/null)" ]
 install_in "$T15"
