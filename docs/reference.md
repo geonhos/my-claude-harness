@@ -37,7 +37,7 @@ cd ~/workspace/my-claude-harness
 - U4: 훅 항목은 `.command`가 `$REPO/claude/hooks/<b>`와 같거나, 같은 세 이름으로 끝나는 절대 경로인데 파일이 없을 때만 지웁니다. 존재하는 다른 체크아웃의 경로는 경고하고 남깁니다. 인자·따옴표가 있거나 이름이 다른 명령은 건드리지 않습니다. 항목이 비면 그 항목과 빈 이벤트 배열도 지웁니다. `$REPO`와 정확히 같은 명령은 경로에 어떤 문자가 있어도 지웁니다. 옛 경로에 공백이나 셸 특수문자가 있던 오래된 훅은 래퍼 명령과 구별되지 않아 남습니다. 직접 지웁니다.
 - U5: 키 일곱 개는 값이 install 값과 같을 때만 지웁니다. 다르면 남기고 알립니다. 사용자가 install 전에 같은 값을 직접 넣어 두었어도(예: 자기 `attribution.sessionUrl: false`) 값이 같으면 지웁니다. `env`와 `attribution`은 `{}`가 될 때만 지웁니다. 객체가 아닌 `attribution`(예: `false`)은 건드리지 않고 `keep key attribution (not an object; left untouched)` 줄로 알립니다.
 
-install도 같은 규칙으로 정리합니다. 끊어진 harness 링크(U2 모양)는 백업 없이 바꾸고, U4의 오래된 훅 항목은 지우고, 다른 존재하는 체크아웃의 훅은 경고만 합니다. 대상이 harness 모양이 아닌 링크는 살아 있는 다른 체크아웃의 링크라도 `agents`·`skills`에서는 백업하고(`agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`) 새로 링크하고, `~/.local/bin`에서는 백업 없이 덮어씁니다. 그래서 `mv` 뒤 `./install.sh`만으로 옮길 수 있습니다([wiki](wiki/how-to/move-checkout.md)).
+install도 같은 규칙으로 정리합니다. 끊어진 harness 링크(U2 모양)는 백업 없이 바꾸고, U4의 오래된 훅 항목은 지우고, 다른 존재하는 체크아웃의 훅은 경고만 합니다. 싣는 이름의 자리에 있는 링크가 살아 있는 다른 체크아웃의 링크이거나 끊어졌어도 U2 모양이 아니면 `agents`·`skills`에서는 백업하고(`agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`) 새로 링크하고, `~/.local/bin`에서는 백업 없이 덮어씁니다. 또 `~/.claude/skills`에서 대상이 `$REPO/claude/skills/` 안인데 없어진(skill을 지운) 링크는 `pruned dangling link <path> -> <target>`을 출력하고 지웁니다. 다른 위치를 가리키는 링크, 일반 디렉터리, 살아 있는 링크는 건드리지 않습니다(`agents`와 `bin`은 정리하지 않습니다). 그래서 `mv` 뒤 `./install.sh`만으로 옮길 수 있습니다([wiki](wiki/how-to/move-checkout.md)).
 
 ## 저장소마다 `harness init`
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # install.sh — symlink agents, skills and the harness CLI into ~/.claude and ~/.local/bin and merge
 # the hooks and env into settings.json. Idempotent; prunes dangling links and hooks left by a moved
-# checkout. `--test` runs the suites in parallel and exits.
+# checkout and skill links whose skill was removed. `--test` runs the suites in parallel and exits.
 # `--uninstall [--dry-run] [--force]` removes what this checkout installed (links, the three hooks, the
 # seven settings keys when still at their install value) and nothing else; --dry-run only lists, --force
 # skips the live harness-run guard. Backups (*.bak.<ts>) are left in place.
@@ -362,6 +362,16 @@ done
 for d in "$REPO"/claude/skills/*/; do
   d=${d%/}
   [ -f "$d/SKILL.md" ] && link_item "$d" "$CLAUDE_DIR/skills/$(basename "$d")" "$CLAUDE_DIR/skills.bak/$(basename "$d")"
+done
+# prune (#354): a skill link whose target is inside this repo's skills dir and no longer exists (the skill was removed)
+# stays dangling otherwise. Only symlinks, only into this checkout, only when dead; shipped names were relinked above.
+for l in "$CLAUDE_DIR"/skills/*; do
+  { [ -L "$l" ] && [ ! -e "$l" ]; } || continue
+  t=$(readlink "$l" || true)
+  case "$t" in
+    "$REPO/claude/skills/"*|"$REPO_P/claude/skills/"*)
+      rm -f "$l"; echo "pruned dangling link $l -> $t" ;;
+  esac
 done
 # bin/* by glob; lib/ needs no link: the scripts resolve their symlink back into the repo
 for f in "$REPO"/bin/*; do

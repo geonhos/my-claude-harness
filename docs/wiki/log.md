@@ -130,3 +130,4 @@
 - 2026-11-30 · implementer · #356 · decisions/0019: amended, band is one summary line without buttons and the detail moves to the /workers pane (supersedes #337 D1 and #338 one-at-a-time); no troubleshooting page affected, none deleted
 - 2026-11-30 · implementer · #369 · decisions/0019: amended, idle draws no band and `최근 N` leaves the band (supersedes parts of #356); no troubleshooting page affected, none deleted
 - 2026-11-30 · implementer · #298 · how-to/move-checkout: skill backups are `skills.bak/<n>.<ts>`, not `*.bak.<ts>`; no troubleshooting page affected, none deleted
+- 2026-11-30 · implementer · #354 · how-to/move-checkout: install prunes dead skill links into this checkout; no troubleshooting page affected, none deleted

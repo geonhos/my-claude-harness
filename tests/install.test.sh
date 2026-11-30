@@ -192,6 +192,25 @@ check "moved: no .bak for moved agent links" [ -z "$(ls "$T12"/claude/agents/*.b
 check "moved: no skills.bak for moved skill links" [ -z "$(ls -d "$T12"/claude/skills.bak/* 2>/dev/null)" ]
 check "moved: live foreign symlink still backed up" [ "$(readlink "$T12"/claude/agents/solo.md.bak.* 2>/dev/null)" = "$T12/liveother.md" ]
 check "moved: no backup warning for moved links" bash -c '[ "$(grep -c "backed up" "$1")" -eq 1 ]' _ "$T12/out.txt"
+# #354: install prunes dead skill links into this checkout; nothing else
+T15=$(newdir prune); mkdir -p "$T15/claude/skills" "$T15/elsewhere/real" "$T15/live"
+ln -s "$REPO/claude/skills/removed-skill" "$T15/claude/skills/removed-skill"           # ours, dead: pruned
+ln -s "$T15/other-repo/claude/skills/gone" "$T15/claude/skills/foreign-dead"           # another location, dead: kept
+ln -s "$T15/live" "$T15/claude/skills/live-elsewhere"                                  # live link elsewhere: kept
+mkdir -p "$T15/claude/skills/realdir"; echo mine > "$T15/claude/skills/realdir/SKILL.md"   # real directory: kept
+install_in "$T15"
+check "prune: rc 0" [ "$RC" -eq 0 ]
+check "prune: dead link into this repo's skills removed" [ ! -L "$T15/claude/skills/removed-skill" ]
+check "prune: one line printed for it" [ "$(grep -c '^pruned dangling link ' "$T15/out.txt")" -eq 1 ]
+check "prune: line names link and target" grep -qxF "pruned dangling link $T15/claude/skills/removed-skill -> $REPO/claude/skills/removed-skill" "$T15/out.txt"
+check "prune: dead link to another location kept" [ "$(readlink "$T15/claude/skills/foreign-dead")" = "$T15/other-repo/claude/skills/gone" ]
+check "prune: live link elsewhere kept" [ "$(readlink "$T15/claude/skills/live-elsewhere")" = "$T15/live" ]
+check "prune: real directory kept" [ -f "$T15/claude/skills/realdir/SKILL.md" ]
+check "prune: shipped skills still linked" [ "$(readlink "$T15/claude/skills/analyze")" = "$REPO/claude/skills/analyze" ]
+check "prune: no backup made for the pruned link" [ -z "$(ls -d "$T15"/claude/skills.bak/removed-skill* 2>/dev/null)" ]
+install_in "$T15"
+check "prune: second install prints no pruned line" [ "$(grep -c '^pruned dangling link ' "$T15/out.txt")" -eq 0 ]
+
 # a moved checkout whose old path was Korean-named: its stale hooks are pruned too
 T12k=$(newdir movedko); mkdir -p "$T12k/claude" "$T12k/old/작업"
 (cd "$REPO" && tar --exclude=./.git --exclude=./.harness -cf - .) | (cd "$T12k/old/작업" && tar -xf -)
