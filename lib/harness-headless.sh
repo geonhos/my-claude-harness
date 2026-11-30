@@ -74,7 +74,7 @@ hl_status_line() {
   fi
   ctx=$(jq -r '.ctx // empty' "$ASK_DIR/$role.exit.json" 2>/dev/null)
   el=""
-  [ "$st" != running ] || el=$(( $(date +%s) - $(hl_cur_start "$role" || echo 0) ))
+  [ "$st" != running ] || el=$(( $(dash_now) - $(hl_cur_start "$role" || echo 0) ))
   if [ "$mode" = status ]; then
     if [ "$st" = running ]; then printf '%-12s %-8s hl %ss\n' "$role" "$st" "$el"
     else printf '%-12s %-8s hl ctx %s\n' "$role" "$st" "$(fmt_ctx "$ctx")"; fi

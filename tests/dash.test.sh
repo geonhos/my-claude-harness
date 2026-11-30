@@ -255,6 +255,14 @@ check "status --bogus: usage error, exit 1" [ "$RC" -eq 1 ]
 sj status extra
 check "status extra: ignored, exit 0, text lines" [ "$RC" -eq 0 ]
 check "status extra: same output as plain status" bash -c '[ "$1" = "$(HARNESS_DASH_NOW='"$SJ_NOW"' env -u HARNESS_ROLE /bin/bash "$2" status)" ]' _ "$OUT" "$HARNESS"
+# #361: a clock that ticks between two runs must not change the text status (a `date` shim counts up per call)
+TK=$(mktemp -d); WORKS="$WORKS $TK"
+printf '#!/bin/sh\nn=$(cat "%s/n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "%s/n"; echo $((%s + n))\n' "$TK" "$TK" "$SJ_NOW" > "$TK/date"
+chmod +x "$TK/date"
+tick_status() { PATH="$TK:$PATH" HARNESS_DASH_NOW=$SJ_NOW env -u HARNESS_ROLE /bin/bash "$HARNESS" status; }
+T1=$(tick_status); T2=$(tick_status)
+check "status: pinned clock, ticking date: same output twice" [ -n "$T1" -a "$T1" = "$T2" ]
+check "status: pinned clock, ticking date: running elapsed unchanged" grep -q 'hl 252s' <<<"$T1"
 sj status --json extra
 check "status --json extra: extra word ignored" jqt '.version == 1' <<<"$OUT"
 

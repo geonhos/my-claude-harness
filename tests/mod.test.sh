@@ -76,6 +76,7 @@ claude_checks() {
   if [ -n "$GATE_MSG" ]; then
     echo "SKIP claude plugin validate: $GATE_MSG"
     echo "SKIP claude plugin test: $GATE_MSG"
+    PT_SUMMARY="skipped: $GATE_MSG"
     return 0
   fi
   # under TMPROOT (made before any subshell and removed by the trap), so a subshell cannot leak them
@@ -96,6 +97,7 @@ claude_checks() {
 
   OUT=$(CLAUDE_CONFIG_DIR="$cfg" "$bin" plugin test "$tmp/harness-workers" 2>&1); rc=$?
   check "claude plugin test passes (unit + contract)" test "$rc" -eq 0
+  PT_SUMMARY="$(printf '%s\n' "$OUT" | grep -c '^(pass)') passed, $(printf '%s\n' "$OUT" | grep -c '^(fail)') failed (exit $rc)"
   # every test file of the mod must have run at least one test (the list comes from the directory)
   for f in $(cd "$MOD/tests" && ls | grep -E '\.test\.tsx?$'); do
     check "plugin test ran $f (>0 tests passed)" test "$(tests_ran "$f")" -gt 0
@@ -109,6 +111,8 @@ mkstub() { # NAME VERSION-OUTPUT
   printf '#!/bin/sh\ncase "$1" in\n  --version) echo "%s" ;;\n  *) echo "plugin: unknown command" >&2; echo "$*" >> "%s/%s.calls"; exit 1 ;;\nesac\n' "$2" "$STUBS" "$1" > "$STUBS/$1/claude"
   chmod +x "$STUBS/$1/claude"
 }
+# stub_out FILE...: show a stub's self-check lines indented and tagged, so they do not read as the real result
+stub_out() { sed 's/^/  [stub self-check] /' "$@"; }
 mkstub old "2.1.300 (Claude Code)"
 mkstub garbage "not a version"
 mkstub new "2.1.332 (Claude Code)"
@@ -117,7 +121,7 @@ mkstub minor "2.2.0 (Claude Code)"
 mkstub major "3.0.0 (Claude Code)"
 claude_checks "$STUBS/old/claude" > "$STUBS/old.out"
 claude_checks "$STUBS/garbage/claude" > "$STUBS/garbage.out"
-cat "$STUBS/old.out" "$STUBS/garbage.out"
+stub_out "$STUBS/old.out" "$STUBS/garbage.out"
 check "gate: claude 2.1.300 prints SKIP lines" grep -q '^SKIP claude plugin validate: claude 2.1.300 is older than' "$STUBS/old.out"
 check "gate: claude 2.1.300 never ran plugin" test ! -e "$STUBS/old.calls"
 check "gate: a garbage version prints SKIP (unparsable)" grep -q '^SKIP claude plugin test: unparsable version' "$STUBS/garbage.out"
@@ -125,7 +129,7 @@ check "gate: a garbage version never ran plugin" test ! -e "$STUBS/garbage.calls
 check "gate: 2.1.332 passes the gate" claude_gate "$STUBS/new/claude"
 # 2.1.99 is older than 2.1.332 (numeric, not lexical, comparison)
 claude_checks "$STUBS/older/claude" > "$STUBS/older.out"
-cat "$STUBS/older.out"
+stub_out "$STUBS/older.out"
 check "gate: claude 2.1.99 prints SKIP lines" grep -q '^SKIP claude plugin validate: claude 2.1.99 is older than' "$STUBS/older.out"
 check "gate: claude 2.1.99 never ran plugin" test ! -e "$STUBS/older.calls"
 # newer versions pass the gate and the checks are attempted (the stub rejects `plugin` and records the call;
@@ -139,7 +143,7 @@ for n in minor major; do
 done
 # no binary at all
 claude_checks "" > "$STUBS/absent.out"
-cat "$STUBS/absent.out"
+stub_out "$STUBS/absent.out"
 check "gate: an absent binary prints SKIP lines" grep -q '^SKIP claude plugin test: no real claude binary on PATH' "$STUBS/absent.out"
 
 # --- the real claude binary (never tests/fake-claude on PATH)
@@ -150,6 +154,7 @@ for d in $(printf '%s' "$PATH" | tr ':' ' '); do
 done
 
 claude_checks "$REAL"
+echo "real claude plugin test: $PT_SUMMARY"
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

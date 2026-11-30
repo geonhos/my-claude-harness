@@ -99,13 +99,18 @@ function rig($: any, on: any, o: Opts = {}) {
 
 const BAND = { plugin: 'harness-workers', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 5, bodyColumns: 80, scroll: { offset: 0, bodyRows: 5 }, view: {} } } as const
 
+// Virtual time the two loop-count tests advance. The mock clock costs real CPU per virtual second (about 3 ms
+// idle, 20x that when the whole suite runs in parallel), so 60 s took 5 s and hit the per-test timeout (#395).
+// 18 s holds 5+ polls at the 3 s cadence and keeps the two-loops bound (about double) well apart.
+const LOOP_MS = 18_000
+
 test('/clear during the first poll: polling continues, never two runs at once', async ($, on) => {
   const r = rig($, on, { delayMs: 500 })
   await r.start()
   await r.clock.advance(100) // the first poll is in flight
   expect(r.st.runs).toBe(1)
   await r.end('clear')
-  await r.clock.advance(60_000)
+  await r.clock.advance(LOOP_MS)
   expect(r.st.runs).toBeGreaterThanOrEqual(5)
   expect(r.st.maxActive).toBe(1)
 })
@@ -115,11 +120,11 @@ test('a second session.start during a poll leaves exactly one loop', async ($, o
   await r.start()
   await r.clock.advance(100)
   await r.start()
-  await r.clock.advance(60_000)
+  await r.clock.advance(LOOP_MS)
   expect(r.st.runs).toBeGreaterThanOrEqual(5)
   expect(r.st.maxActive).toBe(1)
-  // one loop: about one run per 3 s while a worker runs, not two
-  expect(r.st.runs).toBeLessThanOrEqual(25)
+  // one loop: about one run per 3 s while a worker runs (6-7 here), not two (about 13)
+  expect(r.st.runs).toBeLessThanOrEqual(9)
 })
 
 test('/clear and resume between polls: continues with one loop', async ($, on) => {
