@@ -78,7 +78,7 @@ cd ~/workspace/my-claude-harness
 ```
 
 - 먼저 conductor 세션을 모두 종료합니다. 제거하면 그 세션의 게이트 훅이 사라져서 세션이 깨집니다. 일반 터미널에서 실행합니다.
-- `harness-run`이 살아 있으면 `--uninstall`이 거부합니다. 워커가 `harness-verify`를 잃기 때문입니다. 끝나기를 기다립니다. 감수하려면 `--force`를 줍니다. `--dry-run`은 이 검사를 하지 않습니다.
+- `harness-run <role> <id> <root>` 프로세스가 살아 있으면 `--uninstall`이 거부합니다(`vim harness-run` 같은 프로세스는 막지 않습니다). 워커가 `harness-verify`를 잃기 때문입니다. 끝나기를 기다립니다. 감수하려면 `--force`를 줍니다. `--dry-run`은 이 검사를 하지 않습니다.
 - 지우는 것: `~/.claude/agents`, `~/.claude/skills`, `~/.local/bin`에서 이 체크아웃으로 이어지는 링크(현재 14개), `~/.claude/settings.json`의 훅 항목 세 개(게이트, resume, notify), 키 일곱 개(`promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 키는 값이 install이 쓴 값과 같을 때만 지웁니다. 값이 다르면 남기고 알립니다. 값이 같으면 install 전에 사용자가 직접 넣은 값이라도(예: 자기 `attribution.sessionUrl: false`) 지웁니다. 비게 된 `env`와 `attribution`도 지웁니다. `attribution`이 객체가 아니면(예: `false`) 건드리지 않고 남겼다고 알립니다. install도 `attribution`의 세 키가 이미 다른 값이면 그 값을 남기고 경고합니다.
 - 지우지 않는 것: 다른 훅과 다른 키, `*.bak.<타임스탬프>` 백업 파일(목록만 출력합니다), 다른 체크아웃에서 만든 링크와 훅(그 체크아웃이 남아 있으면 경고만 하고, 그쪽에서 `./install.sh --uninstall`을 실행해야 합니다), `~/.claude/projects`, 저장소별 `harness init` 상태.
 - 링크가 이 체크아웃에서 왔는지는 가리키는 경로로 판단합니다. 일반 파일과 디렉터리는 건드리지 않습니다. 대상이 `$REPO/`로 시작하는 링크는 저장소에서 지워진 이름이어도 끊어졌다면 지웁니다. 대상이 다른 경로인 끊어진 링크는 이 체크아웃에 있는 이름이고 대상 경로 끝이 같을 때만 지웁니다.

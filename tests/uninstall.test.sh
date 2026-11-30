@@ -193,7 +193,7 @@ check "9 empty sandbox: no BIN_DIR created" [ ! -e "$T/b" ]
 
 # --- 10. live-run guard ----------------------------------------------------------------------------
 T=$(newdir t10); seed "$T"; inst_from "$REPO" "$T"
-printf '  101 /bin/bash %s/bin/harness-run analyst\n  102 grep -c harness-run notes\n' "$REPO" > "$T/ps.txt"
+printf '  101 /bin/bash %s/bin/harness-run analyst R-1 /work\n  102 grep -c harness-run notes\n' "$REPO" > "$T/ps.txt"
 SUM=$(tree_sum "$T")
 PS_FILE="$T/ps.txt" uninst_from "$REPO" "$T"
 check "10 live run: rc 1" [ "$RC" -eq 1 ]
@@ -205,9 +205,50 @@ T2=$(newdir t10b); seed "$T2"; inst_from "$REPO" "$T2"
 PS_FILE="$T/ps2.txt" uninst_from "$REPO" "$T2"
 check "10 harness-run only inside an argument or another tool does not block" [ "$RC" -eq 0 ]
 check "10 ... and the uninstall ran" [ "$(links_into "$T2" "$REPO")" -eq 0 ]
+# #295: a fixture process (`.../harness-run analyst`, no id and root), `vim harness-run` and a bare script do not count;
+# a direct start and a start through zsh with the three arguments do
+printf '  104 /x/scratchpad/bin/harness-run analyst\n  105 vim harness-run\n  106 /x/bin/harness-run\n  107 /bin/bash /x/bin/harness-run analyst\n' > "$T/ps3.txt"
+T3=$(newdir t10d); seed "$T3"; inst_from "$REPO" "$T3"
+PS_FILE="$T/ps3.txt" uninst_from "$REPO" "$T3"
+check "10 fixture and editor processes do not block: rc 0" [ "$RC" -eq 0 ]
+check "10 ... and the uninstall ran (narrow)" [ "$(links_into "$T3" "$REPO")" -eq 0 ]
+for line in '/x/bin/harness-run implementer R-2 /work' '/usr/bin/zsh /x/bin/harness-run reviewer R-3 /a b'; do
+  printf '  108 %s\n' "$line" > "$T/ps4.txt"
+  T4=$(newdir "t10e-$(printf '%s' "$line" | cksum | cut -d' ' -f1)"); seed "$T4"; inst_from "$REPO" "$T4"
+  PS_FILE="$T/ps4.txt" uninst_from "$REPO" "$T4"
+  check "10 live run '$line' blocks" [ "$RC" -eq 1 ]
+done
 PS_FILE="$T/ps.txt" uninst_from "$REPO" "$T" --force
 check "10 --force rc 0" [ "$RC" -eq 0 ]
 check "10 --force removed the links" [ "$(links_into "$T" "$REPO")" -eq 0 ]
+
+# --- 10b. the folder reached through another spelling of its path (#295) ---------------------------
+# links and hooks made through a symlinked parent are this checkout's: uninstalled from the real path (and the reverse)
+T=$(newdir t10f); mkdir -p "$T/real/co"
+(cd "$REPO" && tar --exclude=./.git --exclude=./.harness -cf - .) | (cd "$T/real/co" && tar -xf -)
+ln -s "$T/real" "$T/alias"
+for dir in alias-to-real real-to-alias; do
+  D=$(newdir "t10f-$dir"); seed "$D"
+  case "$dir" in
+    alias-to-real) IN="$T/alias/co"; OUTP="$T/real/co" ;;
+    *) IN="$T/real/co"; OUTP="$T/alias/co" ;;
+  esac
+  inst_from "$IN" "$D"
+  check "$dir: premise: 13 links installed" [ "$(find "$D/claude" "$D/bin" -type l | wc -l | tr -d ' ')" -ge 13 ]
+  uninst_from "$OUTP" "$D"
+  check "$dir: rc 0" [ "$RC" -eq 0 ]
+  check "$dir: every link removed" [ "$(find "$D/claude" "$D/bin" -type l | wc -l | tr -d ' ')" -eq 0 ]
+  check "$dir: no installed-from warning" not grep -q 'installed from' "$D/out.txt"
+  check "$dir: no 'belongs to another checkout' hook warning" not grep -q 'belongs to another checkout' "$D/out.txt"
+  check "$dir: three hooks removed" [ "$(jq '[.. | .command? | strings | select(contains("/claude/hooks/"))] | length' "$D/claude/settings.json")" -eq 0 ]
+done
+# another real checkout's link is still kept with the warning
+T=$(newdir t10g); seed "$T"; mkdir -p "$T/other/co"
+(cd "$REPO" && tar --exclude=./.git --exclude=./.harness -cf - .) | (cd "$T/other/co" && tar -xf -)
+inst_from "$T/other/co" "$T"
+uninst_from "$REPO" "$T"
+check "other checkout: links kept" [ "$(find "$T/claude" "$T/bin" -type l | wc -l | tr -d ' ')" -ge 13 ]
+check "other checkout: warned" grep -q 'installed from' "$T/out.txt"
 
 # unreadable HARNESS_UNINSTALL_PS must not turn the guard off silently
 T=$(newdir t10c); seed "$T"; inst_from "$REPO" "$T"; SUM=$(tree_sum "$T")

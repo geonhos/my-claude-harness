@@ -9,6 +9,7 @@
 set -eu
 
 REPO=$(cd "$(dirname "$0")" && pwd)
+REPO_P=$(cd "$(dirname "$0")" && pwd -P)  # physical path: links made through another spelling of the folder resolve to it
 CLAUDE_DIR=${CLAUDE_DIR:-$HOME/.claude}
 BIN_DIR=${BIN_DIR:-$HOME/.local/bin}
 SETTINGS="$CLAUDE_DIR/settings.json"
@@ -212,8 +213,11 @@ if [ "${1:-}" = "--uninstall" ]; then
     if [ -n "${HARNESS_UNINSTALL_PS:-}" ] && [ ! -r "$HARNESS_UNINSTALL_PS" ]; then
       die "HARNESS_UNINSTALL_PS=$HARNESS_UNINSTALL_PS is not a readable file"
     fi
+    # a live run is `[shell] .../harness-run <role> <id> <root>`: the script is the first word or the one after a
+    # shell, with three arguments; `vim harness-run` or a bare fixture process does not count
     if { if [ -n "${HARNESS_UNINSTALL_PS:-}" ]; then cat "$HARNESS_UNINSTALL_PS"; else ps -axo pid=,command=; fi; } 2>/dev/null \
-      | awk '{ for (i = 2; i <= 3 && i <= NF; i++) { n = split($i, p, "/"); if (p[n] == "harness-run") f = 1 } } END { exit !f }'; then
+      | awk '{ i = 2; n = split($i, p, "/"); if (p[n] ~ /^(bash|sh|zsh|dash)$/) i++
+               n = split($i, p, "/"); if (p[n] == "harness-run" && NF - i >= 3) f = 1 } END { exit !f }'; then
       die "a harness-run process is alive; its worker would lose harness-verify. Wait for it, or pass --force"
     fi
   fi
@@ -230,7 +234,12 @@ if [ "${1:-}" = "--uninstall" ]; then
       t=$(readlink "$l" || true)
       suf=$(link_suffix "$kind" "$n")
       own=0
-      case "$t" in "$REPO"/*) own=1 ;; esac
+      case "$t" in "$REPO"/*|"$REPO_P"/*) own=1 ;; esac
+      # the same folder reached through another spelling (symlinked parent, /tmp vs /private/tmp)
+      if [ "$own" -eq 0 ] && case "$t" in /*) true ;; *) false ;; esac; then
+        td=$(cd "$(dirname "$t")" 2>/dev/null && pwd -P || true)
+        case "$td" in "$REPO_P"/*) own=1 ;; esac
+      fi
       if [ "$own" -eq 0 ] && [ -n "$suf" ]; then
         case "$t" in
           *"$suf")
@@ -253,7 +262,11 @@ if [ "${1:-}" = "--uninstall" ]; then
     rm_cmds=""; nset=0
     while IFS="$(printf '\t')" read -r ev cmd; do
       [ -n "$cmd" ] || continue
-      case "$(classify_hook "$cmd")" in
+      cls=$(classify_hook "$cmd")
+      if [ "$cls" = foreign ]; then  # this checkout's hook file reached through another spelling of the path
+        for b in $HOOK_BASES; do [ "$cmd" -ef "$REPO/claude/hooks/$b" ] && cls=ours; done
+      fi
+      case "$cls" in
         ours|stale) echo "$verb hook $ev $cmd"; rm_cmds="$rm_cmds$cmd
 "; nset=$((nset + 1)) ;;
         foreign) echo "warning: hook $cmd belongs to another checkout; run its install.sh --uninstall" >&2 ;;

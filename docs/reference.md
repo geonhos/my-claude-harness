@@ -25,13 +25,13 @@ cd ~/workspace/my-claude-harness
 이 체크아웃이 설치한 것만 지웁니다(링크, 훅 세 개, 키 일곱 개: `promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 백업(`*.bak.<ts>`)은 남깁니다.
 
 - `--dry-run`: 아무것도 바꾸지 않고 live-run 검사도 하지 않습니다. 실제 실행과 같은 `remove …` 줄, 경고, `keep key …` 줄, 백업 목록, 힌트 두 줄을 출력하고 `dry run: nothing was changed`로 끝납니다.
-- `--force`: 살아 있는 `harness-run`이 있어도 지웁니다. 없으면 거부합니다(워커가 `harness-verify`를 잃습니다). 거부는 프로세스 목록에서 명령의 첫 두 단어 중 하나의 basename이 `harness-run`인지로 판단합니다.
+- `--force`: 살아 있는 `harness-run`이 있어도 지웁니다. 없으면 거부합니다(워커가 `harness-verify`를 잃습니다). 거부는 프로세스 목록에서 `harness-run <role> <id> <root>` 모양(스크립트가 첫 단어이거나 `bash` 같은 셸 다음 단어이고 인자가 셋 이상)을 찾아 판단합니다. `vim harness-run`이나 인자 없는 `harness-run` 프로세스는 막지 않습니다.
 - 인자가 틀리거나 `settings.json`이 객체 JSON이 아니면 아무것도 바꾸지 않고 실패합니다. `settings.json`이 없으면 링크만 처리합니다.
 - 지울 것이 없으면 `nothing to remove`를 출력하고 끝납니다.
 
 소유 규칙(`install.sh`의 install 정리와 `--uninstall`이 같은 함수를 씁니다):
 
-- U1: `agents/`, `skills/`, `~/.local/bin`의 심링크 중 대상이 `$REPO/`로 시작하는 것을 지웁니다(저장소에서 지워진 이름도 포함).
+- U1: `agents/`, `skills/`, `~/.local/bin`의 심링크 중 대상이 `$REPO/`로 시작하거나, 같은 폴더를 다른 경로(심링크된 상위 폴더, `/tmp`와 `/private/tmp`)로 가리키는 것을 지웁니다(저장소에서 지워진 이름도 포함). 같은 폴더를 가리키는 훅 경로도 이 체크아웃의 것으로 봅니다.
 - U2: 끊어진 링크는 그 이름이 이 체크아웃에 있고 대상 끝이 `/claude/agents/<n>.md`, `/claude/skills/<n>`, `/bin/<n>`으로 같을 때만 지웁니다. 다른 dotfiles 저장소를 가리키는 끊어진 링크는 남습니다.
 - U3: 이 체크아웃 밖의 존재하는 경로를 가리키는 링크(작업 폴더, 다른 클론)는 남기고 `installed from <path>; run its install.sh --uninstall`로 경고합니다. 일반 파일과 디렉터리는 건드리지 않습니다.
 - U4: 훅 항목은 `.command`가 `$REPO/claude/hooks/<b>`와 같거나, 같은 세 이름으로 끝나는 절대 경로인데 파일이 없을 때만 지웁니다. 존재하는 다른 체크아웃의 경로는 경고하고 남깁니다. 인자·따옴표가 있거나 이름이 다른 명령은 건드리지 않습니다. 항목이 비면 그 항목과 빈 이벤트 배열도 지웁니다. `$REPO`와 정확히 같은 명령은 경로에 어떤 문자가 있어도 지웁니다. 옛 경로에 공백이나 셸 특수문자가 있던 오래된 훅은 래퍼 명령과 구별되지 않아 남습니다. 직접 지웁니다.
