@@ -47,7 +47,7 @@ test('the golden parses into the expected rows', () => {
   // only running workers are listed: a finished one leaves at the next poll (no linger)
   const rows = selectWorkers(s)
   expect(rows.map(r => r.role)).toEqual(['analyst'])
-  expect(summaryLine(rows, [], 80).map(p => p.text).join('')).toBe('● 1 running · anl · /workers')
+  expect(summaryLine(rows, 80).map(p => p.text).join('')).toBe('● 1 running · anl · /workers')
   expect(paneList(rows, [], now, 100).items.map(i => i.label)).toEqual(['● analyst main · 4m12s · → Run the "dash" suite'])
 })
 
@@ -66,7 +66,7 @@ test('the --recent golden parses into the expected runs, and the band, the pane 
   expect(history.length).toBe(3)
   expect(selectHistory(s, now + 1).length).toBe(2) // one second later it is older than 2 h
   expect(s.recent.map(r => r.titleKo)).toEqual(['본작업', '작업', '리뷰'])
-  expect(summaryLine([], history, 80).map(p => p.text).join('')).toBe('최근 3 · /workers')
+  expect(summaryLine([], 80)).toEqual([]) // recent runs alone draw no band
   expect(paneList([], history, now, 100).items.map(i => i.label)).toEqual([
     '✓ implementer main · 15m00s · exit 0 · verify pass',
     '✗ implementer #21 · 6m40s · exit 5 · verify fail',

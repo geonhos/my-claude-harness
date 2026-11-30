@@ -396,7 +396,7 @@ test('the band is one line and holds no Button, at maxRows 5 and 40', async ($, 
   await r.clock.advance(1_000)
   for (const props of [BAND, WIDE]) {
     const ui = await $.ui.mount(props)
-    expect(await bandLine(ui)).toBe('● 3 running · anl 2/5 · impl 2/5 · rev 2/5 · 최근 3 · /workers')
+    expect(await bandLine(ui)).toBe('● 3 running · anl 2/5 · impl 2/5 · rev 2/5 · /workers')
     expect((await ui.findAll({ type: 'Button' })).length).toBe(0)
     await ui.unmount()
   }
@@ -411,17 +411,17 @@ test('the band narrows with the columns and never wraps', async ($, on) => {
     const line = await bandLine(ui)
     expect(line.length).toBeLessThanOrEqual(cols) // cells are checked exactly in model.test.ts
     expect(line.startsWith('● 3 running')).toBe(true)
-    expect(line.includes('최근')).toBe(cols >= 80)
+    expect(line.includes('최근')).toBe(false)
     await ui.unmount()
   }
 })
 
-test('no worker running, a run within 2 h: the band is `최근 N · /workers`', async ($, on) => {
+test('no worker running, a run within 2 h: no band', async ($, on) => {
   const r = rig($, on, { stdout: recentDoc(0) })
   await r.start()
   await r.clock.advance(1_000)
   const ui = await $.ui.mount(WIDE)
-  expect(await bandLine(ui)).toBe('최근 3 · /workers')
+  expect(await texts(ui)).toEqual([])
   await ui.unmount()
 })
 

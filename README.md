@@ -106,7 +106,7 @@ cd ~/workspace/my-claude-harness
 
 ## 진행 보기
 
-- 워커 진행 표시(mod): 실행 중인 워커와 최근 실행을 conductor 프롬프트 위에서 봅니다(다음 절).
+- 워커 진행 표시(mod): 실행 중인 워커를 conductor 프롬프트 위 한 줄로 보고, 최근 실행은 `/workers` 창에서 봅니다(다음 절).
 - `harness report <role>`: 끝난 실행의 리포트를 다시 봅니다. 원본 스트림은 `.harness/log/`에 있습니다.
 - 데스크톱 알림: conductor가 사용자 입력을 기다리면 macOS 알림이 뜹니다(`osascript` 필요).
 - `harness status`와 `.harness/progress.md`로 워커 상태와 최근 ask를 봅니다.
