@@ -406,14 +406,14 @@ mk_suites() {  # mk_suites DIR [failing|hanging]
   printf '#!/bin/bash\necho ok-a\n' > "$d/a.test.sh"
   printf '#!/bin/bash\necho ok-c\n' > "$d/c.test.sh"
   case "${2:-}" in
-    failing) printf '#!/bin/bash\necho boom-b\nexit 1\n' > "$d/b.test.sh" ;;
+    failing) printf '#!/bin/bash\necho boom-b\necho "FAIL [chk-b]: why"\nexit 1\n' > "$d/b.test.sh" ;;
     hanging) printf '#!/bin/bash\necho start-b\nsleep 60 &\necho $! > "%s/bg.pid"\nsleep 60 &\necho $! > "%s/fg.pid"\nwait\n' "$d" "$d" > "$d/b.test.sh" ;;
     *)       printf '#!/bin/bash\necho ok-b\n' > "$d/b.test.sh" ;;
   esac
 }
 run_runner() {  # run_runner DIR [ENV=VAL...] — sets RRC, output in DIR.out
   local d=$1; shift
-  env HARNESS_TESTS_DIR="$d" "$@" /bin/bash "$RUNNER" --test > "$d.out" 2>&1
+  env HARNESS_TESTS_DIR="$d" HARNESS_TEST_LOG="$d.log" "$@" /bin/bash "$RUNNER" --test > "$d.out" 2>&1
   echo $? > "$d.rc"
 }
 for mode in parallel serial; do
@@ -423,6 +423,7 @@ for mode in parallel serial; do
   check "runner $mode: all pass exits 0" [ "$RRC" -eq 0 ]
   check "runner $mode: all blocks printed" sh -c 'grep -q ok-a "$1" && grep -q ok-b "$1" && grep -q ok-c "$1"' _ "$D.out"
   check "runner $mode: no FAILED line when green" not_grep FAILED "$D.out"
+  check "runner $mode: no log when green" [ ! -e "$D.log" ]
 
   D=$ROOT/rn-fail-$mode; mk_suites "$D" failing
   start=$(date +%s)
@@ -432,6 +433,9 @@ for mode in parallel serial; do
   check "runner $mode: FAILED line names the suite" grep -qx 'FAILED suites: b' "$D.out"
   check "runner $mode: failing suite block printed" sh -c 'grep -q "boom-b" "$1" && grep -q "b FAILED (exit 1)" "$1"' _ "$D.out"
   check "runner $mode: other suites still printed" sh -c 'grep -q ok-a "$1" && grep -q ok-c "$1"' _ "$D.out"
+  check "runner $mode: failing suite output kept in the log" sh -c 'grep -q "boom-b" "$1" && grep -q "b FAILED (exit 1)" "$1" && ! grep -q ok-a "$1"' _ "$D.log"
+  check "runner $mode: FAIL line printed with suite name" grep -qx 'b: FAIL \[chk-b\]: why' "$D.out"
+  check "runner $mode: log path printed" grep -qx "Failing suite output: $D.log" "$D.out"
   check "runner $mode: failing run finishes quickly" [ $(( $(date +%s) - start )) -lt 20 ]
 
   D=$ROOT/rn-hang-$mode; mk_suites "$D" hanging
