@@ -26,7 +26,7 @@ change yourself (`harness ask` refuses to run in a worker session anyway).
 2. Work folder: `harness lane <issue#>` (once per issue; it prints the absolute folder path), then pass
    `-C <that path>` to every harness call below (`harness -C <path> ask implementer ...`, `wait`, `report`).
    The brief goes to `<path>/.harness/task-implementer.md`. Run independent tasks in parallel, one folder each.
-   Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`; the task notification wakes you):
+   Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`, `description`: `<role> <Title-ko> (#issue)`; the task notification wakes you):
 
    ```
    harness -C <path> ask implementer 'Read .harness/task-implementer.md and do it.'

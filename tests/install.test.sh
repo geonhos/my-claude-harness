@@ -360,6 +360,7 @@ check "conductor: FAIL rounds counted per change" grep -qF 'two consecutive revi
 check "review skill: FAIL rounds counted per change" grep -qF '2 consecutive FAILs on one change' "$REPO/claude/skills/review/SKILL.md"
 check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent prompt or skill change' "$REPO/claude/agents/conductor.md"
 check "conductor: never merges" grep -qF 'Never merge' "$REPO/claude/agents/conductor.md"
+check "conductor: harness ask Bash description form (#368)" grep -qF '`<role> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
 # the question rule is checked on the bullet joined into one line (a phrase may wrap)
 QB=$(sed -n '/^- Questions:/,/^$/p' "$REPO/claude/agents/conductor.md" | tr '\n' ' ' | tr -s ' ')
 check "conductor question rule: headline: no idle gap" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'leave no idle gap between a question, the work it unblocks and the next question'
