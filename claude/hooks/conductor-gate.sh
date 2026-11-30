@@ -60,7 +60,7 @@ CWD=${CWD%/}
 # Fixed strings: never interpolate per-call data (keeps the prompt cache stable).
 MSG_WRITE="Conductor cannot edit source. Delegate with the /implement skill (implementer worker). Direct writes are allowed only under docs/**/*.md, .harness/, and the .harness/ of a registered work folder (git worktree)."
 MSG_READ="Conductor does not read source. Delegate with the /analyze skill (analyst worker) and read its report. Direct reads are allowed only under .harness/, docs/, and *.md files."
-MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
+MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
 
 # --- Bash allow/deny lists ---------------------------------------------------
 # Each piece below is one alternative; they are joined with | into one regex.
@@ -338,7 +338,7 @@ bodyfile_ok() {
 }
 
 # gh_segment_ok MASKED RAW -> 0 only for "gh pr|issue <sub>" with <sub> in GH_ALLOW
-# (merge and close without -d). Global flags -R/--repo/--hostname (and --x=y) may precede
+# (merge without -d and --admin, close without -d). Global flags -R/--repo/--hostname (and --x=y) may precede
 # the group. Everything up to and including the subcommand is read from the
 # MASKED segment and must be plain unquoted tokens, so quoting cannot make this
 # parser disagree with gh. --body-file/-F values must be plain paths under
@@ -391,6 +391,7 @@ gh_segment_ok() {
     case "$tok" in
       --body-file|--body-file=*|--recover|--recover=*) nflag=$((nflag + 1)) ;;
       --delete-branch|--delete-branch=*) [ "$group $sub" != 'pr merge' ] && [ "$group $sub" != 'pr close' ] || return 1 ;;
+      --admin|--admin=*) [ "$group $sub" != 'pr merge' ] || return 1 ;;   # #413: branch protection must not be bypassed
       --*) ;;
       -*F*) nflag=$((nflag + 1)) ;;
     esac

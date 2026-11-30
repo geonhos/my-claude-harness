@@ -18,6 +18,8 @@ setup() {
   export FAKE_DIR="$WORK/fake"
   export FAKE_LOG="$WORK/claude.log"
   mkdir -p "$FAKE_DIR"
+  # run/hrun give harness a fake HOME: `ask` reads $HOME/.claude/settings.json (hook paths, #413), never the real one
+  FAKE_HOME="$WORK/home"
   : > "$FAKE_LOG"
   unset FAKE_PROMPT_HOOK
   export HARNESS_POLL_SEC=0.2
@@ -28,7 +30,7 @@ setup() {
 # run ARGS... -> sets OUT, RC  (killed by SIGALRM after 10s so a hang fails fast)
 GUARD="perl -e alarm(10);exec(@ARGV)"
 run() {
-  OUT=$(HARNESS_POLL_SEC=0.2 PATH="$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
+  OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 PATH="$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
   RC=$?
 }
 
@@ -36,7 +38,7 @@ run() {
 # a 60 s alarm (HRUN_ALARM_S) and HARNESS_HL_START_S=${HRUN_START_S:-5}.
 FAKE_CLAUDE="$HERE/fake-claude"
 hrun() {
-  OUT=$(HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=${HRUN_START_S:-5} \
+  OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=${HRUN_START_S:-5} \
     PATH="${EXTRA_PATH:+$EXTRA_PATH:}$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm($ENV{HRUN_ALARM_S} || 60);exec(@ARGV)' \
     env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
   RC=$?

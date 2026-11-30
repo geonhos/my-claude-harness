@@ -1,0 +1,31 @@
+---
+type: decision
+status: active
+updated: 2026-11-30
+sources: ["#413", "https://code.claude.com/docs/en/permissions", "https://code.claude.com/docs/en/hooks-guide", "https://code.claude.com/docs/en/sandboxing", "https://code.claude.com/docs/en/best-practices", "https://code.claude.com/docs/en/permission-modes", "https://www.anthropic.com/engineering/claude-code-auto-mode", "https://www.anthropic.com/engineering/claude-code-sandboxing", "https://github.com/trailofbits/claude-code-config", "https://simonwillison.net/2025/Oct/22/living-dangerously-with-claude/", "bin/harness:check_hook_files", "claude/hooks/conductor-gate.sh:gh_segment_ok"]
+verified_by: tests/harness.test.sh (gate-off refusal, init rules, old-rules warning), tests/gate.test.sh (merge --admin), tests/install.test.sh (conductor merge rule)
+---
+# 0021: irreversible actions are enforced by a mechanism
+
+**Context.** The #413 audit found: on 2026-11-27, 2 conductor calls ran ungated because settings pointed at a missing `conductor-gate.sh` (Claude Code treats a hook that cannot run as a non-blocking error); 42 merges by the conductor, of which about 5 came after a FAIL review (upper-bound estimate, from log timing); deny rules (0014) covered 2 of the 6 destructive git forms (`reset --hard` and `push --force`; not `checkout .`, `restore .`, `stash drop/clear`, remote delete). The prompt said "Never merge", and the conductor merged anyway.
+
+**Criterion** (Anthropic, best-practices and auto-mode posts): an action that is destructive, hard to reverse, or visible to others is enforced by a mechanism (deny rule, ask rule, gate deny, sandbox). Prompt prose and the auto-mode classifier do not count.
+
+**Scope.**
+- Enforced: gate-off start, merge, `--admin`, discarding the working tree (`git checkout .`, `git restore .`, `git stash drop|clear`), remote branch delete (`--delete`, `+ref`, `:ref`), reading credential files.
+- Not enforced: `git push -d`, `git branch -D`, `rm -rf`, release and tag pushes, `sh -c`/`cat` forms of any rule, review-keyed merge checks.
+
+**Decision.**
+- D1 gate-off: `harness ask` (in `require_checkout`) reads the hook commands of `~/.claude/settings.json`, the repo `settings.json` and `settings.local.json`. A missing or unreadable `conductor-gate` script refuses the ask (exit 1, nothing started); any other missing hook is one warning. Non-path commands are skipped; no hooks at all is no refusal (not a harness setup). `HOME` is honoured.
+- D2 merge: ask rule `Bash(gh pr merge*)` makes every merge a user confirmation; the gate denies `gh pr merge --admin` (`--admin=…` too), beside the existing `-d`. The conductor may merge only when the user said so in this conversation, with `--squash`, never after a FAIL review or, for a big task, without a review. "The user merges" in AGENTS.md means the user, or the conductor on the user's word.
+- D3 deny rules: twelve added after the nine of 0014. Probed with `claude -p` (fake `git` logging argv, `--setting-sources local`, haiku): each Bash pattern blocks its target and lets `git checkout -- <file>`, `git push -u origin feat/x`, `git push origin HEAD:refs/heads/x` and `feat/x:feat/x` through. A trailing `:*` is Claude Code's legacy prefix syntax and never matched, so the delete form is `Bash(git push * :**)`. The `Read` rules were not probed (no real credential files read).
+- A 14-day scan of worker stream logs found hits only for `*--delete*` (one manual remote cleanup, now covered by `lane rm`) and none for the other new patterns; conductor transcripts were not scanned.
+- `lane rm` deletes the remote branch inside `harness`, not as a Bash tool call, so the rules do not touch it.
+
+**Status.** Active. Amends 0014 (rule set); 0012 (gate) unchanged apart from `--admin`.
+
+**Consequences.**
+- Not a security boundary: Bash patterns stop the usual invocation, not `sh -c`, `git -C`, `git push -d` or Bash `cat ~/.npmrc`. The command-text-independent option is the sandbox (see sandboxing docs); deferred to its own issue.
+- Deferred: a merge check keyed on the last review (`target_branch`/`target_head`) → #324 stage 3. GitHub branch protection on `main` is the user's setting, not the harness's.
+- Checkouts initialised before #413 get the "run 'harness init' again" warning; init adds only the missing rules.
+- Removing a rule means a conductor or worker can run that command with no stop; `Read(~/.npmrc)` etc. also block the user's own sessions in that checkout.

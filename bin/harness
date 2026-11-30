@@ -636,12 +636,46 @@ require_checkout() {
     '(($d - (.permissions.deny // [])) + ($a - (.permissions.allow // [])) + ($k - (.permissions.ask // []))) | length == 0' \
     .claude/settings.local.json >/dev/null 2>&1 \
     || echo "harness: warning: $root/.claude/settings.local.json lacks harness permission rules (deny, allow, ask); run 'harness init' again in $root" >&2
+  check_hook_files "$root"
+}
+
+# check_hook_files ROOT — #413: Claude Code treats a hook that cannot run as a non-blocking error, so a
+# settings file that still names a moved or deleted conductor-gate.sh leaves the conductor ungated
+# (seen 2026-11-27). Reads the hook commands of $HOME/.claude/settings.json and ROOT/.claude/settings
+# {,.local}.json; a command is a path only when it starts with / ~/ $HOME/ ${HOME}/ $CLAUDE_PROJECT_DIR/
+# (anything else, a bare program or a shell snippet, is skipped). Missing or unreadable (a dangling
+# symlink is missing): the gate -> refuse (die); any other hook -> one warning. No hooks: nothing.
+check_hook_files() {
+  local root=$1 f cmd p
+  for f in "$HOME/.claude/settings.json" "$root/.claude/settings.json" "$root/.claude/settings.local.json"; do
+    [ -f "$f" ] || continue
+    while IFS= read -r cmd; do
+      case "$cmd" in
+        '~/'*) p=$HOME/${cmd#\~/} ;;
+        '$HOME/'*) p=$HOME/${cmd#\$HOME/} ;;
+        '${HOME}/'*) p=$HOME/${cmd#\$\{HOME\}/} ;;
+        '$CLAUDE_PROJECT_DIR/'*) p=$root/${cmd#\$CLAUDE_PROJECT_DIR/} ;;
+        /*) p=$cmd ;;
+        *) continue ;;
+      esac
+      { [ -r "$p" ] && [ -f "$p" ]; } && continue
+      p=${p%% *}
+      { [ -r "$p" ] && [ -f "$p" ]; } && continue
+      case "$cmd" in
+        *conductor-gate*) die "$f runs the conductor gate hook $p, which is missing or unreadable, so the conductor would run ungated; run ./install.sh in the checkout that holds claude/hooks/conductor-gate.sh (it repoints the hook), or remove the entry from $f" ;;
+        *) echo "harness: warning: hook $p (from $f) is missing or unreadable; run ./install.sh to repair it" >&2 ;;
+      esac
+    done <<EOF
+$(jq -r '(.hooks // {}) | objects | .[] | arrays | .[] | objects | .hooks? | arrays | .[] | objects | .command? | strings' "$f" 2>/dev/null)
+EOF
+  done
   return 0
 }
 
-# The worker deny set (#165, decision 0014), one rule per line; `harness init` adds the missing
+# The worker deny set (#165, decision 0014; extended by #413, decision 0021), one rule per line; `harness init` adds the missing
 # ones to .claude/settings.local.json, `harness ask` warns when any is absent. The only place
 # that names the blocked commands (the implementer prompt does not).
+# `:**` not `:*`: a trailing `:*` is Claude Code's legacy prefix form and never matched (probe, #413).
 HARNESS_DENY_RULES='[
   "Bash(git reset *--hard*)",
   "Bash(git clean *)",
@@ -651,14 +685,26 @@ HARNESS_DENY_RULES='[
   "Read(.env)",
   "Read(.env.*)",
   "Read(~/.ssh/**)",
-  "Read(~/.aws/**)"
+  "Read(~/.aws/**)",
+  "Bash(git checkout -- .)",
+  "Bash(git checkout .)",
+  "Bash(git restore .)",
+  "Bash(git stash drop*)",
+  "Bash(git stash clear*)",
+  "Bash(git push *--delete*)",
+  "Bash(git push * +*)",
+  "Bash(git push * :**)",
+  "Read(~/.config/gh/**)",
+  "Read(~/.gnupg/**)",
+  "Read(~/.npmrc)",
+  "Read(~/.git-credentials)"
 ]'
 
 # The conductor's allow and ask rules (#316, decision 0014): no allow rule made every `harness` call
 # reach the auto-mode classifier, which blocked `lane rm`; `--force` forms prompt the user (an ask beats
 # an allow). Workers load the same file; harness-run denies them ask, -C, lane and close.
 HARNESS_ALLOW_RULES='["Bash(harness)","Bash(harness *)"]'
-HARNESS_ASK_RULES='["Bash(harness * --force*)"]'
+HARNESS_ASK_RULES='["Bash(harness * --force*)","Bash(gh pr merge*)"]'
 
 # settings_commit TMP FILE — write TMP into FILE through the file (a symlinked FILE stays a
 # symlink, as install.sh does) after one .bak copy of the original (never overwritten)

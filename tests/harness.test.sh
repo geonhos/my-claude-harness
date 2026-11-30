@@ -329,8 +329,10 @@ check "README quotes the headless caps (60 / 90 min)" bash -c 'grep -q "headless
 
 # --- harness init / checkout marker (decision 0010) ---
 ALLOW_JSON='["Bash(harness)","Bash(harness *)"]'
-ASK_JSON='["Bash(harness * --force*)"]'
-DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)"]'
+ASK_JSON='["Bash(harness * --force*)","Bash(gh pr merge*)"]'
+DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)","Bash(git checkout -- .)","Bash(git checkout .)","Bash(git restore .)","Bash(git stash drop*)","Bash(git stash clear*)","Bash(git push *--delete*)","Bash(git push * +*)","Bash(git push * :**)","Read(~/.config/gh/**)","Read(~/.gnupg/**)","Read(~/.npmrc)","Read(~/.git-credentials)"]'
+OLD_DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)"]'
+OLD_ASK_JSON='["Bash(harness * --force*)"]'
 setup; rm -rf .harness
 run ask analyst "q"
 check "ask without marker: exit 1" [ "$RC" = 1 ]
@@ -386,31 +388,31 @@ setup
 run _mtime .
 check "_mtime is an unknown command (usage, rc 1)" bash -c '[ "$1" = 1 ] && grep -q "^usage:" <<<"$2"' _ "$RC" "$OUT"
 
-# worker deny rules (#165): the nine rules, written by every init into settings.local.json
+# worker deny rules (#165): the rules, written by every init into settings.local.json
 eval "$(sed -n '/^digits_only() {/,/^}/p;/^file_mtime() {/,/^}/p' "$HARNESS")"
 mtime() { file_mtime "$1"; }
 setup; rm -rf .harness .claude
 run init
-check "init deny: settings.local.json has exactly the nine rules in order" [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$DENY_JSON" ]
+check "init deny: settings.local.json has exactly the harness deny rules in order" [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$DENY_JSON" ]
 check "init deny: output lists the added rules" grep -qF 'Bash(git clean *)' <<<"$OUT"
 M1=$(mtime .claude/settings.local.json)
 sleep 1.1
 run init
-check "init deny re-run: still nine rules" [ "$(jq '.permissions.deny | length' .claude/settings.local.json)" = 9 ]
+check "init deny re-run: same count, no duplicates" [ "$(jq '.permissions.deny | length' .claude/settings.local.json)" = "$(jq length <<<"$DENY_JSON")" ]
 check "init deny re-run: file not rewritten" [ "$(mtime .claude/settings.local.json)" = "$M1" ]
 check "init deny re-run: says the rules are present" grep -q "deny rules present" <<<"$OUT"
 check "init deny re-run: no .bak (nothing changed)" [ ! -e .claude/settings.local.json.bak ]
 
 setup; rm -rf .harness; mkdir -p .claude; SEED='{"permissions":{"deny":["Bash(curl *)"],"allow":["Bash(ls *)"]}}'; printf '%s\n' "$SEED" > .claude/settings.local.json
 run init
-check "init deny merge: existing deny entry first, nine rules after" [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$(jq -c '["Bash(curl *)"] + .' <<<"$DENY_JSON")" ]
+check "init deny merge: existing deny entry first, harness rules after" [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$(jq -c '["Bash(curl *)"] + .' <<<"$DENY_JSON")" ]
 check "init deny merge: user allow kept first (#316)" [ "$(jq -c '.permissions.allow[0]' .claude/settings.local.json)" = '"Bash(ls *)"' ]
 check "init deny merge: .bak equals the seed" [ "$(jq -c . .claude/settings.local.json.bak)" = "$(jq -c . <<<"$SEED")" ]
 check "init deny merge: agent set too" [ "$(jq -r .agent .claude/settings.local.json)" = conductor ]
 
 setup; rm -rf .harness; mkdir -p .claude; printf '{"agent":"conductor","permissions":{"deny":["Bash(git clean *)","Read(.env)"]}}\n' > .claude/settings.local.json
 run init
-check "init deny partial: only missing rules appended, no duplicates" [ "$(jq -c '.permissions.deny | length' .claude/settings.local.json)" = 9 ]
+check "init deny partial: only missing rules appended, no duplicates" [ "$(jq -c '.permissions.deny | length' .claude/settings.local.json)" = "$(jq length <<<"$DENY_JSON")" ]
 check "init deny partial: existing order kept" [ "$(jq -c '.permissions.deny[0:2]' .claude/settings.local.json)" = '["Bash(git clean *)","Read(.env)"]' ]
 
 # harness allow and ask rules (#316): written next to the deny rules, always into settings.local.json
@@ -426,7 +428,7 @@ check "init allow/ask twice: nothing to write, says present (#316)" grep -q "all
 setup; rm -rf .harness; mkdir -p .claude; printf '{"permissions":{"allow":["Bash(ls *)","Bash(harness *)"],"ask":["Bash(rm *)"]}}\n' > .claude/settings.local.json
 run init
 check "init allow/ask merge: user rule kept, harness rules appended once (#316)" [ "$(jq -c .permissions.allow .claude/settings.local.json)" = '["Bash(ls *)","Bash(harness *)","Bash(harness)"]' ]
-check "init allow/ask merge: user ask kept, harness ask appended (#316)" [ "$(jq -c .permissions.ask .claude/settings.local.json)" = '["Bash(rm *)","Bash(harness * --force*)"]' ]
+check "init allow/ask merge: user ask kept, harness ask appended (#316)" [ "$(jq -c .permissions.ask .claude/settings.local.json)" = "$(jq -c '["Bash(rm *)"] + .' <<<"$ASK_JSON")" ]
 setup; rm -rf .harness .claude
 run init --shared
 check "init --shared: allow/ask not in settings.json (#316)" jq -e 'has("permissions") | not' .claude/settings.json
@@ -483,10 +485,10 @@ fi
 # null counts as absent: the deny rules are merged in, other keys kept
 setup; rm -rf .harness; mkdir -p .claude; printf '{"permissions":null,"model":"x"}\n' > .claude/settings.local.json
 run init
-check "init null permissions: rc 0, nine rules merged, model kept" bash -c '[ "$1" = 0 ] && [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$2" ] && [ "$(jq -r .model .claude/settings.local.json)" = x ]' _ "$RC" "$DENY_JSON"
+check "init null permissions: rc 0, harness rules merged, model kept" bash -c '[ "$1" = 0 ] && [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$2" ] && [ "$(jq -r .model .claude/settings.local.json)" = x ]' _ "$RC" "$DENY_JSON"
 setup; rm -rf .harness; mkdir -p .claude; printf '{"permissions":{"deny":null,"allow":["Bash(ls *)"]}}\n' > .claude/settings.local.json
 run init
-check "init null deny: rc 0, nine rules merged, allow kept" bash -c '[ "$1" = 0 ] && [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$2" ] && [ "$(jq -c .permissions.allow[0] .claude/settings.local.json)" = "\"Bash(ls *)\"" ]' _ "$RC" "$DENY_JSON"
+check "init null deny: rc 0, harness rules merged, allow kept" bash -c '[ "$1" = 0 ] && [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$2" ] && [ "$(jq -c .permissions.allow[0] .claude/settings.local.json)" = "\"Bash(ls *)\"" ]' _ "$RC" "$DENY_JSON"
 
 setup; rm -rf .harness .claude; mkdir -p .claude; printf '[1]\n' > .claude/settings.json; cp .claude/settings.json "$WORK/before.json"
 run init --shared
@@ -512,7 +514,7 @@ check "init symlink: still a symlink" [ -L .claude/settings.local.json ]
 check "init symlink: .bak written" [ "$(jq -r .model .claude/settings.local.json.bak)" = x ]
 jq 'del(.permissions.deny[0])' real/s.json > real/t && cat real/t > real/s.json
 run init
-check "init symlink: second change adds the rule again" [ "$(jq '.permissions.deny | length' real/s.json)" = 9 ]
+check "init symlink: second change adds the rule again" [ "$(jq '.permissions.deny | length' real/s.json)" = "$(jq length <<<"$DENY_JSON")" ]
 check "init symlink: .bak not overwritten by the second change" [ "$(jq -c . .claude/settings.local.json.bak)" = '{"model":"x"}' ]
 
 # harness ask warns (never refuses) when the checkout lacks the deny rules (#165, D5)
@@ -536,6 +538,17 @@ check "ask warns: deny rules but no allow/ask (#316)" grep -q "lacks harness per
 jq -n --argjson d "$DENY_JSON" --argjson a "$ALLOW_JSON" '{permissions:{deny:$d,allow:$a}}' > .claude/settings.local.json
 hrun ask analyst "q"
 check "ask warns: deny and allow but no ask (#316)" grep -q "lacks harness permission rules" <<<"$OUT"
+# #413: a checkout initialised before it has the old nine deny rules and one ask rule: warned, then init adds only the new ones
+setup; export FAKE_REPORT_CMD="$(REPORT_HOOK analyst)"
+jq -n --argjson d "$OLD_DENY_JSON" --argjson a "$ALLOW_JSON" --argjson k "$OLD_ASK_JSON" '{permissions:{deny:$d,allow:$a,ask:$k}}' > .claude/settings.local.json
+hrun ask analyst "q"
+check "ask warns: old nine deny rules and old ask list (#413)" grep -q "lacks harness permission rules" <<<"$OUT"
+run init
+check "init after old rules: deny list is old nine then new ones, in order" [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$DENY_JSON" ]
+check "init after old rules: ask list is old then merge rule" [ "$(jq -c .permissions.ask .claude/settings.local.json)" = "$ASK_JSON" ]
+check "init after old rules: output names only the added rules" bash -c 'grep -qF "added deny rules: Bash(git checkout -- .)" <<<"$1" && ! grep -F "added deny rules" <<<"$1" | grep -qF "git reset" && grep -qF "added ask rules: Bash(gh pr merge*)" <<<"$1"' _ "$OUT"
+hrun ask analyst "q"
+check "ask after init: no warning" not_grep "permission rules" <<<"$OUT"
 jq -n --argjson d "$DENY_JSON" --argjson a "$ALLOW_JSON" --argjson k "$ASK_JSON" '{permissions:{deny:$d,allow:$a,ask:$k}}' > .claude/settings.local.json
 hrun ask analyst "q"
 check "ask: all three lists present: no warning (#316)" not_grep "permission rules" <<<"$OUT"
@@ -551,6 +564,71 @@ hrun -C "$LANE" ask analyst "q"
 check "ask under -C: lane file complete, no warning (the primary's file is not consulted)" not_grep "permission rules" <<<"$OUT"
 # (the no-mirror guard for a nested non-worktree -C dir is tested inside git in tests/lane.test.sh, #252)
 check "ask under -C: its own row is in the folder" [ "$(jq -s 'length' "$LANE/.harness/progress.jsonl")" -ge 1 ]
+unset FAKE_CLAUDE_MODE FAKE_REPORT_CMD
+
+# --- #413: ask refuses when a configured conductor-gate hook file is missing; other missing hooks warn
+# hooksettings FILE CMD... — write FILE with one PreToolUse hook per CMD (parents created)
+hooksettings() { local f=$1; shift; mkdir -p "$(dirname "$f")"; printf '%s\n' "$@" | jq -R '{type:"command",command:.}' | jq -s '{hooks:{PreToolUse:[{matcher:"Bash",hooks:.}]}}' > "$f"; }
+hsetup() { setup; export FAKE_CLAUDE_MODE=success; export FAKE_REPORT_CMD="$(REPORT_HOOK analyst)"; mkdir -p "$WORK/hooks"; printf '#!/bin/sh\n' > "$WORK/hooks/ok.sh"; }
+hsetup
+hooksettings "$FAKE_HOME/.claude/settings.json" "$WORK/hooks/conductor-gate.sh"
+hrun ask analyst "q"
+check "gate missing: ask refuses (rc 1)" [ "$RC" -eq 1 ]
+check "gate missing: message names the path" grep -qF "$WORK/hooks/conductor-gate.sh" <<<"$OUT"
+check "gate missing: message names the settings file" grep -qF "$FAKE_HOME/.claude/settings.json" <<<"$OUT"
+check "gate missing: message gives the fix" grep -q "install.sh" <<<"$OUT"
+check "gate missing: nothing started (no claude call)" [ ! -s "$FAKE_LOG" ]
+check "gate missing: no progress row" [ ! -s .harness/progress.jsonl ]
+hrun -C "$WORK" ask analyst "q"
+check "gate missing under -C: refuses too" [ "$RC" -eq 1 ]
+OUT=$(HARNESS_ROLE=worker $GUARD /bin/bash "$HARNESS" status 2>&1); RC=$?
+check "gate missing: status is not blocked" [ "$RC" -eq 0 ]
+# dangling symlink counts as missing
+hsetup
+ln -s "$WORK/hooks/gone" "$WORK/hooks/conductor-gate.sh"
+hooksettings "$FAKE_HOME/.claude/settings.json" "$WORK/hooks/conductor-gate.sh"
+hrun ask analyst "q"
+check "gate dangling symlink: refuses" [ "$RC" -eq 1 ]
+check "gate dangling symlink: nothing started" [ ! -s "$FAKE_LOG" ]
+# ~ and $FAKE_HOME expand against HOME (the fake one); the gate named in the repo's own settings file counts too
+hsetup
+hooksettings "$FAKE_HOME/.claude/settings.json" '~/hooks/conductor-gate.sh'
+hrun ask analyst "q"
+check "gate with ~: refuses, names the expanded path" bash -c '[ "$1" = 1 ] && grep -qF "$2/hooks/conductor-gate.sh" <<<"$3"' _ "$RC" "$FAKE_HOME" "$OUT"
+hooksettings "$FAKE_HOME/.claude/settings.json" '$HOME/hooks/conductor-gate.sh --flag'
+hrun ask analyst "q"
+check "gate with \$HOME and an argument: refuses" [ "$RC" -eq 1 ]
+hsetup
+hooksettings "$WORK/.claude/settings.local.json" "$WORK/hooks/conductor-gate.sh"
+hrun ask analyst "q"
+check "gate missing in the repo's settings.local.json: refuses, names that file" bash -c '[ "$1" = 1 ] && grep -qF "$2/.claude/settings.local.json" <<<"$3"' _ "$RC" "$WORK" "$OUT"
+# another hook missing: one warning, the ask goes on
+hsetup
+cp "$WORK/hooks/ok.sh" "$WORK/hooks/conductor-gate.sh"
+hooksettings "$FAKE_HOME/.claude/settings.json" "$WORK/hooks/conductor-gate.sh" "$WORK/hooks/notify-gone.sh"
+hrun ask analyst "q"
+check "other hook missing: ask goes on" [ -s "$FAKE_LOG" ]
+check "other hook missing: one warning naming the path" bash -c '[ "$(grep -c "warning: hook" <<<"$1")" = 1 ] && grep "warning: hook" <<<"$1" | grep -qF "$2/hooks/notify-gone.sh"' _ "$OUT" "$WORK"
+# non-path commands are skipped
+hsetup
+cp "$WORK/hooks/ok.sh" "$WORK/hooks/conductor-gate.sh"
+hooksettings "$FAKE_HOME/.claude/settings.json" "$WORK/hooks/conductor-gate.sh" 'jq -e . >/dev/null' 'echo hi; true' 'no-such-program-413 --x' 'relative/hook.sh'
+hrun ask analyst "q"
+check "non-path commands: no warning" not_grep "hook" <<<"$OUT"
+check "non-path commands: ask ran" [ -s "$FAKE_LOG" ]
+# valid setup, no hooks at all, unreadable JSON: no refusal, no hook warning
+hsetup
+hooksettings "$FAKE_HOME/.claude/settings.json" "$WORK/hooks/ok.sh"
+hrun ask analyst "q"
+check "valid hooks: no hook output" not_grep "hook" <<<"$OUT"
+check "valid hooks: ask ran" [ -s "$FAKE_LOG" ]
+hsetup
+hrun ask analyst "q"
+check "no settings with hooks at all: ask runs, no refusal" bash -c '[ "$1" = 0 ] && [ -s "$2" ]' _ "$RC" "$FAKE_LOG"
+hsetup
+mkdir -p "$FAKE_HOME/.claude"; printf '{bad\n' > "$FAKE_HOME/.claude/settings.json"
+hrun ask analyst "q"
+check "unparseable user settings: ask still runs" [ -s "$FAKE_LOG" ]
 unset FAKE_CLAUDE_MODE FAKE_REPORT_CMD
 
 # --- init writes the harness rules block into AGENTS.md (#243, decision 0016) ---

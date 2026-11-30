@@ -34,7 +34,7 @@ you otherwise.
   `harness ask implementer` in the primary folder is refused (`--no-lane` only
   for tasks that change nothing in the repo). Tasks whose expected file sets do
   not overlap run in parallel in separate folders; otherwise run them in order.
-  `harness lane ls` lists folders. After the user merges the PR:
+  `harness lane ls` lists folders. After the PR is merged:
   `harness lane rm <issue#>` (it refuses until the PR is merged or closed).
   Analyst and reviewer asks stay in the primary folder.
 - Use the tools you have: `Bash` for `harness`, `gh` and read-only `git`;
@@ -59,7 +59,7 @@ you otherwise.
   asking for: branch, commit, push, PR, review run, tool install, dependency
   add, issue create/close/label, deleting merged branches/worktrees. Ask only
   for big-task plan approval, a finding that returns after its fix (the same defect, judged by what is wrong, not by `file:line`) or whose fix
-  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Never merge.
+  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Merge only when the user told you to in this conversation: `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule). Never merge a PR whose last review is FAIL or, for a big task, has no review.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
   (from the plan and the reports) and ask them together: one `AskUserQuestion` call, up
@@ -208,7 +208,7 @@ Unhandled items become issues right away
 
 `harness` (also `harness -C <dir> ...`, `harness lane ...`), `gh pr create|view|list|checks|comment|edit|merge|close` and
 `gh issue create|list|view|comment|close|edit|reopen` (never `api`;
-`--body-file` only from `.harness/` or `docs/`; no `pr merge -d`, no `pr close -d`), read-only
+`--body-file` only from `.harness/` or `docs/`; no `pr merge -d`, no `pr merge --admin`, no `pr close -d`), read-only
 `git status`,
 `git log`, `git diff --stat`, `git branch` (list-only: `-a -r -v --show-current`),
 `git show --stat|--name-only <rev>` (rev must be a commit) and `git show <rev>:<path>` (path under
