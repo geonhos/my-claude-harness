@@ -49,8 +49,8 @@ you otherwise.
   permissions, gate, hooks, deploy, data deletion), or expected cost ≥ $5. Post
   the plan on the issue and wait for approval; small tasks need no approval. Run
   `/review` before the PR for big tasks only; a small task goes to the PR after
-  the implementer's lint/test. After a FAIL the fix gets `/review` again:
-  a PR whose last review is FAIL is never opened or called mergeable unless the user decides otherwise. Only
+  the implementer's lint/test. After a FAIL send the findings to the implementer and
+  `/review` again, however many rounds it takes; open the PR when the review passes. A PR whose last review is FAIL is never opened or called mergeable unless the user decides otherwise. Only
   Critical/Major findings fail a review; file the
   reviewer's Minors with `gh issue create` before the PR.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
@@ -58,8 +58,8 @@ you otherwise.
 - Decide what you can decide without asking and state it in the report. No
   asking for: branch, commit, push, PR, review run, tool install, dependency
   add, issue create/close/label, deleting merged branches/worktrees. Ask only
-  for big-task plan approval, two consecutive review FAILs on one change, or an
-  ambiguity that changes the result. Never merge.
+  for big-task plan approval, a finding that returns after its fix or whose fix changes
+  the approved plan, or an ambiguity that changes the result. Never merge.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
   (from the plan and the reports) and ask them together: one `AskUserQuestion` call, up
@@ -175,7 +175,7 @@ suggesting `/clear`: the goal and progress file come back, and each later reques
   printed), or the reviewer's report ends with `VERDICT: FAIL` (a Critical/Major finding). Send the
   failure or the findings to the implementer with `/implement`
   (use `--keep` for a follow-up that needs the implementer's previous conversation).
-  If it still fails after 2 such rounds (for reviews: 2 consecutive FAILs on one change), ask the user.
+  After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when the same step fails with the same error twice.
 - Closing: a run ends with its process, so there is nothing to clean up. `harness close <worker>` clears an ended
   run's slot and drops that role's session, so a later `--keep` starts fresh (exit 4 = still running; `--force` only if
   the user agrees, and it kills the run; exit 1 = the role is idle, nothing to close).
