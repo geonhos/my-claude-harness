@@ -115,7 +115,7 @@ cd ~/workspace/my-claude-harness
 
 `mods/harness-workers`는 conductor 프롬프트 위에 워커 진행을 보여 주는 Claude Code mod입니다. `harness status --json --all`만 읽으므로 입력할 것이 없습니다.
 
-- 실행 중인 워커마다 한 줄이 나오고, 그 아래에 최근 3개 실행의 이력 줄이 붙습니다. 모든 작업 폴더가 대상이고, 줄에는 폴더(`#<이슈 번호>`, `main`), 현재 단계(`2/7 …`)나 지금 하는 일(`→ …`), 경과 시간이 들어 있습니다. 끝난 실행은 `exit`, verify, verdict, 소요 시간을 보여 줍니다.
+- 실행 중인 워커마다 한 줄이 나오고, 그 아래에 최근 3개 실행의 이력 줄이 붙습니다. 모든 작업 폴더가 대상이고, 줄에는 폴더(`#<이슈 번호>`, `main`), 현재 단계(`2/7 …`)나 지금 하는 일(`→ …`), 경과 시간이 들어 있습니다. 끝난 실행은 이력 줄에서만 보입니다. 이력 줄은 2시간 안에 끝난 실행이 있을 때만 나오고, 실행마다 `exit`, verify, 소요 시간을 보여 줍니다.
 - 줄 왼쪽의 `▸`를 누르면 `▾`로 바뀌며 단계 목록이 펼쳐집니다. 다시 누르면 접힙니다. 펼침 상태는 세션 동안 유지됩니다.
 - 워커가 끝날 때마다 토스트가 뜨고, 실패(rc가 0이 아님, dead, verify fail)일 때만 macOS 알림이 더 뜹니다.
 - 설치(명령은 Claude Code 안에서 입력합니다). marketplace는 `./install.sh`를 실행한 **기본 체크아웃**에서 추가합니다. 작업 폴더(`harness lane`)에서 추가하면 안 됩니다. 폴더 marketplace는 그 폴더를 계속 읽는데, 작업 폴더는 `harness lane rm`이 지웁니다.
@@ -125,7 +125,7 @@ cd ~/workspace/my-claude-harness
   ```
 - 제거: `/plugin uninstall harness-workers@my-claude-harness`, `/plugin marketplace remove my-claude-harness`. `install.sh`는 mod 설정을 건드리지 않습니다.
 - Claude Code 2.1.332 이상이 필요합니다(이 버전의 API로 확인했습니다).
-- mod가 꺼져 있으면 `harness status`로 같은 정보를 봅니다. 자세한 내용은 [`mods/harness-workers/README.md`](mods/harness-workers/README.md)입니다.
+- mod가 꺼져 있으면 `harness status`가 역할별 상태 한 줄(현재 폴더만)을 출력합니다. 최근 실행과 단계는 `harness status --json --all --recent 3`으로 봅니다. 자세한 내용은 [`mods/harness-workers/README.md`](mods/harness-workers/README.md)입니다.
 
 ## 주요 명령
 

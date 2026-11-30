@@ -52,6 +52,15 @@ sed 's/,"description":"Say hi"//' .harness/log/tool.jsonl > .harness/log/tool2.j
 check "now from tool_use: command fallback summary" [ "$(fq .harness/log/tool2.jsonl .now.sum)" = "Bash echo hi" ]
 check "now from tool_use: command fallback detail" [ "$(fq .harness/log/tool2.jsonl .now.detail)" = "echo hi" ]
 
+# now summary fallback: the argument is .command, .file_path, .pattern, .url or .path; an unknown input shape is its JSON
+tool1() { printf '{"type":"assistant","message":{"id":"t1","content":[{"type":"tool_use","name":"%s","input":%s}]}}\n' "$1" "$2" > .harness/log/tool1.jsonl; }
+tool1 Read '{"file_path":"/x/a.md"}'
+check "now fallback: Read file_path is the summary, no detail" [ "$(fq .harness/log/tool1.jsonl '[.now.sum, .now.detail] | @json')" = '["Read /x/a.md",""]' ]
+tool1 Grep '{"pattern":"foo.*bar"}'
+check "now fallback: Grep pattern is summary and detail" [ "$(fq .harness/log/tool1.jsonl '[.now.sum, .now.detail] | @json')" = '["Grep foo.*bar","foo.*bar"]' ]
+tool1 Mystery '{"q":"zz"}'
+check "now fallback: unknown input shape shows its JSON" [ "$(fq .harness/log/tool1.jsonl '[.now.sum, .now.detail] | @json')" = '["Mystery {\"q\":\"zz\"}","{\"q\":\"zz\"}"]' ]
+
 # now = whichever item is later in the stream (text after tool_use, and tool_use after text)
 { grep -v '"type":"text"' $RAW | sed -n 1,2p; echo '{"type":"assistant","message":{"id":"m3","content":[{"type":"text","text":"Final words"}]}}'; } > .harness/log/order1.jsonl
 printf '%s\n' '{"type":"assistant","message":{"id":"m4","content":[{"type":"text","text":"l1\nl2\nl3\nl4"}]}}' >> .harness/log/order1.jsonl
@@ -84,6 +93,9 @@ printf '%s\n' '{"type":"system","subtype":"hook_response","hook_event":"Stop","e
 check "verify: pass" [ "$(fq $RAW .verify)" = pass ]
 printf '%s\n' '{"type":"system","subtype":"hook_started","hook_event":"Stop"}' '{"type":"system","subtype":"hook_response","hook_event":"Stop","exit_code":0,"stdout":"{\"decision\":\"block\",\"reason\":\"lint failed\"}"}' >> $RAW
 check "verify: a block decision is fail" [ "$(fq $RAW .verify)" = fail ]
+printf '%s\n' '{"type":"system","subtype":"hook_started","hook_event":"Stop"}' '{"type":"system","subtype":"hook_response","hook_event":"Stop","exit_code":0,"stdout":"{\"decision\":\"block\",\"reason\":\"write .harness/reports/implementer.md for this ask, then stop\"}"}' >> $RAW
+printf '%s\n' '{"type":"system","subtype":"hook_started","hook_event":"Stop"}' '{"type":"system","subtype":"hook_response","hook_event":"Stop","exit_code":2,"stdout":""}' >> $RAW
+check "verify: a non-zero exit_code is fail" [ "$(fq $RAW .verify)" = fail ]
 printf '%s\n' '{"type":"system","subtype":"hook_started","hook_event":"Stop"}' '{"type":"system","subtype":"hook_response","hook_event":"Stop","exit_code":0,"stdout":"{\"decision\":\"block\",\"reason\":\"write .harness/reports/implementer.md for this ask, then stop\"}"}' >> $RAW
 check "verify: report_gate block is report, not fail" [ "$(fq $RAW .verify)" = report ]
 
