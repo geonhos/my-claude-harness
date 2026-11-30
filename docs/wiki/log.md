@@ -129,3 +129,4 @@
 - 2026-11-30 · implementer · #341 · decisions/0007,0010,0011,0013,0019, how-to/work-folders, troubleshooting/half-assertion-tests: harness watch, open-watch and /watch removed (band is the live view); no troubleshooting page deleted
 - 2026-11-30 · implementer · #356 · decisions/0019: amended, band is one summary line without buttons and the detail moves to the /workers pane (supersedes #337 D1 and #338 one-at-a-time); no troubleshooting page affected, none deleted
 - 2026-11-30 · implementer · #369 · decisions/0019: amended, idle draws no band and `최근 N` leaves the band (supersedes parts of #356); no troubleshooting page affected, none deleted
+- 2026-11-30 · implementer · #316 · decisions/0014: amended, init also writes allow and ask rules for harness and workers get --disallowedTools for ask/-C/lane/close; no troubleshooting page affected, none deleted

@@ -1,8 +1,8 @@
 ---
 type: decision
 status: active
-updated: 2026-11-26
-sources: ["#177", issue #165, issue #162, issue #166, commit feat/165-init-deny-rules, bin/harness:settings_merge]
+updated: 2026-11-30
+sources: ["#316", "#177", issue #165, issue #162, issue #166, commit feat/165-init-deny-rules, bin/harness:settings_merge]
 verified_by: tests/harness.test.sh, tests/lane.test.sh
 ---
 # 0014: `harness init` writes worker deny rules; `harness ask` warns when they are missing
@@ -21,7 +21,7 @@ verified_by: tests/harness.test.sh, tests/lane.test.sh
 
 **Why no `rm -rf` rules.** `*` spans `/`, so `Bash(rm -rf /*)` blocks every `rm -rf /tmp/...` cleanup. `rm -rf /` and `rm -rf ~` are built-in critical-path denials in auto mode.
 
-**Status.** Active.
+**Status.** Active. 2026-11-30 (#316, user approved): init also writes allow and ask rules for `harness`. Reason: no allow rule existed anywhere, so every conductor `harness` call went to the auto-mode classifier, which blocked `harness lane rm` 3 times in 53 auto-mode calls and `harness wait`/`status` twice with "no verdict". Rules, always in `.claude/settings.local.json` (same file and re-add behaviour as D1/D2): allow `Bash(harness)`, `Bash(harness *)`; ask `Bash(harness * --force*)` (`--force` discards files the classifier cannot see; an ask beats an allow). Workers load the same file, so `bin/harness-run` passes `--disallowedTools` for `Bash(harness ask *)`, `Bash(harness -C *)`, `Bash(harness lane *)`, `Bash(harness close *)`. Constants `HARNESS_ALLOW_RULES`, `HARNESS_ASK_RULES`; `require_checkout` warns when any of the three lists lacks a rule; `permissions.allow`/`.ask` not an array fails init. Checkouts initialised earlier need `harness init` once more.
 
 **Consequences.**
 - The rules are a seatbelt, not a sandbox: `git -C . reset --hard`, `sh -c '...'`, absolute `git` paths and `git push origin +HEAD:main` are not matched; `git restore` and `git checkout -- <file>` are not blocked.

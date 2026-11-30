@@ -568,10 +568,11 @@ require_checkout() {
   root=$(harness_root "$PWD") || die "not a harness checkout (no .harness/asks); run 'harness init' here first"
   [ "$root" = "$(pwd -P)" ] || cd "$root" || die "cannot enter $root"
   root=$(pwd -P)
-  # one jq call: warn (never refuse) when this checkout's local settings lack a worker deny rule
-  jq -e --argjson d "$HARNESS_DENY_RULES" '($d - (.permissions.deny // [])) | length == 0' \
+  # one jq call: warn (never refuse) when this checkout's local settings lack a deny, allow or ask rule
+  jq -e --argjson d "$HARNESS_DENY_RULES" --argjson a "$HARNESS_ALLOW_RULES" --argjson k "$HARNESS_ASK_RULES" \
+    '(($d - (.permissions.deny // [])) + ($a - (.permissions.allow // [])) + ($k - (.permissions.ask // []))) | length == 0' \
     .claude/settings.local.json >/dev/null 2>&1 \
-    || echo "harness: warning: $root/.claude/settings.local.json lacks the worker deny rules; run 'harness init' again in $root" >&2
+    || echo "harness: warning: $root/.claude/settings.local.json lacks harness permission rules (deny, allow, ask); run 'harness init' again in $root" >&2
   return 0
 }
 
@@ -590,6 +591,12 @@ HARNESS_DENY_RULES='[
   "Read(~/.aws/**)"
 ]'
 
+# The conductor's allow and ask rules (#316, decision 0014): no allow rule made every `harness` call
+# reach the auto-mode classifier, which blocked `lane rm`; `--force` forms prompt the user (an ask beats
+# an allow). Workers load the same file; harness-run denies them ask, -C, lane and close.
+HARNESS_ALLOW_RULES='["Bash(harness)","Bash(harness *)"]'
+HARNESS_ASK_RULES='["Bash(harness * --force*)"]'
+
 # settings_commit TMP FILE — write TMP into FILE through the file (a symlinked FILE stays a
 # symlink, as install.sh does) after one .bak copy of the original (never overwritten)
 settings_commit() {
@@ -600,7 +607,7 @@ settings_commit() {
 
 # settings_problem FILE WANT_DENY — print what makes an existing FILE unmergeable (one distinct message
 # per case, with the fix) and return 0; return 1 when FILE is absent or mergeable. WANT_DENY=1 also
-# checks .permissions (object) and .permissions.deny (array); null counts as absent.
+# checks .permissions (object) and .permissions.deny, .allow, .ask (arrays); null counts as absent.
 settings_problem() {
   local f=$1 wd=$2 fix="fix or remove the file, then run 'harness init' again"
   [ -e "$f" ] || return 1
@@ -613,6 +620,10 @@ settings_problem() {
     echo "$f has a permissions that is not an object; make it an object (or remove it), then run 'harness init' again"
   elif [ "$wd" = 1 ] && ! jq -e '(.permissions.deny | type) as $t | $t == "null" or $t == "array"' "$f" >/dev/null 2>&1; then
     echo "$f has a permissions.deny that is not an array; make it an array (or remove it), then run 'harness init' again"
+  elif [ "$wd" = 1 ] && ! jq -e '(.permissions.allow | type) as $t | $t == "null" or $t == "array"' "$f" >/dev/null 2>&1; then
+    echo "$f has a permissions.allow that is not an array; make it an array (or remove it), then run 'harness init' again"
+  elif [ "$wd" = 1 ] && ! jq -e '(.permissions.ask | type) as $t | $t == "null" or $t == "array"' "$f" >/dev/null 2>&1; then
+    echo "$f has a permissions.ask that is not an array; make it an array (or remove it), then run 'harness init' again"
   else return 1; fi
 }
 
@@ -621,7 +632,8 @@ settings_problem() {
 HARNESS_ACW=400000
 
 # settings_merge FILE WANT_AGENT WANT_DENY [WANT_ACW] — one pass over FILE: set "agent": "conductor" (WANT_AGENT=1),
-# "autoCompactWindow": HARNESS_ACW when absent (WANT_ACW=1; an existing value is kept), and append the missing HARNESS_DENY_RULES to .permissions.deny (WANT_DENY=1), never clobbering other
+# "autoCompactWindow": HARNESS_ACW when absent (WANT_ACW=1; an existing value is kept), and append the missing
+# HARNESS_DENY_RULES / HARNESS_ALLOW_RULES / HARNESS_ASK_RULES to .permissions.deny / .allow / .ask (WANT_DENY=1), never clobbering other
 # keys. The file is read once, written only when its content changes, backed up once (.bak, never
 # overwritten). An existing different agent is kept and noted. FILE must pass settings_problem (cmd_init checks first).
 settings_merge() {
@@ -629,11 +641,12 @@ settings_merge() {
   if [ ! -e "$f" ]; then
     mkdir -p "${f%/*}" || { echo "harness init: cannot create ${f%/*}" >&2; return 0; }
     jq -n --argjson wa "$wa" --argjson wd "$wd" --argjson d "$HARNESS_DENY_RULES" \
+      --argjson al "$HARNESS_ALLOW_RULES" --argjson ak "$HARNESS_ASK_RULES" \
       --argjson wc "$wc" --argjson acw "$HARNESS_ACW" \
-      '(if $wa == 1 then {agent: "conductor"} else {} end) + (if $wc == 1 then {autoCompactWindow: $acw} else {} end) + (if $wd == 1 then {permissions: {deny: $d}} else {} end)' > "$f" || return 0
+      '(if $wa == 1 then {agent: "conductor"} else {} end) + (if $wc == 1 then {autoCompactWindow: $acw} else {} end) + (if $wd == 1 then {permissions: {deny: $d, allow: $al, ask: $ak}} else {} end)' > "$f" || return 0
     [ "$wa" != 1 ] || msgs="agent: conductor"
     [ "$wc" != 1 ] || msgs="${msgs:+$msgs; }autoCompactWindow: $HARNESS_ACW"
-    [ "$wd" != 1 ] || msgs="${msgs:+$msgs; }deny rules: $(jq -r 'join(", ")' <<<"$HARNESS_DENY_RULES")"
+    [ "$wd" != 1 ] || msgs="${msgs:+$msgs; }deny rules: $(jq -r 'join(", ")' <<<"$HARNESS_DENY_RULES"); allow rules: $(jq -r 'join(", ")' <<<"$HARNESS_ALLOW_RULES"); ask rules: $(jq -r 'join(", ")' <<<"$HARNESS_ASK_RULES")"
     echo "created $f ($msgs)"
     return 0
   fi
@@ -652,19 +665,31 @@ settings_merge() {
     cur=$(jq -r '.autoCompactWindow // empty' "$f")
     if [ -n "$cur" ]; then echo "$f: autoCompactWindow already $cur"; wc=0; fi
   fi
+  local nd="" na="" nk=""
   if [ "$wd" = 1 ]; then
-    n=$(jq -r --argjson d "$HARNESS_DENY_RULES" '$d - (.permissions.deny // []) | join(", ")' "$f")
-    [ -n "$n" ] || { echo "$f: deny rules present"; wd=0; }
+    nd=$(jq -r --argjson d "$HARNESS_DENY_RULES" '$d - (.permissions.deny // []) | join(", ")' "$f")
+    na=$(jq -r --argjson d "$HARNESS_ALLOW_RULES" '$d - (.permissions.allow // []) | join(", ")' "$f")
+    nk=$(jq -r --argjson d "$HARNESS_ASK_RULES" '$d - (.permissions.ask // []) | join(", ")' "$f")
+    [ -n "$nd" ] || echo "$f: deny rules present"
+    [ -n "$na$nk" ] || echo "$f: allow and ask rules present"
+    [ -n "$nd$na$nk" ] || wd=0
   fi
   [ "$wa" = 1 ] || [ "$wd" = 1 ] || [ "$wc" = 1 ] || return 0
   tmp=$(mktemp "${TMPDIR:-/tmp}/harness-settings.XXXXXX") || return 0
   [ "$wa" != 1 ] || msgs="agent: conductor"
   [ "$wc" != 1 ] || msgs="${msgs:+$msgs; }set autoCompactWindow $HARNESS_ACW"
-  [ "$wd" != 1 ] || msgs="${msgs:+$msgs; }added deny rules: $n"
+  [ -z "$nd" ] || msgs="${msgs:+$msgs; }added deny rules: $nd"
+  [ -z "$na" ] || msgs="${msgs:+$msgs; }added allow rules: $na"
+  [ -z "$nk" ] || msgs="${msgs:+$msgs; }added ask rules: $nk"
   if jq --argjson wa "$wa" --argjson wd "$wd" --argjson wc "$wc" --argjson acw "$HARNESS_ACW" --argjson d "$HARNESS_DENY_RULES" \
+      --argjson al "$HARNESS_ALLOW_RULES" --argjson ak "$HARNESS_ASK_RULES" \
       '(if $wa == 1 then .agent = "conductor" else . end)
        | (if $wc == 1 then .autoCompactWindow = $acw else . end)
-       | if $wd == 1 then .permissions.deny = ((.permissions.deny // []) + ($d - (.permissions.deny // []))) else . end' "$f" > "$tmp" \
+       | if $wd == 1 then
+           .permissions.deny = ((.permissions.deny // []) + ($d - (.permissions.deny // [])))
+           | .permissions.allow = ((.permissions.allow // []) + ($al - (.permissions.allow // [])))
+           | .permissions.ask = ((.permissions.ask // []) + ($ak - (.permissions.ask // [])))
+         else . end' "$f" > "$tmp" \
      && settings_commit "$tmp" "$f"; then
     echo "updated $f ($msgs; backup $f.bak)"
   else
