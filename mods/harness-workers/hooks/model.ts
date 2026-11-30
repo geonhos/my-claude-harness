@@ -64,6 +64,50 @@ export function truncate(s: string, cols: number): string {
   return out + '…'
 }
 
+/**
+ * Split `text` into lines of at most `cols` cells: at a space when the line has one, else mid-word;
+ * a wide character is never split. Continuation lines start with `indent` spaces (clamped so a
+ * line keeps room for a wide character). Always makes progress, even for a tiny `cols`. Text that fits is
+ * returned as is; text that needs wrapping loses its leading spaces, so the first line is never empty.
+ */
+export function wrapCells(text: string, cols: number, indent: number): string[] {
+  const chars = Array.from(text)
+  const cw = (c: string) => cellWidth(c.codePointAt(0) as number)
+  const ind = Math.max(0, Math.min(indent, cols - 2))
+  const pad = ' '.repeat(ind)
+  const out: string[] = []
+  let i = 0
+  if (width(text) > cols) {
+    while (i < chars.length && chars[i] === ' ') i++
+    if (i >= chars.length) return ['']
+  }
+  while (true) {
+    const prefix = out.length === 0 ? '' : pad
+    const limit = cols - prefix.length
+    let w = 0
+    let end = i
+    while (end < chars.length && w + cw(chars[end] as string) <= limit) w += cw(chars[end] as string), end++
+    if (end >= chars.length) {
+      out.push(prefix + chars.slice(i).join(''))
+      return out
+    }
+    if (end === i) end = i + 1 // nothing fits: take one character so the loop ends
+    let brk = end // line is chars[i, brk)
+    if (chars[end] !== ' ') {
+      for (let k = end - 1; k > i; k--) {
+        if (chars[k] === ' ') {
+          brk = k
+          break
+        }
+      }
+    }
+    out.push(prefix + chars.slice(i, brk).join('').replace(/ +$/, ''))
+    i = brk
+    while (i < chars.length && chars[i] === ' ') i++
+    if (i >= chars.length) return out
+  }
+}
+
 export function formatDuration(s: number): string {
   const t = Math.max(0, Math.floor(s))
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -331,12 +375,14 @@ export function paneList(workers: readonly Worker[], history: readonly Run[], no
 }
 
 /** The step lines of a worker or run: `✓` done, `▸` the current one, `·` pending. `cur`: the current number or null. */
-function stepLines(steps: readonly Step[], cur: number | null, doneUpTo: boolean, cols: number): Line[] {
-  return steps.map(s => {
+/** `act` (a running worker's current action) goes right after the last wrapped line of the current step. */
+function stepLines(steps: readonly Step[], cur: number | null, doneUpTo: boolean, cols: number, act: Line | null = null): Line[] {
+  return steps.flatMap(s => {
     const done = cur !== null && (doneUpTo ? s.n <= cur : s.n < cur)
     const isCur = !doneUpTo && s.n === cur
     const sym = done ? '✓' : isCur ? '▸' : '·'
-    return { text: truncate(`${sym} ${s.n} ${stepName(s)}`, cols), color: done ? 'green' : undefined, dim: !done && !isCur, bold: isCur }
+    const own = wrapCells(`${sym} ${s.n} ${stepName(s)}`, cols, 4).map(text => ({ text, color: done ? 'green' : undefined, dim: !done && !isCur, bold: isCur }) as Line)
+    return isCur && act ? [...own, { ...act, text: `  ${act.text}` }] : own
   })
 }
 
@@ -353,20 +399,18 @@ export function paneDetail(key: string | null, workers: readonly Worker[], histo
     const dur = elapsedOf(w, nowS)
     const g = glyphOf(w)
     const lines: Line[] = [{ text: truncate(`${g.g} ${w.role} ${w.folder}${dur === null ? '' : ` · ${formatDuration(dur)}`}`, cols), color: g.color, bold: true }]
-    if (w.titleKo) lines.push({ text: truncate(`지시: ${w.titleKo}`, cols) })
+    if (w.titleKo) lines.push(...wrapCells(`지시: ${w.titleKo}`, cols, 4).map(text => ({ text })))
     const cur = w.step !== null && w.steps.some(s => s.n === w.step) ? w.step : null
-    const steps = stepLines(w.steps, cur, false, cols)
     const act: Line | null = w.now ? { text: truncate(`→ ${w.now}`, cols - 2), dim: true } : null
-    const at = cur === null ? -1 : w.steps.findIndex(s => s.n === cur)
-    lines.push(...(act && at >= 0 ? [...steps.slice(0, at + 1), { ...act, text: `  ${act.text}` }, ...steps.slice(at + 1)] : steps))
-    if (act && at < 0) lines.push(act)
+    lines.push(...stepLines(w.steps, cur, false, cols, cur === null ? null : act))
+    if (act && cur === null) lines.push(act)
     return lines
   }
   const r = history.find(x => x.key === key)
   if (!r) return null
   const ok = r.exit === 0
   const lines: Line[] = [{ text: truncate(`${ok ? '✓' : '✗'} ${r.agent} ${r.folder}${r.durS === null ? '' : ` · ${formatDuration(r.durS)}`}`, cols), color: ok ? 'green' : 'red', bold: true }]
-  if (r.titleKo) lines.push({ text: truncate(`지시: ${r.titleKo}`, cols) })
+  if (r.titleKo) lines.push(...wrapCells(`지시: ${r.titleKo}`, cols, 4).map(text => ({ text })))
   lines.push(...stepLines(r.steps, r.step, true, cols))
   lines.push({ text: truncate(runExit(r), cols), color: ok ? 'green' : 'red' })
   return lines

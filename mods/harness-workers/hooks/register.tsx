@@ -237,7 +237,7 @@ export const register: Register = on => {
     const close = <Button key="close" label="Close" hotkey="q" role="dismiss" onPress={() => $.ui.close({ id: PANE })} />
     const snap = await read($, snapshot)
     await read($, now) // redraw on the clock tick
-    const columns = Math.max(10, e.props.bodyColumns - 2)
+    const columns = Math.max(10, e.props.bodyColumns)
     if (snap === null || !snap.ok) {
       return (
         <Box flexDirection="column">
