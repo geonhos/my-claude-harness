@@ -157,7 +157,7 @@ Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
 
 ## Exit codes from `harness ask`
 
-- `-1` ("exit code unknown"): Claude Code lost the wrapper's exit status when the session changed; the run itself finished: read the task output file, or `harness report <worker>`.
+- `-1` ("exit code unknown"): Claude Code lost the wrapper's exit status when the session changed; the run itself finished: read the task output file, or `harness report <agent>`.
 - `2` a tool call was denied and the worker wrote no report; the denied tool and
   reason are printed. Nothing to answer: re-ask with a changed brief (or ask the
   user to adjust the permissions).

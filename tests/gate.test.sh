@@ -9,7 +9,7 @@ CWD=/repo
 GATE_HOME=$(cd "$(mktemp -d)" && pwd -P)
 mkdir -p "$GATE_HOME/chk/.harness/asks" "$GATE_HOME/plain"
 # every temp dir (and the temp repos with their worktrees inside) goes away even when a case aborts (#92)
-trap 'rm -rf "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" /private/tmp/claude-test70' EXIT
+trap 'rm -rf "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" /private/tmp/claude-test70; [ -n "${SLUG:-}" ] && rm -rf "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2>/dev/null' EXIT
 pass=0
 fail=0
 
@@ -824,7 +824,7 @@ expect deny  $C "canon body-file dir symlink" "$(lb 'gh pr comment 1 --body-file
 expect deny  $C "canon body-file file symlink" "$(lb 'gh pr comment 1 --body-file docs/lnk.md')"
 expect deny  $C "canon git show dotdot"      "$(lb 'git show HEAD:docs/../bin/harness')"
 expect deny  $C "canon git show raw stream md" "$(lb 'git show HEAD:.harness/log/a.jsonl.md')"
-rm -rf "$LR" /private/tmp/claude-test70
+rm -rf "$LR" /private/tmp/claude-test70 "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2>/dev/null
 
 # --- bare environment (#205, wiki live-gate-edit) -----------------------------
 # Under set -u an unguarded $VAR ends the gate with exit 1 and no output, which Claude Code
