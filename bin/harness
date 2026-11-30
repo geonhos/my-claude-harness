@@ -48,7 +48,7 @@ usage:
   harness status [--json [--all [--recent N]]]   (--json: worker state of this folder as one JSON document; --all: every work folder of the repository; --recent N: the N newest finished runs, N at most 12 digits)
   harness [-C DIR] <command> ...
   harness lane   <issue#> [slug] [--type feat|fix|docs] | ls | rm <issue#|path> [--force]
-  harness init   [--no-agent] [--shared]   (once per repo: makes it a harness checkout, writes the worker deny rules and the rules block in AGENTS.md; ask refuses without it)
+  harness init   [--no-agent] [--shared]   (once per repo: makes it a harness checkout, writes the deny, allow and ask rules and the rules block in AGENTS.md; ask refuses without it)
   harness close  <agent> [--force]
   harness wiki-lint [DIR]
   harness metrics [--since YYYY-MM-DD] [--json]
