@@ -1,17 +1,13 @@
 // Pure part of the harness-workers mod: parse `harness status --json --all`, pick and order the
-// workers to show, format collapsed/expanded lines, decide notifications from two snapshots.
+// workers to show, build the band's summary line and the /workers pane's list and detail, decide
+// notifications from two snapshots.
 // No `$` access here, so it is unit-testable (tests/model.test.ts).
 import type { Run, Snapshot, Step, Worker, WorkerState } from '../types'
 
 export const SUPPORTED_VERSION = 1
 export const HISTORY_WINDOW_S = 7200 // a finished run is listed in the history this long
 export const HISTORY_MAX = 3
-export const HISTORY_KEY = 'history' // the history row's toggle key; a worker key starts with a path, a run key with a timestamp
 
-export type Color = 'green' | 'red' | 'yellow'
-/** `key`: set on a toggle line only (a worker header, the history row, a run header), so the view can put its toggle there. `child`: drawn one level in (a run under the history row). */
-export type Line = { text: string; color?: Color; dim?: boolean; key?: string; child?: boolean }
-export type Layout = { lines: Line[]; hidden: number }
 export type ExitEvent = { key: string; text: string; notify: boolean }
 
 // ---------- text helpers ----------
@@ -74,10 +70,6 @@ export function formatDuration(s: number): string {
   if (t < 60) return `${t}s`
   if (t < 3600) return `${Math.floor(t / 60)}m${pad(t % 60)}s`
   return `${Math.floor(t / 3600)}h${pad(Math.floor((t % 3600) / 60))}m`
-}
-
-function formatCtx(n: number): string {
-  return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
 }
 
 // ---------- parsing ----------
@@ -155,7 +147,7 @@ function parseRecent(raw: unknown): Run[] {
     seen.add(key)
     const steps = parseSteps(r.steps)
     const step = num(r.step)
-    runs.push({ key, tsS, agent, folder, exit: num(r.exit), verify: str(r.verify), durS: num(r.dur_s), steps, step: step !== null && steps.some(s => s.n === step) ? step : null })
+    runs.push({ key, tsS, agent, folder, exit: num(r.exit), verify: str(r.verify), durS: num(r.dur_s), titleKo: cleanOrNull(r.title_ko), steps, step: step !== null && steps.some(s => s.n === step) ? step : null })
   }
   return runs
 }
@@ -243,29 +235,74 @@ export function diffSnapshots(prev: Snapshot | null, next: Snapshot, nowS: numbe
   return { events }
 }
 
-// ---------- lines ----------
+// ---------- the band: one summary line ----------
 
-// One worker's lines. `head`: the header. `top`: the 지시 line. `cur`: the current step line (or the lone
-// `→ now` line when no step is known). `act`: the action line under the current step. `steps`: every step in
-// order with its distance from the current one. Tier order when rows are short: head, cur, top, act, other steps.
-type Block = { head: Line; top: Line[]; cur: Line | null; act: Line | null; steps: { n: number; line: Line; dist: number; cur: boolean }[] }
+export type Color = 'green' | 'red' | 'yellow' | 'blue'
+/** A coloured piece of a drawn line (`dim`: the secondary text). */
+export type Part = { text: string; color?: Color; dim?: boolean }
+/** One line of the pane: plain text with a colour or dim/bold. */
+export type Line = { text: string; color?: Color; dim?: boolean; bold?: boolean }
+
+export const SHORT_ROLE: Record<string, string> = { implementer: 'impl', analyst: 'anl', reviewer: 'rev' }
+export const HINT = '/workers'
+const SEP = ' · '
 
 const stepName = (s: Step): string => s.ko ?? s.text
 
-function glyphOf(w: Worker): { g: string; color: Color } {
-  if (w.state === 'running') return { g: '●', color: 'yellow' }
-  const ok = w.state === 'exited' && w.rc === 0
-  return ok ? { g: '✓', color: 'green' } : { g: '✗', color: 'red' }
+/** One running worker in the band: short role, the `#N` tag of a work folder (dim), `step/total` when known. */
+function workerItem(w: Worker): Part[] {
+  const out: Part[] = [{ text: SHORT_ROLE[w.role] ?? w.role }]
+  if (/^#\d+$/.test(w.folder)) out.push({ text: ` ${w.folder}`, dim: true })
+  if (w.step !== null && w.steps.length > 0) out.push({ text: ` ${w.step}/${w.steps.length}` })
+  return out
 }
 
-function finishedParts(w: Worker): string[] {
-  const parts = [exitText(w)]
-  if (w.verify) parts.push(`verify ${w.verify}`)
-  if (w.verdict) parts.push(w.verdict)
-  return parts
+const joinGroups = (groups: Part[][]): Part[] => groups.flatMap((g, i) => (i === 0 ? g : [{ text: SEP }, ...g]))
+const widthOf = (ps: readonly Part[]): number => width(ps.map(p => p.text).join(''))
+
+/**
+ * The band: one line, `● 3 running · impl #341 4/9 · anl 1/4 · 최근 2 · /workers`, or `[]` when there is
+ * nothing to draw. `workers` is selectWorkers' result, `history` selectHistory's. It shrinks to `columns`
+ * cells in steps: `최근 N` goes first, then the `/workers` hint, then trailing workers fold into `+N`, then
+ * only `● N running`, and last the end is cut with `…`. With no running worker: `최근 N · /workers`, then
+ * `최근 N`.
+ */
+export function summaryLine(workers: readonly Worker[], history: readonly Run[], columns: number): Part[] {
+  const n = workers.length
+  const recent: Part[] = [{ text: `최근 ${history.length}`, dim: n > 0 }]
+  const hint: Part[] = [{ text: HINT, dim: true }]
+  let forms: Part[][]
+  if (n === 0) {
+    if (history.length === 0) return []
+    forms = [joinGroups([recent, hint]), recent]
+  } else {
+    const head: Part[] = [{ text: '●', color: 'blue' }, { text: ` ${n} running` }]
+    const items = workers.map(workerItem)
+    forms = [joinGroups([head, ...items, ...(history.length > 0 ? [recent] : []), hint]), joinGroups([head, ...items, hint]), joinGroups([head, ...items])]
+    for (let k = n - 1; k >= 1; k--) {
+      const shown = items.slice(0, k)
+      const last = shown[k - 1] as Part[]
+      shown[k - 1] = [...last, { text: ` +${n - k}` }]
+      forms.push(joinGroups([head, ...shown]))
+    }
+    forms.push(head)
+  }
+  const fit = forms.find(f => widthOf(f) <= columns)
+  if (fit) return fit
+  return [{ text: truncate((forms[forms.length - 1] as Part[]).map(p => p.text).join(''), columns) }]
 }
 
-/** Middle part of a collapsed row: `<step>/<n> <text>`, else `→ <now>`, else nothing. */
+// ---------- the /workers pane ----------
+
+export const PANE_ITEMS_MAX = 9 // the digits 1-9
+
+function glyphOf(w: Worker): { g: string; color?: Color } {
+  return w.state === 'running' ? { g: '●', color: 'blue' } : w.state === 'exited' && w.rc === 0 ? { g: '✓', color: 'green' } : { g: '✗', color: 'red' }
+}
+
+const runExit = (r: Run): string => [r.exit === null ? 'exit ?' : `exit ${r.exit}`, ...(r.verify ? [`verify ${r.verify}`] : [])].join(SEP)
+
+/** `<step>/<n> <name>` of a running worker, else `→ <now>`, else nothing. */
 function middle(w: Worker): string {
   if (w.step !== null) {
     const s = w.steps.find(x => x.n === w.step)
@@ -274,172 +311,81 @@ function middle(w: Worker): string {
   return w.now ? `→ ${w.now}` : ''
 }
 
-// Narrow-terminal rules. A head line is built in the fixed order symbol, role, folder tag, elapsed, then the
-// step (or action), or the finished parts; expanded: then turns, then ctx. When a line does not fit,
-// the least important part goes first: compact form (short role, one space between fields), then
-// ctx, turns, the folder tag (a `#N` tag stays), and last the end of the line is cut with `…`.
-export const SHORT_ROLE: Record<string, string> = { implementer: 'impl', analyst: 'anl', reviewer: 'rev' }
-export const NARROW_COLS = 60 // below this the action line under a step is indented 2, else ACTION_INDENT
-export const ACTION_INDENT = 6
-export const NARROW_ACTION_INDENT = 2
-
-type Pad = { role: number; folder: number; compact: boolean }
-
-type Fields = { g: string; role: string; folder: string; elapsed: string | null; mid: string[]; turns: string | null; ctx: string | null }
-
-function fieldsOf(w: Worker, nowS: number, expanded: boolean): Fields {
-  const dur = elapsedOf(w, nowS)
-  const f: Fields = { g: glyphOf(w).g, role: w.role, folder: w.folder, elapsed: dur === null ? null : formatDuration(dur), mid: [], turns: null, ctx: null }
-  if (w.state !== 'running') f.mid = finishedParts(w)
-  else if (!expanded) f.mid = middle(w) ? [middle(w)] : []
-  if (expanded) {
-    if (w.turns !== null) f.turns = `${w.turns} turns`
-    if (w.ctx !== null) f.ctx = `ctx ${formatCtx(w.ctx)}`
-  }
-  return f
-}
-
-function joinFields(f: Fields, pad: Pad, o: { ctx: boolean; turns: boolean; folder: boolean }): string {
-  const parts = [f.elapsed, ...f.mid, o.turns ? f.turns : null, o.ctx ? f.ctx : null].filter((x): x is string => x !== null)
-  if (pad.compact) return [f.g, SHORT_ROLE[f.role] ?? f.role, o.folder ? f.folder : null, ...parts].filter(x => x !== null && x !== '').join(' ')
-  return `${f.g} ${f.role.padEnd(pad.role)} ${f.folder.padEnd(pad.folder)}  ${parts.join(' · ')}`.trimEnd()
-}
-
-/** The head line of one worker: the first of the shrinking forms that fits `cols`, else the last cut with `…`. */
-function headText(w: Worker, nowS: number, expanded: boolean, pad: Pad, cols: number): string {
-  const f = fieldsOf(w, nowS, expanded)
-  const keepFolder = /^#\d+$/.test(f.folder) // `main` and any other tag go before elapsed is cut
-  const forms = [{ ctx: true, turns: true, folder: true }]
-  if (pad.compact) forms.push({ ctx: false, turns: true, folder: true }, { ctx: false, turns: false, folder: true }, { ctx: false, turns: false, folder: keepFolder })
-  let line = ''
-  for (const o of forms) {
-    line = joinFields(f, pad, o)
-    if (width(line) <= cols) return line
-  }
-  return truncate(line, cols)
-}
-
-function buildBlock(w: Worker, nowS: number, expanded: boolean, pad: Pad, cols: number): Block {
-  const { color } = glyphOf(w)
-  const head: Line = { text: headText(w, nowS, expanded, pad, cols), color: w.state === 'running' ? undefined : color, key: w.key }
-  const block: Block = { head, top: [], cur: null, act: null, steps: [] }
-  if (!expanded || w.state !== 'running') return block
-  if (w.titleKo) block.top.push({ text: truncate(`  지시: ${w.titleKo}`, cols) })
-  const cur = w.step !== null ? w.steps.find(s => s.n === w.step) : undefined
-  if (!cur) {
-    if (w.now) block.cur = { text: truncate(`  → ${w.now}`, cols), dim: true }
-    return block
-  }
-  for (const s of w.steps) {
-    const sym = s.n < cur.n ? '✓' : s.n === cur.n ? '▸' : '·'
-    const line: Line = { text: truncate(`  ${sym} ${s.n} ${stepName(s)}`, cols), color: s.n < cur.n ? 'green' : undefined, dim: s.n > cur.n }
-    if (s.n === cur.n) {
-      block.cur = line
-      if (w.now) block.act = { text: truncate(`${' '.repeat(cols < NARROW_COLS ? NARROW_ACTION_INDENT : ACTION_INDENT)}→ ${w.now}`, cols), dim: true }
-    }
-    block.steps.push({ n: s.n, line, dist: Math.abs(s.n - cur.n), cur: s.n === cur.n })
-  }
-  return block
-}
-
-/** Every line of a block in display order. */
-function allLines(b: Block): Line[] {
-  if (b.steps.length === 0) return [b.head, ...b.top, ...(b.cur ? [b.cur] : [])]
-  return [b.head, ...b.top, ...b.steps.flatMap(s => (s.cur && b.act ? [s.line, b.act] : [s.line]))]
-}
+export type ListItem = { key: string; n: number; label: string; recent: boolean }
+export type PaneList = { items: ListItem[]; more: number; running: number; recent: number }
 
 /**
- * The lines of the running workers (already ordered by selectWorkers) in at most `maxRows` rows.
- * When rows are short they go by priority, each tier round-robin over the workers: header, current step
- * (or the lone action line), 지시, action line, then the other steps nearest the current one first.
- * If the headers do not all fit, the last row is `+N more`. Exception: with maxRows 1 only the first header
- * is drawn and there is no `+N more` row.
+ * The list view: the running workers (as selectWorkers orders them), then the recent runs (selectHistory),
+ * numbered from 1, at most 9. `more` counts what the 9 left out. A label is cut to `columns` less the
+ * `1: ` the hotkey button puts in front.
  */
-function workerLayout(workers: Worker[], o: { expanded: readonly string[]; maxRows: number; columns: number; nowS: number }): Layout {
-  // `expanded`: the keys of the workers whose step list is open
-  const open = (w: Worker) => o.expanded.includes(w.key)
-  const cols = Math.max(10, o.columns)
-  const wide: Pad = { role: Math.max(0, ...workers.map(w => w.role.length)), folder: Math.max(0, ...workers.map(w => width(w.folder))), compact: false }
-  // the aligned form only when every head fits whole; else all heads use the compact form
-  const fits = workers.every(w => width(headText(w, o.nowS, open(w), wide, Infinity)) <= cols)
-  const pad: Pad = fits ? wide : { ...wide, compact: true }
-  const blocks = workers.map(w => buildBlock(w, o.nowS, open(w), pad, cols))
-  if (o.maxRows <= 0 || blocks.length === 0) return { lines: [], hidden: blocks.length }
-  if (blocks.reduce((n, b) => n + allLines(b).length, 0) <= o.maxRows) return { lines: blocks.flatMap(allLines), hidden: 0 }
-  // Which workers: all when every header fits, else as many headers as fit beside the `+N more` row (at least one).
-  const k = blocks.length <= o.maxRows ? blocks.length : Math.max(1, o.maxRows - 1)
-  const shown = blocks.slice(0, k)
-  const hidden = blocks.length - k
-  let budget = o.maxRows - k - (hidden > 0 && o.maxRows >= 2 ? 1 : 0)
-  // Tiers 2-4, then the other steps: a Set of kept lines per worker.
-  const keep = shown.map(() => new Set<Line>())
-  const take = (i: number, l: Line | null | undefined) => {
-    if (l && budget > 0) {
-      keep[i]?.add(l)
-      budget--
-    }
-  }
-  shown.forEach((b, i) => take(i, b.cur))
-  shown.forEach((b, i) => b.top.forEach(l => take(i, l)))
-  shown.forEach((b, i) => take(i, b.act))
-  const rest = shown.map(b => b.steps.filter(s => !s.cur).sort((a, c) => a.dist - c.dist || a.n - c.n))
-  for (let round = 0; budget > 0; round++) {
-    const before = budget
-    shown.forEach((_, i) => take(i, rest[i]?.[round]?.line))
-    if (budget === before) break
-  }
-  const lines: Line[] = shown.flatMap((b, i) => allLines(b).filter(l => l === b.head || keep[i]?.has(l)))
-  // With a worker hidden and maxRows >= 2 the last row is `+N more`; with maxRows 1 only the first header.
-  if (hidden > 0 && o.maxRows >= 2) lines.push({ text: truncate(`  +${hidden} more`, cols), dim: true })
-  if (lines.length > o.maxRows) lines.length = o.maxRows
-  return { lines, hidden }
+export function paneList(workers: readonly Worker[], history: readonly Run[], nowS: number, columns: number): PaneList {
+  const cols = Math.max(10, columns - 3)
+  const all: Omit<ListItem, 'n'>[] = [
+    ...workers.map(w => {
+      const dur = elapsedOf(w, nowS)
+      const parts = [dur === null ? null : formatDuration(dur), middle(w) || null].filter((x): x is string => x !== null)
+      return { key: w.key, recent: false, label: `● ${w.role} ${w.folder}${parts.length > 0 ? ` · ${parts.join(SEP)}` : ''}` }
+    }),
+    ...history.map(r => ({
+      key: r.key,
+      recent: true,
+      label: `${r.exit === 0 ? '✓' : '✗'} ${r.agent} ${r.folder}${r.durS === null ? '' : ` · ${formatDuration(r.durS)}`} · ${runExit(r)}`,
+    })),
+  ]
+  const items = all.slice(0, PANE_ITEMS_MAX).map((it, i) => ({ ...it, n: i + 1, label: truncate(it.label, cols) }))
+  return { items, more: all.length - items.length, running: workers.length, recent: history.length }
 }
 
-// ---------- history ----------
-
-/** True for a history run's key (it starts with the run's timestamp). */
-export const isRunKey = (k: string): boolean => /^\d{4}-\d{2}-\d{2}T/.test(k)
-
-const stepRows = (r: Run, cols: number): Line[] =>
-  r.steps.map(s => {
-    const done = r.step !== null && s.n <= r.step
-    return { text: truncate(`  ${done ? '✓' : '·'} ${s.n} ${stepName(s)}`, cols - 2), color: done ? 'green' : undefined, dim: !done, child: true }
+/** The step lines of a worker or run: `✓` done, `▸` the current one, `·` pending. `cur`: the current number or null. */
+function stepLines(steps: readonly Step[], cur: number | null, doneUpTo: boolean, cols: number): Line[] {
+  return steps.map(s => {
+    const done = cur !== null && (doneUpTo ? s.n <= cur : s.n < cur)
+    const isCur = !doneUpTo && s.n === cur
+    const sym = done ? '✓' : isCur ? '▸' : '·'
+    return { text: truncate(`${sym} ${s.n} ${stepName(s)}`, cols), color: done ? 'green' : undefined, dim: !done && !isCur, bold: isCur }
   })
+}
 
-function runHead(r: Run, cols: number): Line {
+/**
+ * The detail view of the running worker or recent run named `key`; `null` when it is no longer listed
+ * (the pane then falls back to the list). Lines: header, `지시`, every step, the current action (a
+ * running worker), and for a finished run its exit code and verify result.
+ */
+export function paneDetail(key: string | null, workers: readonly Worker[], history: readonly Run[], nowS: number, columns: number): Line[] | null {
+  if (key === null) return null
+  const cols = Math.max(10, columns)
+  const w = workers.find(x => x.key === key)
+  if (w) {
+    const dur = elapsedOf(w, nowS)
+    const g = glyphOf(w)
+    const lines: Line[] = [{ text: truncate(`${g.g} ${w.role} ${w.folder}${dur === null ? '' : ` · ${formatDuration(dur)}`}`, cols), color: g.color, bold: true }]
+    if (w.titleKo) lines.push({ text: truncate(`지시: ${w.titleKo}`, cols) })
+    const cur = w.step !== null && w.steps.some(s => s.n === w.step) ? w.step : null
+    const steps = stepLines(w.steps, cur, false, cols)
+    const act: Line | null = w.now ? { text: truncate(`→ ${w.now}`, cols - 2), dim: true } : null
+    const at = cur === null ? -1 : w.steps.findIndex(s => s.n === cur)
+    lines.push(...(act && at >= 0 ? [...steps.slice(0, at + 1), { ...act, text: `  ${act.text}` }, ...steps.slice(at + 1)] : steps))
+    if (act && at < 0) lines.push(act)
+    return lines
+  }
+  const r = history.find(x => x.key === key)
+  if (!r) return null
   const ok = r.exit === 0
-  const parts = [r.exit === null ? 'exit ?' : `exit ${r.exit}`]
-  if (r.verify) parts.push(`verify ${r.verify}`)
-  const head = [ok ? '✓' : '✗', r.agent, r.folder, r.durS === null ? null : formatDuration(r.durS)].filter(x => x !== null).join(' ')
-  return { text: truncate(`${head} · ${parts.join(' · ')}`, cols - 2), color: ok ? 'green' : 'red', key: r.key, child: true }
+  const lines: Line[] = [{ text: truncate(`${ok ? '✓' : '✗'} ${r.agent} ${r.folder}${r.durS === null ? '' : ` · ${formatDuration(r.durS)}`}`, cols), color: ok ? 'green' : 'red', bold: true }]
+  if (r.titleKo) lines.push({ text: truncate(`지시: ${r.titleKo}`, cols) })
+  lines.push(...stepLines(r.steps, r.step, true, cols))
+  lines.push({ text: truncate(runExit(r), cols), color: ok ? 'green' : 'red' })
+  return lines
 }
 
-/**
- * The history lines that fit in `rows` rows: the history row, then (when it is open) one header per run,
- * then the step list of the one open run. Rows go by tier in that order; the output is in display order.
- */
-function historyLayout(history: readonly Run[], o: { expanded: readonly string[]; columns: number }, rows: number): Line[] {
-  if (history.length === 0 || rows <= 0) return []
-  const row: Line = { text: truncate(`최근 ${history.length}건`, o.columns), key: HISTORY_KEY }
-  if (!o.expanded.includes(HISTORY_KEY)) return [row]
-  const heads = history.map(r => ({ head: runHead(r, o.columns), steps: o.expanded.includes(r.key) ? stepRows(r, o.columns) : [] }))
-  const keep = new Set<Line>([row])
-  let budget = rows - 1
-  for (const h of heads) if (budget > 0) (keep.add(h.head), budget--)
-  for (const h of heads) for (const l of h.steps) if (budget > 0) (keep.add(l), budget--)
-  return [row, ...heads.flatMap(h => [h.head, ...h.steps])].filter(l => keep.has(l))
-}
+/** A stored selection as a key: the host keeps atoms across a reload, so any value of another shape is none. */
+export const asSelected = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
 
-/**
- * The band: the running workers (see workerLayout), then, in whatever rows are left, the history: one
- * `최근 N건` row and, once opened, the runs under it. History is the lowest tier, so a worker's header,
- * current step, 지시 and action line and every step row go before it. `history` is selectHistory's result.
- */
-export function layout(workers: Worker[], o: { expanded: readonly string[]; maxRows: number; columns: number; nowS: number; history?: readonly Run[] }): Layout {
-  const out = workerLayout(workers, o)
-  if (o.maxRows <= 0) return out
-  const hist = historyLayout(o.history ?? [], { expanded: o.expanded, columns: Math.max(10, o.columns) }, o.maxRows - out.lines.length)
-  return hist.length === 0 ? out : { lines: [...out.lines, ...hist], hidden: out.hidden }
+/** `sel` while it still names a listed worker or run, else null (the pane is back on the list). */
+export function pruneSelected(sel: unknown, workers: readonly Worker[], history: readonly Run[]): string | null {
+  const k = asSelected(sel)
+  return k !== null && (workers.some(w => w.key === k) || history.some(r => r.key === k)) ? k : null
 }
 
 export function failureLine(reason: string, columns: number): Line {
@@ -453,7 +399,7 @@ export function failureLine(reason: string, columns: number): Line {
  * `'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other'`):
  * - `retire`: the process ends (`prompt_input_exit` /exit, ctrl+c; `logout`; `other` -p finish or a signal).
  * - `continue`: the process goes on under a new session id and no `session.start` fires (`clear`, `resume`),
- *   so the loop keeps running and its state stays: `expandedKeys` survives, and the snapshot
+ *   so the loop keeps running and its state stays: the pane selection survives, and the snapshot
  *   survives so an old exit is not toasted again.
  * An unknown future reason continues: a timer of a process that is ending dies with it anyway.
  */
@@ -496,36 +442,3 @@ export async function findHarnessRoot(cwd: string, exists: (path: string) => Pro
   return (await exists(`${cwd.replace(/\/+$/, '')}/.harness/asks`)) ? cwd : null
 }
 
-/**
- * The expanded keys that still name something listed: a worker, the history row (while it has runs) and
- * a run inside an open history row.
- */
-export function pruneExpanded(keys: readonly string[], workers: readonly Worker[], history: readonly Run[] = []): string[] {
-  return keys.filter(k => {
-    if (k === HISTORY_KEY) return history.length > 0
-    if (isRunKey(k)) return keys.includes(HISTORY_KEY) && history.some(r => r.key === k)
-    return workers.some(w => w.key === k)
-  })
-}
-
-/**
- * `keys` after pressing `key`'s toggle. One item is open at a time: opening a worker or the history row
- * closes the rest; a run is a child of the history row, so opening one closes only another run.
- */
-export function toggleKey(keys: readonly string[], key: string): string[] {
-  if (isRunKey(key)) return keys.includes(key) ? [HISTORY_KEY] : [HISTORY_KEY, key]
-  return keys.includes(key) ? [] : [key]
-}
-
-/**
- * A stored `expanded` value as a key list: the host keeps atoms across a reload, so a value of any older
- * shape is read as none, and a value with several keys keeps the first (plus a run key right after the
- * history row's).
- */
-export function asKeys(v: unknown): string[] {
-  const keys = Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []
-  const first = keys[0]
-  if (first === undefined) return []
-  const second = keys[1]
-  return first === HISTORY_KEY && second !== undefined && isRunKey(second) ? [first, second] : [first]
-}

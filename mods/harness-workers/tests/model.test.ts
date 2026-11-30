@@ -8,12 +8,11 @@ import {
   failureLine,
   failureSnapshot,
   findHarnessRoot,
-  layout,
-  pruneExpanded,
-  toggleKey,
-  NARROW_COLS,
-  asKeys,
-  HISTORY_KEY,
+  asSelected,
+  paneDetail,
+  paneList,
+  pruneSelected,
+  summaryLine,
   parseStatus,
   selectHistory,
   selectWorkers,
@@ -50,10 +49,6 @@ function w(over: Partial<Worker> = {}): Worker {
 const STEPS = ['Read AGENTS.md', 'Add failing tests', 'Implement', 'Run the full tests'].map((text, i) => ({ n: i + 1, text, ko: null }))
 const snap = (...workers: Worker[]): Snapshot => ({ ok: true, workers, recent: [], generatedAt: NOW })
 const okSnap = (...workers: Worker[]) => snap(...workers) as Extract<Snapshot, { ok: true }>
-// Old-style `expanded: boolean` in the tests: true opens every worker, false none.
-const lay = (workers: Worker[], o: Omit<Parameters<typeof layout>[1], 'expanded'> & { expanded: boolean | string[] }) =>
-  layout(workers, { ...o, expanded: typeof o.expanded === 'boolean' ? (o.expanded ? workers.map(x => x.key) : []) : o.expanded })
-const texts = (workers: Worker[], o: { expanded: boolean | string[]; maxRows: number; columns?: number }) => lay(workers, { columns: 100, nowS: NOW, ...o }).lines.map(l => l.text)
 
 function doc(workers: unknown[], extra: Record<string, unknown> = {}): string {
   return JSON.stringify({ version: 1, generated_at: NOW, folders: [{ path: '/p', primary: true, lane: null, branch: 'main', workers }], ...extra })
@@ -105,169 +100,6 @@ test('select: only running workers, oldest first; a finished or dead one is not 
   expect(selectWorkers(okSnap(fresh, dead))).toEqual([])
 })
 
-test('collapsed rows: step, now, neither', () => {
-  const a = w({ step: 2, steps: STEPS, now: 'ignored while a step is known' })
-  const b = w({ role: 'analyst', folder: 'main', startedAt: NOW - 63, now: 'Read lib/harness-dash.sh' })
-  const c = w({ role: 'reviewer', folder: 'main', startedAt: NOW - 5 })
-  expect(texts([a, b, c], { expanded: false, maxRows: 10 })).toEqual([
-    '● implementer #305  4m12s · 2/4 Add failing tests',
-    '● analyst     main  1m03s · → Read lib/harness-dash.sh',
-    '● reviewer    main  5s',
-  ])
-})
-
-test('collapsed rows: finished ✓ ✗, exit, verify, verdict, duration', () => {
-  const ok = w({ role: 'reviewer', folder: '#301', state: 'exited', rc: 0, verdict: 'PASS', durationS: 220, startedAt: NOW - 230 })
-  const bad = w({ role: 'implementer', folder: '#301', state: 'exited', rc: 5, verify: 'fail', durationS: 61, startedAt: NOW - 70 })
-  const dead = w({ role: 'analyst', folder: '#301', state: 'dead', startedAt: null, elapsedS: null })
-  const out = texts([ok, bad, dead], { expanded: false, maxRows: 10 })
-  expect(out[0]).toBe('✓ reviewer    #301  3m40s · exit 0 · PASS')
-  expect(out[1]).toBe('✗ implementer #301  1m01s · exit 5 · verify fail')
-  expect(out[2]).toBe('✗ analyst     #301  dead')
-  const lines = lay([ok, bad], { expanded: false, maxRows: 10, columns: 100, nowS: NOW }).lines
-  expect(lines.map(l => l.color)).toEqual(['green', 'red'])
-})
-
-test('expanded: step list marks done, current with now, pending', () => {
-  const a = w({ step: 2, steps: STEPS, now: 'Run the dash suite' })
-  expect(texts([a], { expanded: true, maxRows: 10 })).toEqual([
-    '● implementer #305  4m12s · 23 turns · ctx 61k',
-    '  ✓ 1 Read AGENTS.md',
-    '  ▸ 2 Add failing tests',
-    '      → Run the dash suite',
-    '  · 3 Implement',
-    '  · 4 Run the full tests',
-  ])
-})
-
-test('expanded: no step shows only the now line; a stale step is shown as is', () => {
-  const a = w({ role: 'analyst', folder: 'main', startedAt: NOW - 63, turns: 6, ctx: 40000, now: 'Read lib/harness-dash.sh' })
-  expect(texts([a], { expanded: true, maxRows: 10 })).toEqual(['● analyst main  1m03s · 6 turns · ctx 40k', '  → Read lib/harness-dash.sh'])
-  const none = w({ turns: null, ctx: null })
-  expect(texts([none], { expanded: true, maxRows: 10 })).toEqual(['● implementer #305  4m12s'])
-  const stale = w({ step: 1, steps: STEPS, startedAt: NOW - 3000, turns: 300 })
-  expect(texts([stale], { expanded: true, maxRows: 10 })[1]).toBe('  ▸ 1 Read AGENTS.md')
-})
-
-test('maxRows overflow, collapsed: as many as fit then +N more', () => {
-  const ws = [1, 2, 3, 4, 5].map(i => w({ key: `k${i}`, role: `r${i}`, step: 1, steps: STEPS }))
-  const out = texts(ws, { expanded: false, maxRows: 3 })
-  expect(out.length).toBe(3)
-  expect(out[2]?.trim()).toBe('+3 more')
-  expect(texts(ws, { expanded: false, maxRows: 5 }).length).toBe(5)
-  expect(texts(ws, { expanded: false, maxRows: 4 }).slice(-1)[0]?.trim()).toBe('+2 more')
-  expect(texts(ws, { expanded: false, maxRows: 0 })).toEqual([])
-  expect(texts(ws, { expanded: false, maxRows: 1 }).length).toBe(1)
-})
-
-test('maxRows overflow, expanded: current step and its action line of each worker beat done and pending steps', () => {
-  const a = w({ key: 'a', role: 'implementer', step: 3, steps: STEPS, now: 'X' })
-  const b = w({ key: 'b', role: 'analyst', step: 2, steps: STEPS, now: 'Y' })
-  // 2 workers x (header + current step + action line) = 6 rows: nothing else fits
-  const six = texts([a, b], { expanded: true, maxRows: 6 })
-  expect(six.length).toBe(6)
-  expect(six.filter(t => t.includes('▸')).length).toBe(2)
-  expect(six.filter(t => t.includes('→')).length).toBe(2)
-  expect(six.some(t => t.includes('✓') || t.includes('·  '))).toBe(false)
-  // a seventh and eighth row go to the steps nearest the current one, one per worker
-  const eight = texts([a, b], { expanded: true, maxRows: 8 })
-  expect(eight.length).toBe(8)
-  expect(eight.filter(t => t.includes('▸')).length).toBe(2)
-  // all three headers fit, so all three are shown, each with its current step first
-  const c = w({ key: 'c', role: 'reviewer', step: 1, steps: STEPS })
-  const seven = texts([a, b, c], { expanded: true, maxRows: 7 })
-  expect(seven.length).toBe(7)
-  expect(seven.filter(t => /^[●✓✗]/.test(t)).length).toBe(3)
-  expect(seven.filter(t => t.includes('▸')).length).toBe(3)
-  // headers that do not all fit: as many as fit beside `+N more`
-  const d = w({ key: 'd', role: 'x', step: 1, steps: STEPS })
-  const four = texts([a, b, c, d], { expanded: true, maxRows: 3 })
-  expect(four.length).toBe(3)
-  expect(four.filter(t => /^[●✓✗]/.test(t)).length).toBe(2)
-  expect(four[2]?.trim()).toBe('+2 more')
-  // order of lines stays the order of steps, the action line stays under its step
-  const ordered = texts([a], { expanded: true, maxRows: 5 })
-  expect(ordered.slice(1).map(t => t.trim().slice(0, 3))).toEqual(['✓ 2', '▸ 3', '→ X', '· 4'])
-})
-
-const KO_STEPS = [
-  { n: 1, text: 'Read the mod code', ko: 'mod 코드와 계약 읽기' },
-  { n: 2, text: 'Add failing tests', ko: '실패하는 테스트 추가' },
-  { n: 3, text: 'No Korean name', ko: null },
-  { n: 4, text: 'Run all tests', ko: '전체 테스트 실행' },
-]
-
-test('Korean: collapsed row uses the step ko, else the English text', () => {
-  const a = w({ step: 2, steps: KO_STEPS, titleKo: 'band에 한글 지시' })
-  expect(texts([a], { expanded: false, maxRows: 5 })).toEqual(['● implementer #305  4m12s · 2/4 실패하는 테스트 추가'])
-  const b = w({ step: 3, steps: KO_STEPS })
-  expect(texts([b], { expanded: false, maxRows: 5 })).toEqual(['● implementer #305  4m12s · 3/4 No Korean name'])
-})
-
-test('Korean: expanded shows 지시 first, ko names, the action line under the current step', () => {
-  const a = w({ step: 2, steps: KO_STEPS, titleKo: 'band에 한글 지시와 단계 표시', now: 'Run the dash suite' })
-  expect(texts([a], { expanded: true, maxRows: 10 })).toEqual([
-    '● implementer #305  4m12s · 23 turns · ctx 61k',
-    '  지시: band에 한글 지시와 단계 표시',
-    '  ✓ 1 mod 코드와 계약 읽기',
-    '  ▸ 2 실패하는 테스트 추가',
-    '      → Run the dash suite',
-    '  · 3 No Korean name',
-    '  · 4 전체 테스트 실행',
-  ])
-  // no step known: 지시 line, then the action line
-  const n = w({ titleKo: '한글 지시', now: 'Read it' })
-  expect(texts([n], { expanded: true, maxRows: 10 })).toEqual(['● implementer #305  4m12s · 23 turns · ctx 61k', '  지시: 한글 지시', '  → Read it'])
-  // without a title or ko the layout is the old one
-  const plain = w({ step: 1, steps: STEPS })
-  expect(texts([plain], { expanded: true, maxRows: 10 }).some(t => t.includes('지시'))).toBe(false)
-})
-
-test('Korean: the 지시 line counts toward maxRows and is cut by cells', () => {
-  const a = w({ key: 'a', step: 2, steps: KO_STEPS, titleKo: '아주 긴 한글 지시 문장입니다 정말로 매우 깁니다', now: 'X' })
-  const b = w({ key: 'b', role: 'analyst', step: 1, steps: KO_STEPS, titleKo: '두 번째' })
-  // both headers and both current steps come first, the 지시 line of a takes the fifth row
-  const out = texts([a, b], { expanded: true, maxRows: 5 })
-  expect(out.length).toBe(5)
-  expect(out[1]).toContain('지시:')
-  expect(out.filter(t => /^[●✓✗]/.test(t)).length).toBe(2)
-  expect(out.filter(t => t.includes('지시')).length).toBe(1)
-  for (const cols of [12, 20, 30]) {
-    const lines = lay([a], { expanded: true, maxRows: 10, columns: cols, nowS: NOW }).lines
-    for (const l of lines) expect(width(l.text)).toBeLessThanOrEqual(cols)
-  }
-  const cut = lay([a], { expanded: true, maxRows: 10, columns: 20, nowS: NOW }).lines[1]?.text ?? ''
-  expect(cut.endsWith('…')).toBe(true)
-})
-
-test('row priority when maxRows is short: header, current step, 지시, action line, other steps', () => {
-  const a = w({ key: 'a', step: 2, steps: KO_STEPS, titleKo: '한글 지시', now: 'Run it' })
-  const b = w({ key: 'b', role: 'analyst', folder: '#7', step: 1, steps: KO_STEPS, titleKo: '둘째 지시', now: 'Read it' })
-  const head = '● implementer #305  4m12s · 23 turns · ctx 61k'
-  expect(texts([a], { expanded: true, maxRows: 2 })).toEqual([head, '  ▸ 2 실패하는 테스트 추가'])
-  expect(texts([a], { expanded: true, maxRows: 3 })).toEqual([head, '  지시: 한글 지시', '  ▸ 2 실패하는 테스트 추가'])
-  expect(texts([a], { expanded: true, maxRows: 4 })).toEqual([head, '  지시: 한글 지시', '  ▸ 2 실패하는 테스트 추가', '      → Run it'])
-  // both headers come before any 지시 line
-  const two = texts([a, b], { expanded: true, maxRows: 3 })
-  expect(two.length).toBe(3)
-  expect(two[0]).toBe('● implementer #305  4m12s · 23 turns · ctx 61k')
-  expect(two[1]).toBe('  ▸ 2 실패하는 테스트 추가')
-  expect(two[2]?.startsWith('● analyst')).toBe(true)
-  expect(two.some(t => t.includes('지시'))).toBe(false)
-})
-
-test('narrow: a long folder tag is dropped before elapsed is lost', () => {
-  const a = w({ folder: 'my-very-long-lane-directory-name', step: 1, steps: [{ n: 1, text: 'Read the code', ko: null }] })
-  for (const expanded of [false, true]) {
-    for (const cols of [30, 40, 50]) {
-      const h = lay([a], { expanded, maxRows: 5, columns: cols, nowS: NOW }).lines[0]?.text ?? ''
-      expect(width(h)).toBeLessThanOrEqual(cols)
-      expect(h).toContain('4m12s')
-    }
-  }
-  expect(texts([a], { expanded: false, maxRows: 5, columns: 30 })).toEqual(['● impl 4m12s 1/1 Read the code'])
-})
-
 test('parseStatus reads title_ko and steps[].ko; absent or empty is null', () => {
   const s = parseStatus(doc([
     { role: 'a', state: 'running', title_ko: '지시 문장', steps: [{ n: 1, text: 'x', ko: '하나' }, { n: 2, text: 'y', ko: null }, { n: 3, text: 'z' }, { n: 4, text: 'q', ko: '  ' }] },
@@ -287,11 +119,6 @@ test('truncation counts wide Korean characters as two cells', () => {
   expect(truncate('가나다라마', 6)).toBe('가나…')
   expect(truncate('가나다라마', 10)).toBe('가나다라마')
   expect(truncate('abcdef', 4)).toBe('abc…')
-  const a = w({ step: 1, steps: [{ n: 1, text: '한국어로 된 아주 긴 단계 이름입니다 정말로 깁니다', ko: null }] })
-  const line = texts([a], { expanded: false, maxRows: 5, columns: 40 })[0]
-  expect(width(line ?? "")).toBeLessThanOrEqual(40)
-  expect(line?.includes('4m12s')).toBe(true) // the duration survives the cut
-  expect(line?.endsWith('…')).toBe(true)
   const fail = failureLine('매우 긴 사유 '.repeat(20), 30)
   expect(width(fail.text)).toBeLessThanOrEqual(30)
 })
@@ -339,32 +166,6 @@ test('anyRunning', () => {
   expect(anyRunning(snap(w()))).toBe(true)
 })
 
-test('layout never returns more rows than maxRows', () => {
-  const many = Array.from({ length: 6 }, (_, i) => w({ key: `/p|r${i}`, role: `r${i}`, step: 2, steps: STEPS, now: 'editing' }))
-  for (const workers of [[many[0]!], many]) {
-    for (const maxRows of [1, 2]) {
-      for (const expanded of [false, true]) {
-        const out = lay(workers, { expanded, maxRows, columns: 80, nowS: NOW })
-        expect(out.lines.length <= maxRows).toBe(true)
-        expect(out.lines.length >= 1).toBe(true)
-      }
-    }
-  }
-  // a hidden worker with maxRows >= 2: the last row says how many
-  for (const expanded of [false, true]) {
-    for (const maxRows of [2, 3]) {
-      const out = lay(many, { expanded, maxRows, columns: 80, nowS: NOW })
-      expect(out.lines.length).toBe(maxRows)
-      expect(out.lines[maxRows - 1]!.text.trim()).toBe(`+${out.hidden} more`)
-      expect(out.hidden >= 1).toBe(true)
-    }
-  }
-  const two = lay(many, { expanded: true, maxRows: 2, columns: 80, nowS: NOW })
-  expect(two.lines.map(l => l.text.trim()).slice(1)).toEqual(['+5 more'])
-  const one = lay([many[0]!], { expanded: true, maxRows: 1, columns: 80, nowS: NOW })
-  expect(one.lines.length).toBe(1)
-})
-
 test('clean strips whole escape sequences and control characters', () => {
   expect(clean('a\x1b[31mred\x1b[0m')).toBe('ared')
   expect(clean('x\x1b]0;title\x07y')).toBe('xy')
@@ -410,104 +211,6 @@ test('harness root: nearest ancestor with .harness/asks, up to .git inclusive', 
 
 // ---------- narrow terminals ----------
 
-test('narrow: the wide form keeps full role names, aligned, at 80 columns', () => {
-  const a = w({ step: 2, steps: KO_STEPS })
-  const b = w({ key: 'b', role: 'analyst', folder: 'main', now: 'Read lib/harness-dash.sh', startedAt: NOW - 63 })
-  expect(texts([a, b], { expanded: false, maxRows: 5, columns: 80 })).toEqual([
-    '● implementer #305  4m12s · 2/4 실패하는 테스트 추가',
-    '● analyst     main  1m03s · → Read lib/harness-dash.sh',
-  ])
-})
-
-test('narrow: short roles, single spaces; the end of the step name goes first', () => {
-  const a = w({ step: 2, steps: KO_STEPS, folder: '#331', now: 'Run the dash suite' })
-  expect(texts([a], { expanded: false, maxRows: 5, columns: 30 })).toEqual(['● impl #331 4m12s 2/4 실패하…'])
-  expect(texts([a], { expanded: false, maxRows: 5, columns: 40 })).toEqual(['● impl #331 4m12s 2/4 실패하는 테스트 …'])
-  const long = w({ step: 1, folder: '#331', steps: [{ n: 1, text: 'A very long English step name that cannot fit', ko: null }] })
-  expect(texts([long], { expanded: false, maxRows: 5, columns: 40 })).toEqual(['● impl #331 4m12s 1/1 A very long Engli…'])
-})
-
-test('narrow: main tag is dropped before the step name is cut, #N stays', () => {
-  const a = w({ role: 'analyst', folder: 'main', step: 1, steps: [{ n: 1, text: 'Read the code', ko: null }] })
-  expect(texts([a], { expanded: false, maxRows: 5, columns: 24 })).toEqual(['● anl 4m12s 1/1 Read th…'])
-  const b = w({ role: 'reviewer', folder: '#7', step: 1, steps: [{ n: 1, text: 'Read the code', ko: null }] })
-  expect(texts([b], { expanded: false, maxRows: 5, columns: 24 })[0]).toBe('● rev #7 4m12s 1/1 Read…')
-})
-
-test('narrow: expanded header drops ctx, then turns', () => {
-  const a = w({ folder: '#331' })
-  expect(texts([a], { expanded: true, maxRows: 5, columns: 80 })).toEqual(['● implementer #331  4m12s · 23 turns · ctx 61k'])
-  expect(texts([a], { expanded: true, maxRows: 5, columns: 40 })).toEqual(['● impl #331 4m12s 23 turns ctx 61k'])
-  expect(texts([a], { expanded: true, maxRows: 5, columns: 30 })).toEqual(['● impl #331 4m12s 23 turns'])
-  expect(texts([a], { expanded: true, maxRows: 5, columns: 22 })).toEqual(['● impl #331 4m12s'])
-})
-
-test('narrow: action line is indented 6 when wide, 2 below NARROW_COLS', () => {
-  const a = w({ step: 2, steps: KO_STEPS, folder: '#331', now: 'Run the dash suite' })
-  expect(texts([a], { expanded: true, maxRows: 10, columns: 80 })[3]).toBe('      → Run the dash suite')
-  expect(texts([a], { expanded: true, maxRows: 10, columns: NARROW_COLS })[3]).toBe('      → Run the dash suite')
-  expect(texts([a], { expanded: true, maxRows: 10, columns: NARROW_COLS - 1 })[3]).toBe('  → Run the dash suite')
-})
-
-test('narrow: at 80, 60, 40 and 30 columns no line is wider than the width and elapsed stays', () => {
-  const korean = w({ step: 2, steps: KO_STEPS, titleKo: '아주 긴 한글 지시 문장입니다 정말로 매우 깁니다', folder: '#331', now: '한글이 섞인 아주 긴 동작 Run the whole dash suite now' })
-  const english = w({ key: 'e', role: 'reviewer', folder: 'main', step: 3, steps: [{ n: 1, text: 'a', ko: null }, { n: 2, text: 'b', ko: null }, { n: 3, text: 'A long English step name for the width test', ko: null }], now: 'Reading a long file path lib/harness-dash.sh', startedAt: NOW - 3700 })
-  const done = w({ key: 'd', role: 'analyst', folder: '#12', state: 'exited', rc: 1, verify: 'fail', verdict: 'FAIL', durationS: 75, startedAt: NOW - 90 })
-  const samples: Record<string, string[]> = {}
-  for (const cols of [80, 60, 40, 30]) {
-    for (const expanded of [false, true]) {
-      const lines = lay([korean, english, done], { expanded, maxRows: 30, columns: cols, nowS: NOW }).lines.map(l => l.text)
-      samples[`${cols}${expanded ? 'x' : 'c'}`] = lines
-      for (const t of lines) expect(width(t)).toBeLessThanOrEqual(cols)
-      // the exact elapsed token of each head is present
-      const heads = lines.filter(t => /^[●✓✗]/.test(t))
-      expect(heads.length).toBe(3)
-      ;['4m12s', '1h01m', '1m15s'].forEach((tok, i) => expect(heads[i]).toContain(tok))
-    }
-  }
-  // elapsed text of each worker is visible in every head at 30 columns, Korean step names are cut with …
-  const heads30 = samples['30c']!
-  expect(heads30[0]).toContain('4m12s')
-  expect(heads30[1]).toContain('1h01m')
-  expect(heads30[2]).toContain('1m15s')
-  // collapsed heads at 60/40/30 are the compact form, written out by hand from the rules: short role, one space
-  // between fields, the `main` tag dropped when the line is too wide (`#N` stays), the end cut with `…` to fit
-  const WIDE: Record<number, string[]> = {
-    60: ['● impl #331 4m12s 2/4 실패하는 테스트 추가', '● rev 1h01m 3/3 A long English step name for the width test', '✗ anl #12 1m15s exit 1 verify fail FAIL'],
-    40: ['● impl #331 4m12s 2/4 실패하는 테스트 …', '● rev 1h01m 3/3 A long English step nam…', '✗ anl #12 1m15s exit 1 verify fail FAIL'],
-    30: ['● impl #331 4m12s 2/4 실패하…', '● rev 1h01m 3/3 A long Englis…', '✗ anl #12 1m15s exit 1 verify…'],
-  }
-  for (const cols of [60, 40, 30]) expect(samples[`${cols}c`]).toEqual(WIDE[cols])
-  expect(samples['60c']![0]?.endsWith('…')).toBe(false)
-  expect(samples['30c']![0]?.endsWith('…')).toBe(true)
-  expect(samples['30x']!.some(t => t.endsWith('…'))).toBe(true)
-  expect(samples['80c']![0]).toBe('● implementer #331  4m12s · 2/4 실패하는 테스트 추가')
-})
-
-test('per-worker expand: only the listed keys open their step list', () => {
-  const a = w({ key: 'a', role: 'implementer', step: 2, steps: STEPS, now: 'X' })
-  const b = w({ key: 'b', role: 'analyst', step: 2, steps: STEPS, now: 'Y' })
-  const c = w({ key: 'c', role: 'reviewer', step: 2, steps: STEPS, now: 'Z' })
-  const out = lay([a, b, c], { expanded: ['b'], maxRows: 30, columns: 100, nowS: NOW }).lines
-  const heads = out.filter(l => l.key !== undefined).map(l => l.key)
-  expect(heads).toEqual(['a', 'b', 'c']) // every header carries its worker key, no other line does
-  expect(out.filter(l => l.key === undefined && l.text.includes('→')).map(l => l.text.trim())).toEqual(['→ Y']) // only B shows steps and its action
-  expect(out.length).toBe(3 + 5) // B: header, four steps, action line; A and C: one header each
-  expect(lay([a, b, c], { expanded: [], maxRows: 30, columns: 100, nowS: NOW }).lines.length).toBe(3)
-  expect(lay([a, b, c], { expanded: ['a', 'c'], maxRows: 30, columns: 100, nowS: NOW }).lines.filter(l => l.text.includes('→')).length).toBe(2)
-})
-
-test('expanded keys: toggle flips one key, prune drops workers that are gone', () => {
-  expect(toggleKey([], 'a')).toEqual(['a'])
-  expect(toggleKey(['a'], 'a')).toEqual([])
-  expect(toggleKey(['a'], 'b')).toEqual(['b']) // one at a time: B opens, A closes
-  const keep = w({ key: 'keep' })
-  expect(pruneExpanded(['keep', 'gone'], [keep])).toEqual(['keep'])
-  expect(pruneExpanded([], [keep])).toEqual([])
-})
-
-// ---------- history (#338) ----------
-
 const TS = (ago: number) => new Date((NOW - ago) * 1000).toISOString().replace('.000Z', 'Z')
 const RS = [{ n: 1, text: 'Read it', ko: '읽기' }, { n: 2, text: 'Do it', ko: null }, { n: 3, text: 'Ship', ko: null }]
 function run(ago: number, over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -515,7 +218,6 @@ function run(ago: number, over: Record<string, unknown> = {}): Record<string, un
 }
 const withRecent = (recent: unknown) => parseStatus(doc([], { recent })) as Extract<Snapshot, { ok: true }>
 const hist = (recent: unknown[], nowS = NOW): Run[] => selectHistory(withRecent(recent), nowS)
-const histLay = (history: Run[], expanded: string[], maxRows = 20, workers: Worker[] = []) => layout(workers, { expanded, maxRows, columns: 100, nowS: NOW, history }).lines
 
 test('history: parse reads recent; absent, not an array or malformed items are no history and never an error', () => {
   expect(withRecent([run(60)]).recent.length).toBe(1)
@@ -538,105 +240,134 @@ test('history: only runs within 2 h, newest first, at most 3', () => {
   expect(hist([])).toEqual([])
 })
 
-test('history row: collapsed it is one `최근 N건` toggle row after the workers; closed there are no run rows', () => {
-  const runs = hist([run(60), run(120)])
-  const worker = w({ key: 'a', role: 'analyst', step: 2, steps: STEPS, now: 'X' })
-  const lines = histLay(runs, [], 20, [worker])
-  expect(lines.length).toBe(2)
-  expect(lines[1]).toMatchObject({ text: '최근 2건', key: HISTORY_KEY })
-  expect(histLay([], [])).toEqual([])
-  expect(histLay(runs, []).map(l => l.text)).toEqual(['최근 2건'])
+
+// ---------- the band: one summary line ----------
+
+const line = (workers: Worker[], history: Run[], cols: number): string => summaryLine(workers, history, cols).map(p => p.text).join('')
+const four = [
+  w({ key: 'a', role: 'implementer', folder: '#341', step: 4, steps: Array.from({ length: 9 }, (_, i) => ({ n: i + 1, text: `s${i}`, ko: null })) }),
+  w({ key: 'b', role: 'analyst', folder: 'main', step: 1, steps: STEPS }),
+  w({ key: 'c', role: 'implementer', folder: 'main', step: 1, steps: STEPS }),
+  w({ key: 'd', role: 'reviewer', folder: 'main', step: 1, steps: STEPS }),
+]
+const three = four.filter(x => x.key !== 'c')
+const H2 = hist([run(60), run(120)])
+
+test('band: full line at 80 columns, short roles, #N only for a work folder, colours', () => {
+  expect(line(three, H2, 80)).toBe('● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · 최근 2 · /workers')
+  const parts = summaryLine(three, H2, 80)
+  expect(parts[0]).toEqual({ text: '●', color: 'blue' })
+  expect(parts.find(p => p.text === ' #341')?.dim).toBe(true)
+  expect(parts.find(p => p.text === '/workers')?.dim).toBe(true)
+  expect(parts.find(p => p.text === ' 3 running')?.dim).toBeUndefined()
+  expect(parts.some(p => p.text.includes('main'))).toBe(false)
 })
 
-test('history open: one header per run, newest first, ✓ for exit 0 and ✗ otherwise, folder as recent gives it', () => {
-  const runs = hist([run(60, { agent: 'implementer', folder: '#21', exit: 5, verify: 'fail', dur_s: 400 }), run(120, { dur_s: 220 })])
-  const lines = histLay(runs, [HISTORY_KEY])
-  expect(lines.map(l => l.text)).toEqual(['최근 2건', '✗ implementer #21 6m40s · exit 5 · verify fail', '✓ reviewer main 3m40s · exit 0'])
-  expect(lines[1]).toMatchObject({ color: 'red', key: runs[0]!.key, child: true })
-  expect(lines[2]).toMatchObject({ color: 'green', key: runs[1]!.key })
-  // a running worker in the same folder is not matched to a run (#345): both stay as they are
-  const lane = w({ key: '/x|implementer', folder: '#21' })
-  const both = histLay(runs, [HISTORY_KEY], 20, [lane]).map(l => l.text)
-  expect(both.filter(t => t.includes('#21')).length).toBe(2)
+test('band: one worker, with and without a known step', () => {
+  expect(line([four[0]!], [], 80)).toBe('● 1 running · impl #341 4/9 · /workers')
+  expect(line([w({ folder: 'main', step: null })], [], 80)).toBe('● 1 running · impl · /workers')
 })
 
-test('history run toggle: its steps show, ✓ up to the reached step and · after; empty steps show none', () => {
-  const runs = hist([run(60, { steps: RS, step: 2 }), run(120, { steps: RS, step: null }), run(180)])
-  const open = histLay(runs, [HISTORY_KEY, runs[0]!.key])
-  expect(open.map(l => l.text.trim())).toEqual(['최근 3건', expect.stringContaining('reviewer'), '✓ 1 읽기', '✓ 2 Do it', '· 3 Ship', expect.stringContaining('reviewer'), expect.stringContaining('reviewer')])
-  expect(open.filter(l => l.child && l.key === undefined).map(l => l.dim)).toEqual([false, false, true])
-  const none = histLay(runs, [HISTORY_KEY, runs[1]!.key]).map(l => l.text.trim())
-  expect(none.filter(t => /^[✓·] \d/.test(t))).toEqual(['· 1 읽기', '· 2 Do it', '· 3 Ship'])
-  expect(histLay(runs, [HISTORY_KEY, runs[2]!.key]).length).toBe(4) // empty steps: no list
-})
-
-test('history is the lowest tier: 3 running workers at maxRows 8 keep every header, history goes first', () => {
-  const ws = ['a', 'b', 'c'].map(k => w({ key: `/p|${k}`, role: k, step: 2, steps: STEPS, now: `do ${k}`, titleKo: `지시 ${k}` }))
-  const runs = hist([run(60), run(120)])
-  for (const expanded of [[], ['/p|a'], [HISTORY_KEY]]) {
-    for (const maxRows of [3, 4, 5, 6, 7, 8]) {
-      const base = layout(ws, { expanded: expanded.filter(k => k !== HISTORY_KEY), maxRows, columns: 100, nowS: NOW }).lines
-      const out = layout(ws, { expanded, maxRows, columns: 100, nowS: NOW, history: runs }).lines
-      expect(out.length).toBeLessThanOrEqual(maxRows)
-      expect(out.filter(l => l.key?.startsWith('/p|')).length).toBe(3)
-      // the worker lines are exactly the ones drawn without history: history only takes rows they left
-      expect(out.slice(0, base.length).map(l => l.text)).toEqual(base.map(l => l.text))
+test('band: 4 workers at 80, 60 and 40 columns never exceed the width (display cells)', () => {
+  for (const h of [[], H2]) {
+    for (const cols of [80, 60, 40, 30, 20, 10]) {
+      expect(width(line(four, h, cols))).toBeLessThanOrEqual(cols)
+      expect(width(line(three, h, cols))).toBeLessThanOrEqual(cols)
     }
   }
-  // all three expanded-tier lines (cur, 지시, act) of the one open worker survive before any history row
-  const tight = layout(ws, { expanded: ['/p|a'], maxRows: 8, columns: 100, nowS: NOW, history: runs }).lines.map(l => l.text.trim())
-  expect(tight.some(t => t.startsWith('지시: 지시 a'))).toBe(true)
-  expect(tight.includes('→ do a')).toBe(true)
-  expect(tight.some(t => t.startsWith('최근'))).toBe(false)
-  // when every worker row fits, the history row takes what is left
-  const roomy = layout(ws, { expanded: [], maxRows: 4, columns: 100, nowS: NOW, history: runs }).lines.map(l => l.text.trim())
-  expect(roomy.length).toBe(4)
-  expect(roomy[3]).toBe('최근 2건')
-  // the +N more rule still holds: workers hidden, no history
-  const many = Array.from({ length: 6 }, (_, i) => w({ key: `/p|r${i}`, role: `r${i}` }))
-  const hidden = layout(many, { expanded: [], maxRows: 4, columns: 100, nowS: NOW, history: runs }).lines.map(l => l.text.trim())
-  expect(hidden).toEqual([expect.stringContaining('r0'), expect.stringContaining('r1'), expect.stringContaining('r2'), '+3 more'])
+  expect(line(four, H2, 80)).toBe('● 4 running · impl #341 4/9 · anl 1/4 · impl 1/4 · rev 1/4 · 최근 2 · /workers')
+  expect(line(four, [], 60)).toBe('● 4 running · impl #341 4/9 · anl 1/4 · impl 1/4 · rev 1/4')
+  expect(line(four, H2, 40)).toBe('● 4 running · impl #341 4/9 · anl 1/4 +2')
 })
 
-test('history never exceeds maxRows, with or without workers', () => {
-  const runs = hist([run(60, { steps: RS, step: 1 }), run(120, { steps: RS, step: 1 }), run(180, { steps: RS, step: 1 })])
-  for (const maxRows of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const lines = histLay(runs, [HISTORY_KEY, runs[0]!.key], maxRows)
-    expect(lines.length).toBeLessThanOrEqual(maxRows)
-    expect(lines[0]!.key).toBe(HISTORY_KEY)
-  }
-  expect(histLay(runs, [HISTORY_KEY], 0)).toEqual([])
+test('band: 최근 N is dropped before any worker is folded', () => {
+  const full = line(three, H2, 80)
+  const noRecent = '● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · /workers'
+  expect(width(full)).toBeGreaterThan(width(noRecent))
+  expect(line(three, H2, width(full) - 1)).toBe(noRecent) // one cell short: only 최근 goes
+  expect(line(three, H2, width(noRecent))).toBe(noRecent)
+  expect(line(three, H2, width(noRecent) - 1)).toBe('● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4') // then the hint
+  const noHint = '● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4'
+  expect(line(three, H2, width(noHint) - 1)).toBe('● 3 running · impl #341 4/9 · anl 1/4 +1') // only then a worker folds
 })
 
-test('one at a time: opening B closes A; a run is a child of the history row', () => {
-  const r1 = hist([run(60)])[0]!.key
-  const r2 = hist([run(120)])[0]!.key
-  expect(toggleKey(['/p|a'], '/p|b')).toEqual(['/p|b'])
-  expect(toggleKey([HISTORY_KEY], '/p|b')).toEqual(['/p|b']) // a worker closes the history
-  expect(toggleKey(['/p|a'], HISTORY_KEY)).toEqual([HISTORY_KEY]) // the history row closes a worker
-  expect(toggleKey([HISTORY_KEY], HISTORY_KEY)).toEqual([])
-  expect(toggleKey([HISTORY_KEY, r1], HISTORY_KEY)).toEqual([]) // closing the history closes its run
-  expect(toggleKey([HISTORY_KEY], r1)).toEqual([HISTORY_KEY, r1])
-  expect(toggleKey([HISTORY_KEY, r1], r2)).toEqual([HISTORY_KEY, r2]) // another run replaces it
-  expect(toggleKey([HISTORY_KEY, r1], r1)).toEqual([HISTORY_KEY])
-  expect(toggleKey(['/p|a'], r1)).toEqual([HISTORY_KEY, r1]) // opening a run closes a worker
+test('band: +N folds trailing workers, the head alone is the last step, then the end is cut', () => {
+  expect(line(four, [], 36)).toBe('● 4 running · impl #341 4/9 +3')
+  expect(line(four, [], 20)).toBe('● 4 running')
+  expect(line(four, [], 10)).toBe('● 4 runni…')
 })
 
-test('stored value: a list of several keys keeps the first; a run stays only right after the history row', () => {
-  const r1 = '2026-11-29T05:00:00Z|reviewer|main'
-  expect(asKeys(['/p|a', '/p|b', '/p|c'])).toEqual(['/p|a'])
-  expect(asKeys([5, '/p|b', '/p|c'])).toEqual(['/p|b'])
-  expect(asKeys([HISTORY_KEY, r1, '/p|a'])).toEqual([HISTORY_KEY, r1])
-  expect(asKeys([HISTORY_KEY, '/p|a'])).toEqual([HISTORY_KEY])
-  expect(asKeys(['/p|a', r1])).toEqual(['/p|a'])
-  for (const v of [true, 'x', null, {}, []]) expect(asKeys(v)).toEqual([])
+test('band: history only is one line, `최근 N · /workers`, then `최근 N`', () => {
+  expect(line([], H2, 80)).toBe('최근 2 · /workers')
+  expect(line([], H2, 8)).toBe('최근 2')
+  expect(line([], H2, 5)).toBe('최근…') // truncated by cells, never wider
+  expect(width(line([], H2, 5))).toBeLessThanOrEqual(5)
 })
 
-test('prune: history keys go with their rows', () => {
-  const runs = hist([run(60)])
-  const k = runs[0]!.key
-  expect(pruneExpanded([HISTORY_KEY, k], [], runs)).toEqual([HISTORY_KEY, k])
-  expect(pruneExpanded([HISTORY_KEY, k], [], [])).toEqual([])
-  expect(pruneExpanded([HISTORY_KEY, k], [], hist([run(120)]))).toEqual([HISTORY_KEY])
-  expect(pruneExpanded([k], [], runs)).toEqual([]) // a run without its open history row
+test('band: nothing running and no recent run draws nothing', () => {
+  expect(summaryLine([], [], 80)).toEqual([])
+})
+
+// ---------- the /workers pane ----------
+
+const RUNNING = w({ key: 'run1', role: 'implementer', folder: '#341', titleKo: '밴드 요약 구현', now: 'edit model.ts', step: 2, steps: [{ n: 1, text: 'Read', ko: '읽기' }, { n: 2, text: 'Implement', ko: null }, { n: 3, text: 'Test', ko: null }], startedAt: NOW - 125, elapsedS: 125 })
+const PAST = hist([run(60, { agent: 'reviewer', folder: '#21', exit: 1, verify: 'fail', dur_s: 90, steps: RS, step: 2, title_ko: '검토' })])[0]!
+
+test('pane list: running first, then recent, numbered from 1, labels carry the state', () => {
+  const l = paneList([RUNNING], [PAST], NOW, 80)
+  expect(l.items.map(i => i.n)).toEqual([1, 2])
+  expect(l.items.map(i => i.recent)).toEqual([false, true])
+  expect(l.items[0]).toMatchObject({ key: 'run1', label: '● implementer #341 · 2m05s · 2/3 Implement' })
+  expect(l.items[1]!.label).toBe('✗ reviewer #21 · 1m30s · exit 1 · verify fail')
+  expect(l).toMatchObject({ more: 0, running: 1, recent: 1 })
+})
+
+test('pane list: at most 9 items, `more` counts the rest, labels are cut to the width', () => {
+  const many = Array.from({ length: 8 }, (_, i) => w({ key: `k${i}`, folder: 'main' }))
+  const l = paneList(many, hist([run(10), run(20), run(30)]), NOW, 80)
+  expect(l.items.map(i => i.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+  expect(l).toMatchObject({ more: 2, running: 8, recent: 3 })
+  const narrow = paneList([RUNNING], [], NOW, 20)
+  expect(width(narrow.items[0]!.label)).toBeLessThanOrEqual(17)
+  expect(paneList([], [], NOW, 80)).toEqual({ items: [], more: 0, running: 0, recent: 0 })
+})
+
+test('pane detail: a running worker shows header, 지시, step marks and the action under the current step', () => {
+  const d = paneDetail('run1', [RUNNING], [], NOW, 80)!
+  expect(d.map(l => l.text)).toEqual(['● implementer #341 · 2m05s', '지시: 밴드 요약 구현', '✓ 1 읽기', '▸ 2 Implement', '  → edit model.ts', '· 3 Test'])
+  expect(d[0]).toMatchObject({ bold: true, color: 'blue' })
+  expect(d[2]).toMatchObject({ color: 'green' })
+  expect(d[3]).toMatchObject({ bold: true })
+  expect(d[5]).toMatchObject({ dim: true })
+})
+
+test('pane detail: no known step puts the action last; no steps and no action is just the header', () => {
+  const a = paneDetail('x', [w({ key: 'x', folder: 'main', now: 'waiting', steps: STEPS, step: null })], [], NOW, 80)!
+  expect(a.map(l => l.text).slice(-2)).toEqual(['· 4 Run the full tests', '→ waiting'])
+  const b = paneDetail('x', [w({ key: 'x', folder: 'main' })], [], NOW, 80)!
+  expect(b.length).toBe(1)
+})
+
+test('pane detail: a finished run shows its steps up to the reached one, exit code and verify', () => {
+  const d = paneDetail(PAST.key, [], [PAST], NOW, 80)!
+  expect(d.map(l => l.text)).toEqual(['✗ reviewer #21 · 1m30s', '지시: 검토', '✓ 1 읽기', '✓ 2 Do it', '· 3 Ship', 'exit 1 · verify fail'])
+  expect(d[0]).toMatchObject({ color: 'red' })
+  const ok = hist([run(60, { exit: 0, steps: [] })])[0]!
+  expect(paneDetail(ok.key, [], [ok], NOW, 80)!.map(l => l.text)).toEqual(['✓ reviewer main · 3m40s', 'exit 0'])
+})
+
+test('pane detail: lines are cut to the width; a gone or empty key is null', () => {
+  const d = paneDetail('run1', [RUNNING], [], NOW, 12)!
+  for (const l of d) expect(width(l.text)).toBeLessThanOrEqual(12)
+  expect(paneDetail('gone', [RUNNING], [PAST], NOW, 80)).toBeNull()
+  expect(paneDetail(null, [RUNNING], [PAST], NOW, 80)).toBeNull()
+})
+
+test('selection: a stored value of another shape is none; prune keeps only a listed key', () => {
+  for (const bad of [undefined, null, 5, '', {}, ['a']]) expect(asSelected(bad)).toBeNull()
+  expect(asSelected('run1')).toBe('run1')
+  expect(pruneSelected('run1', [RUNNING], [])).toBe('run1')
+  expect(pruneSelected(PAST.key, [], [PAST])).toBe(PAST.key)
+  expect(pruneSelected('run1', [], [PAST])).toBeNull()
+  expect(pruneSelected(7, [RUNNING], [PAST])).toBeNull()
 })

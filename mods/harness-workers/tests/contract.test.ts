@@ -7,7 +7,7 @@
 // Run this test through that suite, not by pointing `claude plugin test` at the repo folder.
 import { expect, test } from 'claude-code/testing'
 
-import { HISTORY_KEY, layout, parseStatus, selectHistory, selectWorkers } from '../hooks/model'
+import { paneDetail, paneList, parseStatus, selectHistory, selectWorkers, summaryLine } from '../hooks/model'
 import { fields, golden, goldenRecent } from './golden'
 
 if (golden === '' || goldenRecent === '') throw new Error('tests/golden.ts is the empty placeholder: run these tests through bash tests/mod.test.sh')
@@ -47,11 +47,11 @@ test('the golden parses into the expected rows', () => {
   // only running workers are listed: a finished one leaves at the next poll (no linger)
   const rows = selectWorkers(s)
   expect(rows.map(r => r.role)).toEqual(['analyst'])
-  const lines = layout(rows, { expanded: [], maxRows: 5, columns: 100, nowS: now }).lines.map(l => l.text)
-  expect(lines).toEqual(['● analyst main  4m12s · → Run the "dash" suite'])
+  expect(summaryLine(rows, [], 80).map(p => p.text).join('')).toBe('● 1 running · anl · /workers')
+  expect(paneList(rows, [], now, 100).items.map(i => i.label)).toEqual(['● analyst main · 4m12s · → Run the "dash" suite'])
 })
 
-test('the --recent golden parses into the expected runs, and the history row and run headers draw from them', () => {
+test('the --recent golden parses into the expected runs, and the band, the pane list and the run detail draw from them', () => {
   const s = parseStatus(goldenRecent)
   expect(s.ok).toBe(true)
   if (!s.ok) return
@@ -65,6 +65,12 @@ test('the --recent golden parses into the expected runs, and the history row and
   const history = selectHistory(s, now)
   expect(history.length).toBe(3)
   expect(selectHistory(s, now + 1).length).toBe(2) // one second later it is older than 2 h
-  const lines = layout([], { expanded: [HISTORY_KEY], maxRows: 8, columns: 100, nowS: now, history }).lines.map(l => l.text)
-  expect(lines).toEqual(['최근 3건', '✓ implementer main 15m00s · exit 0 · verify pass', '✗ implementer #21 6m40s · exit 5 · verify fail', '✓ reviewer main 3m40s · exit 0'])
+  expect(s.recent.map(r => r.titleKo)).toEqual(['본작업', '작업', '리뷰'])
+  expect(summaryLine([], history, 80).map(p => p.text).join('')).toBe('최근 3 · /workers')
+  expect(paneList([], history, now, 100).items.map(i => i.label)).toEqual([
+    '✓ implementer main · 15m00s · exit 0 · verify pass',
+    '✗ implementer #21 · 6m40s · exit 5 · verify fail',
+    '✓ reviewer main · 3m40s · exit 0',
+  ])
+  expect(paneDetail(history[1]!.key, [], history, now, 100)?.map(l => l.text)).toEqual(['✗ implementer #21 · 6m40s', '지시: 작업', expect.stringMatching(/^[✓▸·] 1 /), expect.stringMatching(/^[✓▸·] 2 /), 'exit 5 · verify fail'])
 })
