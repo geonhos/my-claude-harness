@@ -39,7 +39,7 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
 
 3. Exit codes: `0` = PASS. `5` = `VERDICT: FAIL`: hand the findings to
    `/implement`, then `/review` again before the PR is opened or called mergeable, however many rounds it takes; ask the
-   user (`AskUserQuestion`) only when the same finding returns after a fix or fixing it needs a change to the approved plan. Only Critical/Major findings fail a review. `3` = no
+   user (`AskUserQuestion`) only when the same finding returns after a fix (the same defect, judged by what is wrong, not by `file:line`) or fixing it needs a change to the approved plan. Only Critical/Major findings fail a review. `3` = no
    final VERDICT line, ask it to rewrite the report ending with one. Others
    as in conductor.md.
 4. File every Minor finding as a GitHub issue (`gh issue create`) before the PR.

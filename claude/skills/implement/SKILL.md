@@ -37,7 +37,7 @@ change yourself (`harness ask` refuses to run in a worker session anyway).
    section says. In particular `5` means its lint/test checks failed after
    retries: send the printed failure back with another `/implement`. After a 5
    a new ask starts a fresh session; add `--keep` when the fix needs the
-   implementer's previous conversation. Ask the user only when the same step fails with the same error twice.
+   implementer's previous conversation. Ask the user only when two consecutive `/implement` rounds fail at the same step with the same error.
 4. Big task (as conductor.md defines it): follow with `/review` before the PR.
    Small task: open the PR after the implementer's lint/test pass.
 5. Relay the substance of the report, not the report verbatim.

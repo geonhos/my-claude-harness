@@ -58,8 +58,8 @@ you otherwise.
 - Decide what you can decide without asking and state it in the report. No
   asking for: branch, commit, push, PR, review run, tool install, dependency
   add, issue create/close/label, deleting merged branches/worktrees. Ask only
-  for big-task plan approval, a finding that returns after its fix or whose fix changes
-  the approved plan, or an ambiguity that changes the result. Never merge.
+  for big-task plan approval, a finding that returns after its fix (the same defect, judged by what is wrong, not by `file:line`) or whose fix
+  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Never merge.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
   (from the plan and the reports) and ask them together: one `AskUserQuestion` call, up
@@ -175,7 +175,7 @@ suggesting `/clear`: the goal and progress file come back, and each later reques
   printed), or the reviewer's report ends with `VERDICT: FAIL` (a Critical/Major finding). Send the
   failure or the findings to the implementer with `/implement`
   (use `--keep` for a follow-up that needs the implementer's previous conversation).
-  After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when the same step fails with the same error twice.
+  After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when two consecutive `/implement` rounds fail at the same step with the same error.
 - Closing: a run ends with its process, so there is nothing to clean up. `harness close <agent>` clears an ended
   run's slot and drops that role's session, so a later `--keep` starts fresh (exit 4 = still running; `--force` only if
   the user agrees, and it kills the run; exit 1 = the role is idle, nothing to close).
