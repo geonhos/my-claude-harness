@@ -8,6 +8,7 @@ HARNESS_DEFAULT_TIMEOUT_MS=3600000           # ask --timeout default: analyst, r
 HARNESS_IMPLEMENTER_TIMEOUT_MS=5400000       # same for the implementer = its cap (90 min); a background ask returns when the run ends
 HARNESS_HL_MAX_S_DEFAULT=3600                # headless run wall-clock cap, seconds (analyst, reviewer)
 HARNESS_HL_MAX_S_IMPLEMENTER_DEFAULT=5400    # same cap for the implementer: a 3x600 s verify loop plus work (90 min)
+HARNESS_VERIFY_UNCONFIGURED_DEFAULT=warn          # implementer ask with no lint/test key: warn (exit 0, line on stderr) or fail (exit 6); the env variable HARNESS_VERIFY_UNCONFIGURED overrides
 
 # role_in <role> [list] — is <role> in the list (default: all roles)?
 role_in() {

@@ -392,5 +392,16 @@ hrun lane rm 66
 check "ignored AGENTS.md: only in the work folder / differing does not block rm" [ "$RC" -eq 0 ]
 check "ignored AGENTS.md: folder removed" test ! -d "$D"
 
+# local verify config is copied into a new work folder (#324): it is git-ignored, so a clone would lack it
+lsetup
+mkdir -p .harness; echo '{"test":"echo local-gate"}' > .harness/verify.local.json
+hrun lane 31 local-cfg
+D31="$BASE/repo-31"
+check "lane verify.local.json: copied when the primary has one" [ "$(cat "$D31/.harness/verify.local.json" 2>/dev/null)" = '{"test":"echo local-gate"}' ]
+check "lane verify.local.json: git status stays clean" [ -z "$(git -C "$D31" status --porcelain)" ]
+lsetup
+hrun lane 32 no-local-cfg
+check "lane verify.local.json: absent in the primary, none created" [ ! -e "$BASE/repo-32/.harness/verify.local.json" ]
+
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

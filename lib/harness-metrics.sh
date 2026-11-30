@@ -128,6 +128,7 @@ cmd_metrics() {
           exit: ($rs | map(.exit | if . == null then "?" else tostring end)
                  | group_by(.) | map({key: .[0], value: length}) | from_entries),
           stopped: ($rs | map(select(.stopped)) | length),
+          unconfigured: ($rs | map(select(.verify == "unconfigured")) | length),
           exit5: ($rs | map(select(.exit == 5 and .verify != "interrupted" and (.stopped | not))) | length),
           duration_median_s: ($rs | map(.dur_s | select(type == "number")) | median),
           duration_p95_s: ($rs | map(.dur_s | select(type == "number")) | p95),
@@ -171,6 +172,9 @@ cmd_metrics() {
           row("stopped by close --force"; .current.total.stopped; .prev.total.stopped),
           row("implementer verify-failure rate"; (.current.roles.implementer.verify_failure_rate | pc); (.prev.roles.implementer.verify_failure_rate | pc)),
           row("implementer mean verify attempts"; .current.roles.implementer.mean_verify_attempts; .prev.roles.implementer.mean_verify_attempts),
+          (if (.current.roles.implementer.unconfigured + .prev.roles.implementer.unconfigured) > 0 then
+            row("implementer verify unconfigured"; .current.roles.implementer.unconfigured; .prev.roles.implementer.unconfigured)
+           else empty end),
           row("reviewer FAIL rate"; (.current.roles.reviewer.fail_rate | pc); (.prev.roles.reviewer.fail_rate | pc)),
           ($roles[] as $r | row("duration median / p95  \($r)"; (.current.roles[$r] | dur); (.prev.roles[$r] | dur))),
           "",

@@ -116,6 +116,29 @@ check "map: verify FAIL at cap: rc 5" [ "$RC" -eq 5 ]
 check "map: verify FAIL line" grep -q 'verify: FAIL (test, 3 attempts)' <<<"$OUT"
 check "map: verify FAIL: report still printed" grep -q "implementer report" <<<"$OUT"
 
+# unconfigured gate (#324): warn (default) exits 0 with the line on stderr, fail exits 6
+UNCONF_LINE='verify: UNCONFIGURED — put {"test": "<cmd>"} (or {"test": false} for no verification) in .claude/harness.json'
+uask() { # uask [VAR=VALUE] -> OUT (stdout), ERR (stderr), RC
+  OUT=$(env -u HARNESS_VERIFY_UNCONFIGURED "$@" HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=5 \
+    PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm(60);exec(@ARGV)' \
+    env -u HARNESS_ROLE /bin/bash "$HARNESS" ask implementer "q" 2>"$WORK/uask.err")
+  RC=$?; ERR=$(cat "$WORK/uask.err")
+}
+for mode in fail warn unset; do
+  isetup
+  export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports $WORK/.harness/verify && printf '# implementer report\nstatus: done\n' > $WORK/.harness/reports/implementer.md && printf '{\"status\":\"unconfigured\",\"attempts\":0}' > $WORK/.harness/verify/implementer.json"
+  case $mode in fail) uask HARNESS_VERIFY_UNCONFIGURED=fail ;; warn) uask HARNESS_VERIFY_UNCONFIGURED=warn ;; unset) uask X=1 ;; esac
+  check "unconfigured $mode: report printed" grep -q "implementer report" <<<"$OUT"
+  if [ "$mode" = fail ]; then
+    check "unconfigured fail: rc 6" [ "$RC" -eq 6 ]
+    check "unconfigured fail: line on stdout" grep -qF "$UNCONF_LINE" <<<"$OUT"
+  else
+    check "unconfigured $mode: rc 0" [ "$RC" -eq 0 ]
+    check "unconfigured $mode: line on stderr" grep -qF "$UNCONF_LINE" <<<"$ERR"
+    check "unconfigured $mode: line not on stdout" bash -c '! grep -qF "UNCONFIGURED" <<<"$1"' _ "$OUT"
+  fi
+done
+
 isetup
 export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# implementer report\nstatus: done\n' > $WORK/.harness/reports/implementer.md.pending"
 hrun ask implementer "q"

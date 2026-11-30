@@ -178,6 +178,9 @@ Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
   failure or the findings to the implementer with `/implement`
   (use `--keep` for a follow-up that needs the implementer's previous conversation).
   After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when two consecutive `/implement` rounds fail at the same step with the same error.
+- `6` verification is unconfigured (`HARNESS_VERIFY_UNCONFIGURED=fail`): nothing for the implementer to fix. Tell the
+  user to commit `.claude/harness.json` with `{"test": "<cmd>"}` or `{"test": false}`. Under `warn` (the default) the ask exits 0
+  and prints a `verify: UNCONFIGURED` line: relay it to the user once.
 - Closing: a run ends with its process, so there is nothing to clean up. `harness close <agent>` clears an ended
   run's slot and drops that role's session, so a later `--keep` starts fresh (exit 4 = still running; `--force` only if
   the user agrees, and it kills the run; exit 1 = the role is idle, nothing to close).

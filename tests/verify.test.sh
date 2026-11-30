@@ -41,7 +41,7 @@ check "detect empty lint null" [ "$(det .lint)" = null ]
 check "detect empty test null" [ "$(det .test)" = null ]
 check "detect default maxAttempts" [ "$(det .maxAttempts)" = 3 ]
 OUT=$(cd "$R" && /bin/bash "$VERIFY" detect 2>&1 >/dev/null </dev/null)
-check "detect unconfigured: stderr names config location" grep -q '.claude/harness.json' <<<"$OUT"
+check "detect unconfigured: no stderr warning (init prints it, #324)" [ -z "$OUT" ]
 
 # project-type files are ignored
 newrepo
@@ -54,7 +54,7 @@ check "no autodetect format" [ "$(det .format)" = null ]
 check "no autodetect lint" [ "$(det .lint)" = null ]
 check "no autodetect test" [ "$(det .test)" = null ]
 OUT=$(cd "$R" && /bin/bash "$VERIFY" detect 2>&1 >/dev/null </dev/null)
-check "detect autodetect-files: still hints at config" grep -q '.claude/harness.json' <<<"$OUT"
+check "detect autodetect-files: no stderr warning" [ -z "$OUT" ]
 
 # configured: no hint on stderr
 newrepo
@@ -180,7 +180,51 @@ hv baseline
 echo change > "$R/new.txt"
 hvin "$(stopjson)" stop
 check "stop no config allows" [ -z "$OUT" ]
-check "stop no config skipped" [ "$(result status)" = skipped ]
+check "stop no config: unconfigured" [ "$(result status)" = unconfigured ]
+
+# configured but disabled / lint-only / docs-only without config (#324)
+newrepo
+cfg '{"test":false}'
+hv baseline; echo change > "$R/new.txt"
+hvin "$(stopjson)" stop
+check "stop {test:false}: allows" [ -z "$OUT" ]
+check "stop {test:false}: skipped" [ "$(result status)" = skipped ]
+newrepo
+cfg '{"lint":"true"}'
+hv baseline; echo change > "$R/new.txt"
+hvin "$(stopjson)" stop
+check "stop lint-only config: pass, not unconfigured" [ "$(result status)" = pass ]
+newrepo
+lcfg '{"lint":false}'
+hv baseline; echo change > "$R/new.txt"
+hvin "$(stopjson)" stop
+check "stop local {lint:false}: skipped" [ "$(result status)" = skipped ]
+newrepo
+hv baseline; mkdir -p "$R/docs"; echo d > "$R/docs/a.md"
+hvin "$(stopjson)" stop
+check "stop docs-only, no config: skipped (docs-only)" [ "$(result step)" = "skipped (docs-only)" ]
+check "stop docs-only, no config: status skipped" [ "$(result status)" = skipped ]
+newrepo
+hv baseline
+hvin "$(stopjson)" stop
+check "stop unchanged, no config: skipped" [ "$(result status)" = skipped ]
+newrepo
+hv detect --quiet
+check "detect --quiet unconfigured: rc 1" [ "$RC" -eq 1 ]
+check "detect --quiet unconfigured: no output" [ -z "$OUT" ]
+OUT=$(cd "$R" && /bin/bash "$VERIFY" detect --quiet 2>&1 </dev/null)
+check "detect --quiet unconfigured: no stderr" [ -z "$OUT" ]
+cfg '{"test":false}'
+hv detect --quiet
+check "detect --quiet {test:false}: rc 0" [ "$RC" -eq 0 ]
+newrepo
+cfg '{"lint":"x"}'
+hv detect --quiet
+check "detect --quiet lint-only: rc 0" [ "$RC" -eq 0 ]
+newrepo
+lcfg '{"test":"x"}'
+hv detect --quiet
+check "detect --quiet local config: rc 0" [ "$RC" -eq 0 ]
 
 newrepo
 cfg '{"test":"echo boom-output; exit 1","maxAttempts":2}'
@@ -364,13 +408,13 @@ check "run bad --base names ref" grep -q nosuchref <<<"$OUT"
 hv run all
 check "run no main/master exits 2" [ "$RC" -eq 2 ]
 
-# stop with an interrupted hook leaves .pending (harness handles it); nothing configured -> skipped
+# stop with an interrupted hook leaves .pending (harness handles it); nothing configured -> unconfigured
 newrepo
 hv baseline; echo c > "$R/new.txt"
 mkdir -p "$R/.harness/reports"; echo rep > "$R/.harness/reports/implementer.md"
 hvin "$(stopjson)" stop
 check "stop nothing configured: allows" [ -z "$OUT" ]
-check "stop nothing configured: skipped" [ "$(result status)" = skipped ]
+check "stop nothing configured: unconfigured" [ "$(result status)" = unconfigured ]
 check "stop nothing configured: report kept" [ -e "$R/.harness/reports/implementer.md" ]
 
 # stop: not a git repo -> skipped, allowed

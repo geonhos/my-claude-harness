@@ -440,7 +440,7 @@ EOF_KEPT
 }
 
 # finish_report <agent> <report> — print the report and exit with the
-# verification-aware status (0 pass · 3 reviewer without VERDICT · 5 failed)
+# verification-aware status (0 pass · 3 reviewer without VERDICT · 5 failed · 6 unconfigured under =fail)
 finish_report() {
   local agent=$1 report=$2 last vj st
   queue_learned "$agent" "$report"
@@ -452,6 +452,11 @@ finish_report() {
       if [ "$st" = fail ]; then
         echo "verify: FAIL ($(jq -r '.step // "?"' "$vj" 2>/dev/null), $(jq -r '.attempts // 0' "$vj" 2>/dev/null) attempts)"
         exit 5
+      fi
+      if [ "$st" = unconfigured ]; then
+        local ul='verify: UNCONFIGURED — put {"test": "<cmd>"} (or {"test": false} for no verification) in .claude/harness.json'
+        if [ "${HARNESS_VERIFY_UNCONFIGURED:-$HARNESS_VERIFY_UNCONFIGURED_DEFAULT}" = fail ]; then echo "$ul"; exit 6; fi
+        echo "$ul" >&2
       fi
       exit 0 ;;
     reviewer)
@@ -980,6 +985,10 @@ cmd_init() {
       elif [ -n "$ex" ] && mkdir -p "${ex%/*}" && printf '%s\n' "$a" >> "$ex"; then echo "added $a to $ex"
       else echo "note: could not add $a to git's exclude file" >&2; fi
     done
+  fi
+  # #324: an implementer ask with no lint/test key ends `unconfigured`; say so at setup, once
+  if command -v harness-verify >/dev/null 2>&1 && ! harness-verify detect --quiet; then
+    echo "harness init: verify gate unconfigured: put {\"test\": \"<cmd>\"} (or {\"test\": false} for no verification) in .claude/harness.json"
   fi
   echo "workers run as detached headless Claude sessions: follow them in the harness-workers band (mods/harness-workers) or with 'harness status'"
   return 0

@@ -346,6 +346,16 @@ setup; rm -rf .harness
 run init
 check "init: exit 0" [ "$RC" = 0 ]
 check "init creates asks/" [ -d .harness/asks ]
+check "init warns when no lint/test key is configured (#324)" grep -qF 'verify gate unconfigured' <<<"$OUT"
+check "init warning names the config file and the opt-out" grep -qF '{"test": false}' <<<"$OUT"
+check "init warning is one line" [ "$(grep -c 'verify gate unconfigured' <<<"$OUT")" = 1 ]
+mkdir -p .claude; echo '{"test":"true"}' > .claude/harness.json
+run init
+check "init: no warning with a test key (#324)" bash -c '! grep -qF "verify gate unconfigured" <<<"$1"' _ "$OUT"
+echo '{"test":false}' > .claude/harness.json
+run init
+check "init: no warning with {test:false} (#324)" bash -c '! grep -qF "verify gate unconfigured" <<<"$1"' _ "$OUT"
+rm -f .claude/harness.json
 check "init creates no config.json (#257)" [ ! -e .harness/config.json ]
 check "init output does not mention config.json" bash -c '! grep -q config.json <<<"$1"' _ "$OUT"
 check "init writes settings.local.json agent conductor" [ "$(jq -r .agent .claude/settings.local.json)" = conductor ]

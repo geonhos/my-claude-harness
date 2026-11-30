@@ -4,7 +4,7 @@
 {
 # harness-verify — computational checks (format, lint, test) for harness workers.
 #
-#   harness-verify detect                 print resolved commands as JSON
+#   harness-verify detect [--quiet]       print resolved commands as JSON; --quiet: no output, exit 1 when no lint/test key exists
 #   harness-verify format [file]          PostToolUse hook (reads hook JSON on stdin if no file)
 #   harness-verify stop                   Stop hook (reads hook JSON on stdin)
 #   harness-verify done ROLE              Stop hook, no checks: only the report gate
@@ -105,14 +105,17 @@ max_attempts() {
   echo "$v"
 }
 
+# gate_configured — is a lint or test key present in either config file (false counts: it is a choice)?
+gate_configured() {
+  cfg_get lint >/dev/null 2>&1 || cfg_get test >/dev/null 2>&1
+}
+
 cmd_detect() {
   local f l t a m
+  if [ "${1:-}" = --quiet ]; then gate_configured; exit $?; fi
   f=$(resolve_step format); l=$(resolve_step lint); t=$(resolve_step test)
   a=$(cfg_get app 2>/dev/null); [ -n "$a" ] || a=null
   m=$(max_attempts)
-  if [ -z "$f$l$t" ] && [ "$a" = null ]; then
-    warn "nothing configured: put {\"test\": \"...\"} in .claude/harness.json (or .harness/verify.local.json)"
-  fi
   jq -n -c --arg f "$f" --arg l "$l" --arg t "$t" --argjson a "$a" --argjson m "$m" '
     def nz: if . == "" then null else . end;
     {format: ($f | nz), lint: ($l | nz), test: ($t | nz), app: $a, maxAttempts: $m}'
@@ -376,6 +379,11 @@ stop_body() {
     [ ! -f "$pend" ] || mv -f "$pend" "$rep"
     write_result skipped "skipped (docs-only)" "" "$attempts"
     exit 0
+  elif ! gate_configured; then
+    # no lint/test key anywhere: not a block (the worker cannot fix repo policy), but not a quiet skip either
+    [ ! -f "$pend" ] || mv -f "$pend" "$rep"
+    write_result unconfigured "" "" "$attempts"
+    exit 0
   elif ! run_step lint "$files"; then
     step=lint; out=$STEP_OUT
   elif ! run_step test "$files"; then
@@ -454,14 +462,14 @@ cmd_format() {
 }
 
 case "${1:-}" in
-  detect)   enter_root; cmd_detect ;;
+  detect)   shift; enter_root; cmd_detect "$@" ;;
   format)   shift; cmd_format "$@" ;;
   stop)     cmd_stop ;;
   done)     shift; cmd_done "$@" ;;
   run)      shift; cmd_run "$@" ;;
   baseline) shift; cmd_baseline "$@" ;;
   *)
-    echo "usage: harness-verify detect | format [file] | stop | done ROLE | run [lint|test|all] | baseline [agent]" >&2
+    echo "usage: harness-verify detect [--quiet] | format [file] | stop | done ROLE | run [lint|test|all] | baseline [agent]" >&2
     exit 1 ;;
 esac
 exit $?

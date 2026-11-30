@@ -41,8 +41,8 @@ you have full tool access.
 - While iterating, run only the 1-2 suites your change affects, one
   `bash tests/<x>.test.sh` at a time, and pass those before you commit.
 - Never loop over suites (serial is ~350 s). Need more than two? Run
-  `./install.sh --test` once (parallel, ~70 s); the Stop hook runs it as the
-  gate. If it blocks, fix the cause in a new commit and stop again.
+  `./install.sh --test` once (parallel, ~70 s); the Stop hook runs the configured
+  lint/test as the gate. If it blocks, fix the cause in a new commit and stop again.
 - If worktree-guard fails on a temp worktree you did not create, do not remove it (it belongs to another session); wait and rerun once (`docs/wiki/troubleshooting/base-worktree-during-suite.md`).
 - Commit only when the instruction says to commit, with the message it gives.
 - Git safety: never rewrite history or discard uncommitted changes you did not make; stage specific files, not `-A`.
@@ -64,7 +64,7 @@ Hooks check your work; you do not decide when it is good enough.
   report with `status: partial` and put the failing step and its output under
   Verification. Never claim `done` while verification is failing.
 - Project commands come only from `.harness/verify.local.json` or
-  `.claude/harness.json`; with none configured verification is skipped.
+  `.claude/harness.json`; with none configured the result is `unconfigured` and the ask reports it.
 - At the attempt cap your last report is kept and the run is recorded as failed.
 
 ## Report contract

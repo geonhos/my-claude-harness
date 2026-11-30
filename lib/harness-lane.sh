@@ -138,6 +138,11 @@ lane_new() {
   # same mode as the primary: shared only when its committed settings already name the conductor
   ! jq -e '.agent == "conductor"' "$prim/.claude/settings.json" >/dev/null 2>&1 || shared=--shared
   ( cd "$dir" && cmd_init $shared ) || echo "harness lane: harness init failed in $dir" >&2
+  # .harness/verify.local.json is git-ignored: without the copy a local-only gate would be unconfigured in the lane
+  if [ -f "$prim/.harness/verify.local.json" ]; then
+    mkdir -p "$dir/.harness" && cp "$prim/.harness/verify.local.json" "$dir/.harness/verify.local.json" \
+      || echo "harness lane: could not copy .harness/verify.local.json into $dir" >&2
+  fi
   setup=$(jq -r '.lane_setup // empty' "$dir/.claude/harness.json" 2>/dev/null)
   if [ -n "$setup" ]; then
     ( cd "$dir" && sh -c "$setup" ) || echo "harness lane: lane_setup failed in $dir (folder kept)" >&2
