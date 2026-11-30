@@ -20,16 +20,31 @@ hrun ask implementer "q"
 check "pin: rc 0" [ "$RC" -eq 0 ]
 check "pin: implementer argv has --permission-mode auto" logged "--permission-mode auto"
 check "pin: implementer argv has --permission-prompts none" logged "--permission-prompts none"
+for tool in 'Bash(harness ask *)' 'Bash(harness -C *)' 'Bash(harness lane *)' 'Bash(harness close *)'; do
+  check "pin: implementer argv disallows $tool (#316)" logged "$(printf '%q' "$tool")"
+done
+check "pin: implementer argv still disallows AskUserQuestion (#316)" logged "AskUserQuestion"
+check "pin: implementer argv does not disallow harness status (#316)" not_logged "harness\\ status"
 isetup
 export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# analyst report\nstatus: done\n' > $WORK/.harness/reports/analyst.md"
 hrun ask analyst "q"
 check "pin: analyst argv has --permission-mode auto" logged "--permission-mode auto"
 check "pin: analyst argv has --permission-prompts none" logged "--permission-prompts none"
+for tool in 'Bash(harness ask *)' 'Bash(harness -C *)' 'Bash(harness lane *)' 'Bash(harness close *)'; do
+  check "pin: analyst argv disallows $tool (#316)" logged "$(printf '%q' "$tool")"
+done
+check "pin: analyst argv still disallows AskUserQuestion (#316)" logged "AskUserQuestion"
+check "pin: analyst argv does not disallow harness status (#316)" not_logged "harness\\ status"
 isetup
 export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# reviewer report\nstatus: done\nVERDICT: PASS\n' > $WORK/.harness/reports/reviewer.md"
 hrun ask reviewer "q"
 check "pin: reviewer argv has --permission-mode auto" logged "--permission-mode auto"
 check "pin: reviewer argv has --permission-prompts none" logged "--permission-prompts none"
+for tool in 'Bash(harness ask *)' 'Bash(harness -C *)' 'Bash(harness lane *)' 'Bash(harness close *)'; do
+  check "pin: reviewer argv disallows $tool (#316)" logged "$(printf '%q' "$tool")"
+done
+check "pin: reviewer argv still disallows AskUserQuestion (#316)" logged "AskUserQuestion"
+check "pin: reviewer argv does not disallow harness status (#316)" not_logged "harness\\ status"
 
 isetup; export FAKE_CLAUDE_MODE=noreport FAKE_CLAUDE_DENY=1
 hrun ask implementer "q"

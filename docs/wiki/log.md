@@ -139,3 +139,4 @@
 - 2026-11-30 · implementer · #359,#370 · troubleshooting/mod-host-ui-defaults: new page (AbovePrompt per plugin, pane Text wraps)
 - 2026-11-30 · implementer · #375 · troubleshooting/two-dot-diff-after-base-moves: new page
 - 2026-11-30 · implementer · #385 · troubleshooting/gh-search-index-lag: new page
+- 2026-11-30 · implementer · #316 · decisions/0014: amended, init also writes allow and ask rules for harness and workers get --disallowedTools for ask/-C/lane/close; no troubleshooting page affected, none deleted
