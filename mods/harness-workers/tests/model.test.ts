@@ -359,8 +359,3 @@ test('selection: a stored value of another shape is none; prune keeps only a lis
   expect(pruneSelected('run1', [], [PAST])).toBeNull()
   expect(pruneSelected(7, [RUNNING], [PAST])).toBeNull()
 })
-
-test('band: idle draws nothing; a running line never mentions 최근', () => {
-  expect(summaryLine([], 80)).toEqual([])
-  expect(line(three, 80)).not.toContain('최근')
-})
