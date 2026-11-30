@@ -45,7 +45,7 @@ usage:
   harness ask    <agent> [--timeout MS (default: implementer $IMPLEMENTER_TIMEOUT, others $DEFAULT_TIMEOUT)] [--keep] [--no-lane] [--] '<instruction>'   (options may also follow the instruction)
   harness report <agent>
   harness wait   <agent> [--timeout MS]
-  harness status [--json [--all]]   (--json: worker state of this folder as one JSON document; --all: every work folder of the repository)
+  harness status [--json [--all [--recent N]]]   (--json: worker state of this folder as one JSON document; --all: every work folder of the repository; --recent N: the N newest finished runs, N at most 12 digits)
   harness [-C DIR] <command> ...
   harness lane   <issue#> [slug] [--type feat|fix|docs] | ls | rm <issue#|path> [--force]
   harness init   [--no-agent] [--shared]   (once per repo: makes it a harness checkout, writes the worker deny rules and the rules block in AGENTS.md; ask refuses without it)
@@ -514,7 +514,8 @@ cmd_status() {
       --json) json=1 ;;
       --all) all=1 ;;
       --recent) [ $# -gt 0 ] || usage; recent=$1; shift
-        case "$recent" in ''|*[!0-9]*|0|0[0-9]*) usage ;; esac ;;
+        case "$recent" in ''|*[!0-9]*|0|0[0-9]*) usage ;; esac
+        digits_cap "$recent" || usage ;;
       --help|-h) usage help ;;
       -*) usage ;;
     esac

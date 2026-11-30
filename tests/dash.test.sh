@@ -423,7 +423,7 @@ check "--recent from a lane: reads the primary file" jqt '.recent[0].summary == 
 check "--recent writes nothing" cmp -s "$WORK/prog.before" .harness/progress.jsonl
 sj status --json --all
 check "no --recent: no recent key" jqt 'has("recent") | not' <<<"$OUT"
-for bad in "--recent" "--recent 0" "--recent -1" "--recent abc" "--recent 2x" "--recent 1.5"; do
+for bad in "--recent" "--recent 0" "--recent -1" "--recent abc" "--recent 2x" "--recent 1.5" "--recent 01" "--recent 1000000000000"; do
   sj status --json --all $bad
   check "bad '$bad': exit 1" [ "$RC" -eq 1 ]
   check "bad '$bad': no stdout" [ -z "$OUT" ]
@@ -438,6 +438,10 @@ check "--recent without --json: usage error: no stdout" [ -z "$OUT" ]
 sj status --recent 2
 check "--recent alone: usage error: exit 1" [ "$RC" -eq 1 ]
 check "--recent alone: usage error: no stdout" [ -z "$OUT" ]
+sj status --json --all --recent 999999999999
+check "--recent with 12 digits: accepted" jqt '(.recent | type) == "array"' <<<"$OUT"
+sj status --help
+check "usage lists --recent" grep -q 'harness status \[--json \[--all \[--recent N\]\]\]' <<<"$OUT"
 # golden: the recent document (paths normalised) is a second checked-in file; status-v1.json stays recent-free
 RGOLD="$HERE/fixtures/status-v1-recent.json"
 sj status --json --all --recent 3
@@ -445,6 +449,19 @@ jq -S --arg p "$RP" --arg w "$RW" '.folders[0].path = "/FIXTURE" | .folders[1].p
 if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/rgold.out" "$RGOLD"; fi
 check "golden: status --json --all --recent 3 equals tests/fixtures/status-v1-recent.json" cmp -s "$WORK/rgold.out" "$RGOLD"
 check "golden: status-v1.json has no recent" jqt 'has("recent") | not' < "$GOLD"
+
+# #346: dash_step_fields (the row written at finish) ignores a .stream that still names the previous ask, as status does
+DS=$(mktemp -d); WORKS="$WORKS $DS"
+mkdir -p $DS/.harness/asks $DS/.harness/log
+printf 'Read .harness/task-implementer.md and do it.\n' > $DS/.harness/asks/implementer.prompt
+printf '# t\n\n## Steps\n1. one\n2. two\n' > $DS/.harness/task-implementer.md
+printf 'new-1 100\n' > $DS/.harness/asks/implementer.current
+printf 'old-1 .harness/log/old.jsonl\n' > $DS/.harness/asks/implementer.stream
+printf '{"type":"assistant","message":{"id":"o1","content":[{"type":"text","text":"STEP 2"}]}}\n' > $DS/.harness/log/old.jsonl
+step_fields_step() { ( . "$HERE/../lib/harness-headless.sh"; cd "$DS" && dash_step_fields implementer ) | jq -c .step; }
+check "step fields: .stream names the previous ask -> step null" [ "$(step_fields_step)" = null ]
+printf 'new-1 .harness/log/old.jsonl\n' > $DS/.harness/asks/implementer.stream
+check "step fields: .stream names this ask -> its marker (the log is read at all)" [ "$(step_fields_step)" = 2 ]
 
 # #345: lane_mirror (the real function) tags a row with the band's folder text; status --recent shows it
 setup

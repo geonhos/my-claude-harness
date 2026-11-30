@@ -71,7 +71,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 
 - `--json`: 현재 폴더의 문서를 출력합니다.
 - `--all`: `git worktree list`의 폴더 중 `.harness/asks/`가 있는 폴더를 모두 담습니다. 주 폴더가 먼저입니다. `--json` 없이 `--all`만 주면 usage 오류(exit 1)입니다.
-- `--recent N`: 최상위에 `recent` 배열을 더합니다(아래 표). `--json --all`과 함께만 쓸 수 있고, 그렇지 않거나 `N`이 양의 정수가 아니면 usage 오류(exit 1)입니다. 이 옵션이 없으면 문서는 그대로입니다.
+- `--recent N`: 최상위에 `recent` 배열을 더합니다(아래 표). `--json --all`과 함께만 쓸 수 있고, 그렇지 않거나 `N`이 양의 정수가 아니면 usage 오류(exit 1)입니다. 앞에 0이 붙은 수(`01`)와 13자리 이상의 수도 usage 오류입니다. 이 옵션이 없으면 문서는 그대로입니다.
 - 상태 파일이 깨졌거나 쓰는 중이면 읽을 수 있는 값만 담고 나머지는 `null`로 둡니다. exit 코드는 0입니다.
 
 문서 모양은 `{"version":1,"generated_at":N,"folders":[…]}`이고, 전체 예는 `tests/fixtures/status-v1.json`입니다.
@@ -103,7 +103,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 | `exit` | object\|null | 상태가 `exited`일 때만 `{rc, result, cost_usd, duration_s, verdict}`. `running`과 `dead`는 `null` |
 | `exit.verdict` | string\|null | reviewer가 `exited`이고 `.harness/reports/reviewer.md`가 `.current`보다 오래되지 않았으며 마지막 비어 있지 않은 줄이 정확히 `VERDICT: PASS` 또는 `VERDICT: FAIL`일 때 `PASS` 또는 `FAIL`. 그 밖에는 줄 끝의 CR을 포함해 `null` |
 
-`recent`는 끝난 실행 가운데 가장 새로운 `N`개를 새것부터 담은 배열입니다. 주 폴더의 `.harness/progress.jsonl` 끝에서 읽으며, 작업 폴더의 실행도 끝날 때 그 파일에 복사되므로 한 번씩만 나옵니다. 모양은 `tests/fixtures/status-v1-recent.json`입니다.
+`recent`는 끝난 실행 가운데 가장 새로운 `N`개를 새것부터 담은 배열입니다. 주 폴더의 `.harness/progress.jsonl` 끝에서 읽으며, 작업 폴더의 실행도 끝날 때 그 파일에 복사되므로 한 번씩만 나옵니다. 모양은 `tests/fixtures/status-v1-recent.json`입니다. `progress.jsonl`이 1 MiB를 넘으면 `.gz`로 회전하는데(`HARNESS_JSONL_MAX`), `recent`는 `.gz` 파일을 읽지 않습니다. 회전 직후에는 새 실행이 쌓일 때까지 `N`건보다 적게 나올 수 있습니다.
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
