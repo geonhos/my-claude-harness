@@ -51,13 +51,13 @@ check "first run rc" [ "$RC" -eq 0 ]
 
 S="$CLAUDE_DIR/settings.json"
 GATE="$REPO/claude/hooks/conductor-gate.sh"
-check "settings valid json" jq -e . "$S" >/dev/null
+check "settings valid json" jqt . "$S"
 check "model preserved" [ "$(jq -r .model "$S")" = fable ]
 check "defaultMode preserved" [ "$(jq -r .permissions.defaultMode "$S")" = auto ]
-check "other PreToolUse hook preserved" jq -e '.hooks.PreToolUse[] | select(.hooks[0].command=="/opt/other-hook.sh")' "$S" >/dev/null
-check "Stop hook preserved" jq -e '.hooks.Stop[0].hooks[0].command=="/opt/stop.sh"' "$S" >/dev/null
+check "other PreToolUse hook preserved" jqt '.hooks.PreToolUse[] | select(.hooks[0].command=="/opt/other-hook.sh")' "$S"
+check "Stop hook preserved" jqt '.hooks.Stop[0].hooks[0].command=="/opt/stop.sh"' "$S"
 check "gate hook added once" [ "$(jq --arg g "$GATE" '[.hooks.PreToolUse[] | select(.hooks[] | .command==$g)] | length' "$S")" -eq 1 ]
-check "gate matcher" jq -e --arg g "$GATE" '.hooks.PreToolUse[] | select(.hooks[] | .command==$g) | .matcher=="Edit|Write|Read|Grep|Glob|Bash"' "$S" >/dev/null
+check "gate matcher" jqt --arg g "$GATE" '.hooks.PreToolUse[] | select(.hooks[] | .command==$g) | .matcher=="Edit|Write|Read|Grep|Glob|Bash"' "$S"
 check "promptCacheTtl" [ "$(jq -r .promptCacheTtl "$S")" = 1h ]
 check "subagentPromptCacheTtl" [ "$(jq -r .subagentPromptCacheTtl "$S")" = 1h ]
 check "BASH_DEFAULT_TIMEOUT_MS" [ "$(jq -r .env.BASH_DEFAULT_TIMEOUT_MS "$S")" = 600000 ]
@@ -65,7 +65,7 @@ check "BASH_MAX_TIMEOUT_MS" [ "$(jq -r .env.BASH_MAX_TIMEOUT_MS "$S")" = 7200000
 check "attribution.commit empty" [ "$(jq -c .attribution.commit "$S")" = '""' ]
 check "attribution.pr empty" [ "$(jq -c .attribution.pr "$S")" = '""' ]
 check "env.FOO preserved" [ "$(jq -r .env.FOO "$S")" = bar ]
-check "backup created" ls "$CLAUDE_DIR"/settings.json.bak.* >/dev/null 2>&1
+check "backup created" [ -n "$(ls "$CLAUDE_DIR"/settings.json.bak.* 2>/dev/null)" ]
 
 check "install does not write agent conductor (other agent kept)" [ "$(jq -r .agent "$S")" = something ]
 
@@ -76,7 +76,7 @@ for s in analyze implement review korean-writing; do
   check "skill symlink $s" [ "$(readlink "$CLAUDE_DIR/skills/$s")" = "$REPO/claude/skills/$s" ]
   check "skill symlink $s resolves" [ -f "$CLAUDE_DIR/skills/$s/SKILL.md" ]
 done
-check "foreign skill dir backed up" ls -d "$CLAUDE_DIR"/skills.bak/analyze.* >/dev/null 2>&1
+check "foreign skill dir backed up" [ -n "$(ls -d "$CLAUDE_DIR"/skills.bak/analyze.* 2>/dev/null)" ]
 check "no backup left inside skills/" [ -z "$(ls -d "$CLAUDE_DIR"/skills/*.bak.* 2>/dev/null)" ]
 check "foreign skill dir warning" grep -q 'skills/analyze existed and was backed up' "$T/out.txt"
 check "other UserPromptSubmit hook preserved" [ "$(jq '[.hooks.UserPromptSubmit[]? | select(any(.hooks[]?; .command=="/opt/prompt.sh"))] | length' "$S")" -eq 1 ]
@@ -112,12 +112,12 @@ T2=$(newdir fresh)
 mkdir -p "$T2/claude/skills"; ln -s /tmp/elsewhere "$T2/claude/skills/review"
 install_in "$T2"
 check "fresh install rc" [ "$RC" -eq 0 ]
-check "fresh settings created" jq -e '.hooks.PreToolUse | length == 1' "$T2/claude/settings.json" >/dev/null
+check "fresh settings created" jqt '.hooks.PreToolUse | length == 1' "$T2/claude/settings.json"
 
-check "fresh install has no UserPromptSubmit key" jq -e '.hooks | has("UserPromptSubmit") | not' "$T2/claude/settings.json" >/dev/null
+check "fresh install has no UserPromptSubmit key" jqt '.hooks | has("UserPromptSubmit") | not' "$T2/claude/settings.json"
 check "fresh install has skills" [ -L "$T2/claude/skills/review" ]
 check "misdirected skill symlink replaced" [ "$(readlink "$T2/claude/skills/review")" = "$REPO/claude/skills/review" ]
-check "misdirected skill symlink backed up" ls -d "$T2"/claude/skills.bak/review.* >/dev/null 2>&1
+check "misdirected skill symlink backed up" [ -n "$(ls -d "$T2"/claude/skills.bak/review.* 2>/dev/null)" ]
 
 # invalid settings must abort without side effects
 assert_untouched() { # DIR ORIGINAL_CONTENT
@@ -149,9 +149,9 @@ T9=$(newdir stale); mkdir -p "$T9/claude"
 jq -n --arg g "$GATE" '{hooks:{PreToolUse:[{matcher:"X",hooks:[]},{matcher:"Old",hooks:[{type:"command",command:$g}]}]}}' > "$T9/claude/settings.json"
 install_in "$T9"
 check "stale rc" [ "$RC" -eq 0 ]
-check "empty-hooks entry survives" jq -e '.hooks.PreToolUse[] | select(.matcher=="X" and (.hooks|length)==0)' "$T9/claude/settings.json" >/dev/null
+check "empty-hooks entry survives" jqt '.hooks.PreToolUse[] | select(.matcher=="X" and (.hooks|length)==0)' "$T9/claude/settings.json"
 check "stale gate replaced once" [ "$(jq --arg g "$GATE" '[.hooks.PreToolUse[] | select(any(.hooks[]?; .command==$g))] | length' "$T9/claude/settings.json")" -eq 1 ]
-check "stale matcher updated" jq -e '[.hooks.PreToolUse[] | select(.matcher=="Old")] | length == 0' "$T9/claude/settings.json" >/dev/null
+check "stale matcher updated" jqt '[.hooks.PreToolUse[] | select(.matcher=="Old")] | length == 0' "$T9/claude/settings.json"
 
 
 # symlinked settings.json stays a symlink
@@ -159,7 +159,7 @@ T6=$(newdir symlink); mkdir -p "$T6/claude" "$T6/real"; echo '{"model":"x"}' > "
 ln -s "$T6/real/settings.json" "$T6/claude/settings.json"
 install_in "$T6"
 check "settings still symlink" [ -L "$T6/claude/settings.json" ]
-check "symlink target updated" jq -e --arg g "$GATE" '.model=="x" and (.hooks.PreToolUse[0].hooks[0].command==$g)' "$T6/real/settings.json" >/dev/null
+check "symlink target updated" jqt --arg g "$GATE" '.model=="x" and (.hooks.PreToolUse[0].hooks[0].command==$g)' "$T6/real/settings.json"
 
 # user's own agent file is backed up, not clobbered
 T7=$(newdir agentfile); mkdir -p "$T7/claude/agents"; printf 'mine' > "$T7/claude/agents/analyst.md"
@@ -192,6 +192,43 @@ check "moved: no .bak for moved agent links" [ -z "$(ls "$T12"/claude/agents/*.b
 check "moved: no skills.bak for moved skill links" [ -z "$(ls -d "$T12"/claude/skills.bak/* 2>/dev/null)" ]
 check "moved: live foreign symlink still backed up" [ "$(readlink "$T12"/claude/agents/solo.md.bak.* 2>/dev/null)" = "$T12/liveother.md" ]
 check "moved: no backup warning for moved links" bash -c '[ "$(grep -c "backed up" "$1")" -eq 1 ]' _ "$T12/out.txt"
+# #354: install prunes dead skill links into this checkout; nothing else
+T15=$(newdir prune); mkdir -p "$T15/claude/skills" "$T15/elsewhere/real" "$T15/live"
+ln -s "$REPO/claude/skills/removed-skill" "$T15/claude/skills/removed-skill"           # ours, dead: pruned
+ln -s "$T15/other-repo/claude/skills/gone" "$T15/claude/skills/foreign-dead"           # another location, dead: kept
+ln -s "$T15/live" "$T15/claude/skills/live-elsewhere"                                  # live link elsewhere: kept
+mkdir -p "$T15/claude/skills/realdir"; echo mine > "$T15/claude/skills/realdir/SKILL.md"   # real directory: kept
+ln -s "$REPO" "$T15/alias"; mkdir -p "$T15/sibrepo/claude/skills"; ln -s "$T15/sibrepo" "$T15/sibalias"
+ln -s "$T15/alias/claude/skills/dead-alias" "$T15/claude/skills/dead-alias"            # third spelling of this repo, dead: pruned
+ln -s "$T15/sibalias/claude/skills/dead-sib" "$T15/claude/skills/dead-sib"             # dir resolves to a sibling checkout's skills: kept
+ln -s "${REPO}-383/claude/skills/x" "$T15/claude/skills/dead-prefix"                   # sibling-prefix path, parent missing: kept
+ln -s "$REPO/claude/skillsXX/q" "$T15/claude/skills/dead-skillsxx"                     # prefix of the dir name: kept
+ln -s "$REPO/other/x" "$T15/claude/skills/dead-other"                                  # elsewhere in this repo: kept
+ln -s "$REPO/claude/skills/sub/x" "$T15/claude/skills/dead-nested"                     # nested, not a direct entry: kept
+ln -s "$REPO/claude/hooks/gone" "$T15/claude/skills/dead-hooks"                        # parent exists, resolves to another dir of this repo: kept
+ln -s "$REPO/claude/skills/analyze/gone" "$T15/claude/skills/dead-deep"                # parent exists, resolves below skills: kept
+install_in "$T15"
+check "prune: rc 0" [ "$RC" -eq 0 ]
+check "prune: dead link into this repo's skills removed" [ ! -L "$T15/claude/skills/removed-skill" ]
+check "prune: line names link and target" grep -qxF "pruned dangling link $T15/claude/skills/removed-skill -> $REPO/claude/skills/removed-skill" "$T15/out.txt"
+check "prune: dead link to another location kept" [ "$(readlink "$T15/claude/skills/foreign-dead")" = "$T15/other-repo/claude/skills/gone" ]
+check "prune: live link elsewhere kept" [ "$(readlink "$T15/claude/skills/live-elsewhere")" = "$T15/live" ]
+check "prune: real directory kept" [ -f "$T15/claude/skills/realdir/SKILL.md" ]
+check "prune: dead link through an alias spelling removed" [ ! -L "$T15/claude/skills/dead-alias" ]
+check "prune: alias line names the target as written" grep -qxF "pruned dangling link $T15/claude/skills/dead-alias -> $T15/alias/claude/skills/dead-alias" "$T15/out.txt"
+check "prune: exactly 2 lines printed" [ "$(grep -c '^pruned dangling link ' "$T15/out.txt")" -eq 2 ]
+check "prune: dead link into a sibling checkout's skills kept" [ -L "$T15/claude/skills/dead-sib" ]
+check "prune: sibling-prefix path kept" [ -L "$T15/claude/skills/dead-prefix" ]
+check "prune: skillsXX path kept" [ -L "$T15/claude/skills/dead-skillsxx" ]
+check "prune: other dir of this repo kept" [ -L "$T15/claude/skills/dead-other" ]
+check "prune: nested path kept" [ -L "$T15/claude/skills/dead-nested" ]
+check "prune: existing other dir of this repo kept" [ -L "$T15/claude/skills/dead-hooks" ]
+check "prune: existing dir below skills kept" [ -L "$T15/claude/skills/dead-deep" ]
+check "prune: shipped skills still linked" [ "$(readlink "$T15/claude/skills/analyze")" = "$REPO/claude/skills/analyze" ]
+check "prune: no backup made for the pruned link" [ -z "$(ls -d "$T15"/claude/skills.bak/removed-skill* 2>/dev/null)" ]
+install_in "$T15"
+check "prune: second install prints no pruned line" [ "$(grep -c '^pruned dangling link ' "$T15/out.txt")" -eq 0 ]
+
 # a moved checkout whose old path was Korean-named: its stale hooks are pruned too
 T12k=$(newdir movedko); mkdir -p "$T12k/claude" "$T12k/old/작업"
 (cd "$REPO" && tar --exclude=./.git --exclude=./.harness -cf - .) | (cd "$T12k/old/작업" && tar -xf -)
@@ -205,13 +242,13 @@ T13=$(newdir twogates); mkdir -p "$T13/claude" "$T13/other/claude/hooks"
 printf '#!/bin/sh\n' > "$T13/other/claude/hooks/conductor-gate.sh"
 jq -n --arg g "$T13/other/claude/hooks/conductor-gate.sh" '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:$g}]}]}}' > "$T13/claude/settings.json"
 install_in "$T13"
-check "other checkout's gate kept" jq -e --arg g "$T13/other/claude/hooks/conductor-gate.sh" '[.hooks.PreToolUse[].hooks[] | select(.command == $g)] | length == 1' "$T13/claude/settings.json" >/dev/null
+check "other checkout's gate kept" jqt --arg g "$T13/other/claude/hooks/conductor-gate.sh" '[.hooks.PreToolUse[].hooks[] | select(.command == $g)] | length == 1' "$T13/claude/settings.json"
 check "other checkout's gate warned about" grep -q 'belongs to another checkout' "$T13/out.txt"
 # no-space metacharacter hooks of the user are kept (mutant target: the metacharacter filter)
 T14=$(newdir metahooks); mkdir -p "$T14/claude"
 jq -n '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:"/opt/run.sh;/gone/claude/hooks/conductor-gate.sh"},{type:"command",command:"/x/$(id)/claude/hooks/conductor-gate.sh"}]}]}}' > "$T14/claude/settings.json"
 install_in "$T14"
-check "metacharacter hooks kept by install" jq -e '[.hooks.PreToolUse[].hooks[].command | select(. == "/opt/run.sh;/gone/claude/hooks/conductor-gate.sh" or . == "/x/$(id)/claude/hooks/conductor-gate.sh")] | length == 2' "$T14/claude/settings.json" >/dev/null
+check "metacharacter hooks kept by install" jqt '[.hooks.PreToolUse[].hooks[].command | select(. == "/opt/run.sh;/gone/claude/hooks/conductor-gate.sh" or . == "/x/$(id)/claude/hooks/conductor-gate.sh")] | length == 2' "$T14/claude/settings.json"
 
 # a failed write must fail loudly
 T11=$(newdir rofile); mkdir -p "$T11/claude"; echo '{}' > "$T11/claude/settings.json"; chmod 444 "$T11/claude/settings.json"
@@ -252,9 +289,9 @@ check "skill review demands VERDICT" grep -q 'VERDICT' "$REPO/claude/skills/revi
 RESUME="$REPO/claude/hooks/conductor-resume.sh"
 check "resume hook executable" [ -x "$RESUME" ]
 check "resume hook added once" [ "$(jq --arg r "$RESUME" '[.hooks.SessionStart[]? | select(any(.hooks[]?; .command==$r))] | length' "$S")" -eq 1 ]
-check "resume hook matcher" jq -e --arg r "$RESUME" '.hooks.SessionStart[] | select(any(.hooks[]?; .command==$r)) | .matcher=="startup|clear|compact"' "$S" >/dev/null
-check "resume hook type command" jq -e --arg r "$RESUME" '.hooks.SessionStart[] | select(any(.hooks[]?; .command==$r)) | .hooks[0].type=="command"' "$S" >/dev/null
-check "other SessionStart hooks preserved" jq -e '[.hooks.SessionStart[]? | select(any(.hooks[]?; .command=="/opt/session.sh"))] | length == 1' "$S" >/dev/null
+check "resume hook matcher" jqt --arg r "$RESUME" '.hooks.SessionStart[] | select(any(.hooks[]?; .command==$r)) | .matcher=="startup|clear|compact"' "$S"
+check "resume hook type command" jqt --arg r "$RESUME" '.hooks.SessionStart[] | select(any(.hooks[]?; .command==$r)) | .hooks[0].type=="command"' "$S"
+check "other SessionStart hooks preserved" jqt '[.hooks.SessionStart[]? | select(any(.hooks[]?; .command=="/opt/session.sh"))] | length == 1' "$S"
 
 HW=$(newdir hookwork); mkdir -p "$HW/.harness/asks"
 printf '# Progress — x (main)\nGoal: g\n' > "$HW/.harness/progress.md"
@@ -271,7 +308,7 @@ check "resume hook event name" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOutp
 check "resume hook prefix line" printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | head -1 | grep -qx 'Harness progress (resume from here; verify with harness status)'
 check "resume hook has file content" printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | grep -qx 'Goal: g'
 OUT=$(cd "$HE" && printf '{"cwd":"%s","source":"clear"}' "$HW" | env -u HARNESS_ROLE /bin/bash "$RESUME" 2>/dev/null)
-check "resume hook uses stdin cwd" printf '%s' "$OUT" | jq -e .hookSpecificOutput.additionalContext >/dev/null
+check "resume hook uses stdin cwd" jqt .hookSpecificOutput.additionalContext <<<"$OUT"
 OUT=$(cd "$HW" && env -u HARNESS_ROLE PATH=/usr/bin:/bin /bin/bash "$RESUME" </dev/null 2>&1); RC=$?
 check "resume hook works with no jq on PATH (rc 0)" [ "$RC" -eq 0 ]
 
@@ -323,7 +360,7 @@ check "other SessionStart still once" [ "$(jq '[.hooks.SessionStart[]? | select(
 # --- Notification hook (desktop notification when the conductor waits) ------------------------
 NOTIFY="$REPO/claude/hooks/notify-decision.sh"
 check "notify hook executable" [ -x "$NOTIFY" ]
-check "notify hook matcher" jq -e --arg r "$NOTIFY" '.hooks.Notification[] | select(any(.hooks[]?; .command==$r)) | .matcher=="permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input"' "$S" >/dev/null
+check "notify hook matcher" jqt --arg r "$NOTIFY" '.hooks.Notification[] | select(any(.hooks[]?; .command==$r)) | .matcher=="permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input"' "$S"
 check "notify hook added once" [ "$(jq --arg r "$NOTIFY" '[.hooks.Notification[]? | select(any(.hooks[]?; .command==$r))] | length' "$S")" -eq 1 ]
 check "other Notification still once" [ "$(jq '[.hooks.Notification[]? | select(any(.hooks[]?; .command=="/opt/notify.sh"))] | length' "$S")" -eq 1 ]
 install_in "$T"
@@ -353,14 +390,38 @@ check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
 check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL only' "$REPO/claude/agents/reviewer.md"
 check "implement skill: review big tasks only" grep -qi 'big task' "$REPO/claude/skills/implement/SKILL.md"
 check "review skill: big task scope" grep -q 'big task' "$REPO/claude/skills/review/SKILL.md"
-check "conductor files Minors as issues before the PR" grep -q 'Minors with `gh issue create` before the PR' "$REPO/claude/agents/conductor.md"
+check "conductor files Minors as issues before the PR" grep -q 'Minors with `gh issue create --label follow-up` before the PR' "$REPO/claude/agents/conductor.md"
+check "review skill: Minors filed with --label follow-up" grep -qF -- '--label follow-up' "$REPO/claude/skills/review/SKILL.md"
+check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
+check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
 check "conductor: no PR on a FAIL review" grep -qF 'is never opened or called mergeable unless the user decides otherwise' "$REPO/claude/agents/conductor.md"
 check "review skill: no PR before a passing re-review" grep -qF 'before the PR is opened or called mergeable' "$REPO/claude/skills/review/SKILL.md"
-check "conductor: FAIL rounds counted per change" grep -qF 'two consecutive review FAILs on one change' "$REPO/claude/agents/conductor.md"
-check "review skill: FAIL rounds counted per change" grep -qF '2 consecutive FAILs on one change' "$REPO/claude/skills/review/SKILL.md"
+check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -qF 'however many rounds it takes; open the PR when the review passes' "$REPO/claude/agents/conductor.md"
+check "conductor: ask when a finding returns or the fix changes the plan" grep -qF 'a finding that returns after its fix (the same defect, judged by what is wrong, not by `file:line`) or whose fix' "$REPO/claude/agents/conductor.md"
+check "conductor: verify failure asked only on the same step and error twice" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/agents/conductor.md"
+check "review skill: FAIL asked only on a returning finding or a plan change" grep -qF 'only when the same finding returns after a fix (the same defect, judged by what is wrong, not by `file:line`) or fixing it needs a change to the approved plan' "$REPO/claude/skills/review/SKILL.md"
+check "implement skill: verify failure asked only on the same step and error twice" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/skills/implement/SKILL.md"
+check "conductor: ask list names the repeated verify failure" grep -qF "a verify failure that repeats (exit 5)" "$REPO/claude/agents/conductor.md"
+check "no old two-FAIL rule in claude/" bash -c '! grep -rEq "consecutive (review )?FAILs|2 such rounds|2 failed rounds" "$1"' _ "$REPO/claude"
 check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent prompt or skill change' "$REPO/claude/agents/conductor.md"
 check "conductor: never merges" grep -qF 'Never merge' "$REPO/claude/agents/conductor.md"
-check "conductor: harness ask Bash description form (#368)" grep -qF '`<role> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
+check "conductor: harness ask Bash description form (#368)" grep -qF '`<agent> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
+check "conductor: no-issue description leaves out (#issue)" grep -qF 'leaving out `(#issue)` when the task has no issue' "$REPO/claude/agents/conductor.md"
+check "conductor: harness wait gets the same description" grep -qF 'give `harness wait` the same description' "$REPO/claude/agents/conductor.md"
+for sk in analyze implement review; do
+  check "$sk skill: harness ask Bash description form (#373)" grep -qF '`description`: `<agent> <Title-ko> (#issue)`' "$REPO/claude/skills/$sk/SKILL.md"
+done
+check "one placeholder name <agent> in conductor.md and skills" bash -c '! grep -qE "<role>|<worker>" "$1"/agents/conductor.md "$1"/skills/*/SKILL.md' _ "$REPO/claude"
+check "no 'worker band shows' in prompts and skills (#377)" bash -c '! grep -rqF "worker band shows" "$1"' _ "$REPO/claude"
+for f in agents/analyst agents/implementer agents/reviewer; do
+  check "$f prompt: /workers pane shows the Bash description (#377)" grep -qF 'the `/workers` pane shows it as the current action' "$REPO/claude/$f.md"
+done
+check "agents/conductor: /workers pane shows Title-ko and step names (#377)" grep -qF 'the `/workers` pane shows `Title-ko` and the step names' "$REPO/claude/agents/conductor.md"
+for sk in analyze implement review; do
+  check "$sk skill: /workers pane shows Title-ko and step names (#377)" grep -qF 'the `/workers` pane shows `Title-ko` and the step names' "$REPO/claude/skills/$sk/SKILL.md"
+  check "$sk skill: band shows step/total (#377)" grep -qF 'the band shows `step/total`' "$REPO/claude/skills/$sk/SKILL.md"
+done
+check "work-folders: band is one summary line, not one row per folder (#377)" bash -c '! grep -qF "one row per folder" "$1"' _ "$REPO/docs/wiki/how-to/work-folders.md"
 # the question rule is checked on the bullet joined into one line (a phrase may wrap)
 QB=$(sed -n '/^- Questions:/,/^$/p' "$REPO/claude/agents/conductor.md" | tr '\n' ' ' | tr -s ' ')
 check "conductor question rule: headline: no idle gap" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'leave no idle gap between a question, the work it unblocks and the next question'
@@ -406,14 +467,14 @@ mk_suites() {  # mk_suites DIR [failing|hanging]
   printf '#!/bin/bash\necho ok-a\n' > "$d/a.test.sh"
   printf '#!/bin/bash\necho ok-c\n' > "$d/c.test.sh"
   case "${2:-}" in
-    failing) printf '#!/bin/bash\necho boom-b\nexit 1\n' > "$d/b.test.sh" ;;
+    failing) printf '#!/bin/bash\necho boom-b\necho "FAIL [chk-b]: why"\nexit 1\n' > "$d/b.test.sh" ;;
     hanging) printf '#!/bin/bash\necho start-b\nsleep 60 &\necho $! > "%s/bg.pid"\nsleep 60 &\necho $! > "%s/fg.pid"\nwait\n' "$d" "$d" > "$d/b.test.sh" ;;
     *)       printf '#!/bin/bash\necho ok-b\n' > "$d/b.test.sh" ;;
   esac
 }
 run_runner() {  # run_runner DIR [ENV=VAL...] — sets RRC, output in DIR.out
   local d=$1; shift
-  env HARNESS_TESTS_DIR="$d" "$@" /bin/bash "$RUNNER" --test > "$d.out" 2>&1
+  env HARNESS_TESTS_DIR="$d" HARNESS_TEST_LOG="$d.log" "$@" /bin/bash "$RUNNER" --test > "$d.out" 2>&1
   echo $? > "$d.rc"
 }
 for mode in parallel serial; do
@@ -423,6 +484,7 @@ for mode in parallel serial; do
   check "runner $mode: all pass exits 0" [ "$RRC" -eq 0 ]
   check "runner $mode: all blocks printed" sh -c 'grep -q ok-a "$1" && grep -q ok-b "$1" && grep -q ok-c "$1"' _ "$D.out"
   check "runner $mode: no FAILED line when green" not_grep FAILED "$D.out"
+  check "runner $mode: no log when green" [ ! -e "$D.log" ]
 
   D=$ROOT/rn-fail-$mode; mk_suites "$D" failing
   start=$(date +%s)
@@ -432,6 +494,9 @@ for mode in parallel serial; do
   check "runner $mode: FAILED line names the suite" grep -qx 'FAILED suites: b' "$D.out"
   check "runner $mode: failing suite block printed" sh -c 'grep -q "boom-b" "$1" && grep -q "b FAILED (exit 1)" "$1"' _ "$D.out"
   check "runner $mode: other suites still printed" sh -c 'grep -q ok-a "$1" && grep -q ok-c "$1"' _ "$D.out"
+  check "runner $mode: failing suite output kept in the log" sh -c 'grep -q "boom-b" "$1" && grep -q "b FAILED (exit 1)" "$1" && ! grep -q ok-a "$1"' _ "$D.log"
+  check "runner $mode: FAIL line printed with suite name" grep -qx 'b: FAIL \[chk-b\]: why' "$D.out"
+  check "runner $mode: log path printed" grep -qx "Failing suite output: $D.log" "$D.out"
   check "runner $mode: failing run finishes quickly" [ $(( $(date +%s) - start )) -lt 20 ]
 
   D=$ROOT/rn-hang-$mode; mk_suites "$D" hanging
@@ -552,7 +617,7 @@ for v in false true '"x"' 7 '["a"]'; do
   check "attribution $v: rc 0, links made" [ "$RC$RC2" = 00 ]
   check "attribution $v: value untouched" [ "$(jq -c .attribution "$AS")" = "$v" ]
   check "attribution $v: warning names the value" grep -qF "install: kept attribution (not an object: $v)" "$AD/out1.txt"
-  check "attribution $v: other keys and hooks merged" jq -e '.promptCacheTtl == "1h" and .model == "m" and (.hooks.PreToolUse | length) == 1' "$AS" >/dev/null
+  check "attribution $v: other keys and hooks merged" jqt '.promptCacheTtl == "1h" and .model == "m" and (.hooks.PreToolUse | length) == 1' "$AS"
   check "attribution $v: reinstall changes nothing" [ "$SAME" -eq 1 ]
 done
 attr_case custom '{"attribution":{"commit":"Co-Authored-By: me","pr":"PR by me","extra":1}}'
