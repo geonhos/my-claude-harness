@@ -71,7 +71,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 
 - `--json`: 현재 폴더의 문서를 출력합니다.
 - `--all`: `git worktree list`의 폴더 중 `.harness/asks/`가 있는 폴더를 모두 담습니다. 주 폴더가 먼저입니다. `--json` 없이 `--all`만 주면 usage 오류(exit 1)입니다.
-- `--recent N`: 최상위에 `recent` 배열을 더합니다(아래 표). `--json --all`과 함께만 쓸 수 있고, 그렇지 않거나 `N`이 양의 정수가 아니면 usage 오류(exit 1)입니다. 이 옵션이 없으면 문서는 그대로입니다.
+- `--recent N`: 최상위에 `recent` 배열을 더합니다(아래 표). `--json --all`과 함께만 쓸 수 있고, 그렇지 않거나 `N`이 양의 정수가 아니면 usage 오류(exit 1)입니다. 앞에 0이 붙은 수(`01`)와 13자리 이상의 수도 usage 오류입니다. 이 옵션이 없으면 문서는 그대로입니다.
 - 상태 파일이 깨졌거나 쓰는 중이면 읽을 수 있는 값만 담고 나머지는 `null`로 둡니다. exit 코드는 0입니다.
 
 문서 모양은 `{"version":1,"generated_at":N,"folders":[…]}`이고, 전체 예는 `tests/fixtures/status-v1.json`입니다.
@@ -90,26 +90,26 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 | `ask_id` | string\|null | 현재 ask |
 | `started_at` | number\|null | 시작 시각(epoch 초) |
 | `elapsed_s` | number\|null | `running`이면 시작부터 지금까지, `exited`면 `exit.json`의 실행 시간. `dead`는 `null` |
-| `idle_s` | number\|null | `running`일 때 스트림이 마지막으로 바뀐 뒤 지난 초. `exited`와 `dead`는 `null` |
-| `turns` | number\|null | assistant 턴 수. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
-| `ctx` | number\|null | 컨텍스트 토큰 수. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
-| `model` | string\|null | 모델. 세 상태 모두 스트림에서 읽고, 스트림이 없으면 `null` |
+| `idle_s` | number\|null | `running`일 때 현재 ask의 스트림이 마지막으로 바뀐 뒤 지난 초. 스트림이 생기기 전의 시작 구간과 `exited`, `dead`는 `null` |
+| `turns` | number\|null | assistant 턴 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
+| `ctx` | number\|null | 컨텍스트 토큰 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
+| `model` | string\|null | 모델. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
 | `brief_title` | string\|null | 브리프의 제목 줄. 세 상태 모두 같습니다 |
 | `now` | string\|null | `running`일 때 워커가 지금 하는 일(마지막 텍스트나 도구 호출, 120자까지). `exited`와 `dead`는 `null` |
 | `title_ko` | string\|null | 브리프 첫 `## ` 제목 위의 `Title-ko: <한글>` 줄. 없거나 비어 있으면 `null` |
 | `steps` | array | 브리프 `## Steps`의 `{"n": number, "text": string, "ko": string\|null}`. `ko`는 항목 끝 `[ko: <한글>]`의 이름이고 없으면 `null`. `text`에는 `[ko: …]` 꼬리가 없습니다. 없으면 `[]` |
 | `step` | number\|null | 현재 단계. 현재 ask의 스트림 전체에서 마지막 `STEP <n>` 표시의 번호입니다. 표시는 assistant text 블록 안에서 `STEP <숫자>`만 있는 줄이고, 뒤에 공백이나 탭이 올 수 있습니다. 도구 입력, 도구 결과, 프롬프트, thinking 안의 줄은 표시가 아닙니다. 번호가 1보다 작거나 `steps` 개수보다 크면 그 표시는 무시하고 앞의 유효한 표시를 씁니다. 표시가 없거나 `steps`가 `[]`이면 `null`입니다. 현재 ask의 스트림이 생기기 전(`.stream`이 아직 이전 ask를 가리키는 시작 구간)에도 `null`입니다. 앞의 0은 허용하고(`STEP 007`은 7), 서브에이전트 메시지(`parent_tool_use_id`가 null이 아닌 것)는 세지 않으며, worker 자신의 text 안 코드 블록에 있는 표시 줄은 셉니다. 새 ask(`--keep` 포함)는 `null`에서 시작하고, `exited`와 `dead`는 마지막 표시를 그대로 둡니다. 관례로 이 번호보다 앞의 단계는 완료, 이 번호는 진행 중, 뒤는 대기입니다 |
-| `verify` | string\|null | 세 상태 모두 스트림의 Stop hook 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null` |
+| `verify` | string\|null | 세 상태 모두 현재 ask의 스트림의 Stop hook 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null`. 시작 직후 현재 ask의 스트림이 생기기 전에도 `null` |
 | `exit` | object\|null | 상태가 `exited`일 때만 `{rc, result, cost_usd, duration_s, verdict}`. `running`과 `dead`는 `null` |
 | `exit.verdict` | string\|null | reviewer가 `exited`이고 `.harness/reports/reviewer.md`가 `.current`보다 오래되지 않았으며 마지막 비어 있지 않은 줄이 정확히 `VERDICT: PASS` 또는 `VERDICT: FAIL`일 때 `PASS` 또는 `FAIL`. 그 밖에는 줄 끝의 CR을 포함해 `null` |
 
-`recent`는 끝난 실행 가운데 가장 새로운 `N`개를 새것부터 담은 배열입니다. 주 폴더의 `.harness/progress.jsonl` 끝에서 읽으며, 작업 폴더의 실행도 끝날 때 그 파일에 복사되므로 한 번씩만 나옵니다. 모양은 `tests/fixtures/status-v1-recent.json`입니다.
+`recent`는 끝난 실행 가운데 가장 새로운 `N`개를 새것부터 담은 배열입니다. 주 폴더의 `.harness/progress.jsonl` 끝에서 읽으며, 작업 폴더의 실행도 끝날 때 그 파일에 복사되므로 한 번씩만 나옵니다. 모양은 `tests/fixtures/status-v1-recent.json`입니다. `progress.jsonl`이 1 MiB를 넘으면 `.gz`로 회전하는데(`HARNESS_JSONL_MAX`), `recent`는 `.gz` 파일을 읽지 않습니다. 회전 직후에는 새 실행이 쌓일 때까지 `N`건보다 적게 나올 수 있습니다.
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `recent[].ts` | string | 기록 시각(UTC, ISO 8601) |
 | `recent[].agent` | string | 역할 |
-| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 `#<lane>`, 주 폴더는 `main` |
+| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`, 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>` |
 | `recent[].exit` | number\|null | ask의 exit code |
 | `recent[].verify` | string\|null | implementer의 검증 결과. 그 밖의 역할은 `null` |
 | `recent[].dur_s` | number\|null | 실행 시간(초) |

@@ -115,6 +115,15 @@ check "brief: .. escape is not followed" [ "$(dash_brief implementer | head -n 1
 mkdir -p foo.harness; printf '# Fake brief\n' > foo.harness/t.md
 printf 'Read foo.harness/t.md\n' > $ASK_DIR/implementer.prompt
 check "brief: foo.harness/ is not a .harness/ directory" [ "$(dash_brief implementer)" = "Read foo.harness/t.md" ]
+# #333: a CRLF brief parses like an LF one; a tab inside Title-ko and [ko: ...] becomes a space
+printf 'Title-ko: \t제목\t하나\r\n# CRLF brief\r\n\r\n## Steps\t \r\n1. one [ko: 하나\t둘]\r\n2) two\r\n- not numbered\r\n\r\n## Done\r\n' > .harness/task-crlf.md
+printf 'Read .harness/task-crlf.md and do it.\n' > $ASK_DIR/implementer.prompt
+check "brief CRLF: title without CR" [ "$(dash_brief implementer | head -n 1)" = "CRLF brief" ]
+check "brief CRLF: Title-ko tab -> space" [ "$(dash_brief implementer | grep '^T')" = "$(printf 'T\t제목 하나')" ]
+check "brief CRLF: steps parsed, no CR" [ "$(dash_brief implementer | grep '^S')" = "$(printf 'S\t1. one\nS\t2. two')" ]
+check "brief CRLF: ko marker with a tab -> space" [ "$(dash_brief implementer | grep '^K')" = "$(printf 'K\t1\t하나 둘')" ]
+check "brief CRLF: no CR anywhere" [ "$(dash_brief implementer | tr -cd '\r' | wc -c | tr -d ' ')" = 0 ]
+rm -f .harness/task-crlf.md
 printf 'Read .harness/task-implementer.md and do it.\n' > $ASK_DIR/implementer.prompt
 
 # ---- harness status --json [--all] (#305): machine-readable worker state, pure read ----
@@ -249,12 +258,34 @@ mkrun "$GT" analyst g-2 $((SJ_NOW - 60))
 rm -f $GT/.harness/asks/analyst.pid
 sj -C "$GT" status --json
 check "start grace: no .pid, past the grace: dead" jqt '.folders[0].workers[0].state == "dead"' <<<"$OUT"
+# #314: a live harness-run pid whose pid file names another ask (a reused pid) is not this ask's worker
+mkrun "$GT" analyst g-3 $((SJ_NOW - 60))
+printf 'g-OLD %s %s\n' "$SJ_LIVE" "$SJ_LIVE" > $GT/.harness/asks/analyst.pid
+sj -C "$GT" status --json
+check "pid file of another ask, live harness-run pid, past the grace: dead" jqt '.folders[0].workers[0].state == "dead"' <<<"$OUT"
+printf 'g-3 %s %s\n' "$SJ_LIVE" "$SJ_LIVE" > $GT/.harness/asks/analyst.pid
+sj -C "$GT" status --json
+check "pid file of this ask, live harness-run pid: running" jqt '.folders[0].workers[0].state == "running"' <<<"$OUT"
+# #314: status --help and -h print usage on stdout and exit 0, like harness --help
+for h in --help -h; do
+  sj status $h
+  check "status $h: rc 0" [ "$RC" -eq 0 ]
+  check "status $h: usage on stdout, stderr empty" bash -c 'grep -q "^usage:" <<<"$1" && [ ! -s "$2" ]' _ "$OUT" "$WORK/sj.err"
+done
 # arguments: an unknown flag is a usage error, a plain extra word is ignored as before
 sj status --bogus
 check "status --bogus: usage error, exit 1" [ "$RC" -eq 1 ]
 sj status extra
 check "status extra: ignored, exit 0, text lines" [ "$RC" -eq 0 ]
 check "status extra: same output as plain status" bash -c '[ "$1" = "$(HARNESS_DASH_NOW='"$SJ_NOW"' env -u HARNESS_ROLE /bin/bash "$2" status)" ]' _ "$OUT" "$HARNESS"
+# #361: a clock that ticks between two runs must not change the text status (a `date` shim counts up per call)
+TK=$(mktemp -d); WORKS="$WORKS $TK"
+printf '#!/bin/sh\nn=$(cat "%s/n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "%s/n"; echo $((%s + n))\n' "$TK" "$TK" "$SJ_NOW" > "$TK/date"
+chmod +x "$TK/date"
+tick_status() { PATH="$TK:$PATH" HARNESS_DASH_NOW=$SJ_NOW env -u HARNESS_ROLE /bin/bash "$HARNESS" status; }
+T1=$(tick_status); T2=$(tick_status)
+check "status: pinned clock, ticking date: same output twice" [ -n "$T1" -a "$T1" = "$T2" ]
+check "status: pinned clock, ticking date: running elapsed unchanged" grep -q 'hl 252s' <<<"$T1"
 sj status --json extra
 check "status --json extra: extra word ignored" jqt '.version == 1' <<<"$OUT"
 
@@ -317,6 +348,7 @@ sj -C "$ST" status --json
 check "step: ... state is exited" jqt '.folders[0].workers[0].state == "exited"' <<<"$OUT"
 mkrun "$ST" implementer s-4 $((SJ_NOW - 10))
 # the window first: .stream still names the previous ask (s-3), whose log carries STEP 2
+rm -f $ST/.harness/asks/implementer.exit.json   # `ask` removes it; left over, it would lead the lookup to the shared s-implementer log (rewritten by mkrun) and hide the guard
 printf 's-3 .harness/log/s-new.jsonl\n' > $ST/.harness/asks/implementer.stream
 cp $ST/$SR $ST/.harness/log/s-new.jsonl; evt_text n5 'STEP 2' >> $ST/.harness/log/s-new.jsonl
 check "step: a new ask whose .stream is still the old ask's -> null" [ "$(step_of)" = null ]
@@ -399,7 +431,7 @@ check "--recent from a lane: reads the primary file" jqt '.recent[0].summary == 
 check "--recent writes nothing" cmp -s "$WORK/prog.before" .harness/progress.jsonl
 sj status --json --all
 check "no --recent: no recent key" jqt 'has("recent") | not' <<<"$OUT"
-for bad in "--recent" "--recent 0" "--recent -1" "--recent abc" "--recent 2x" "--recent 1.5"; do
+for bad in "--recent" "--recent 0" "--recent -1" "--recent abc" "--recent 2x" "--recent 1.5" "--recent 01" "--recent 1000000000000"; do
   sj status --json --all $bad
   check "bad '$bad': exit 1" [ "$RC" -eq 1 ]
   check "bad '$bad': no stdout" [ -z "$OUT" ]
@@ -414,6 +446,10 @@ check "--recent without --json: usage error: no stdout" [ -z "$OUT" ]
 sj status --recent 2
 check "--recent alone: usage error: exit 1" [ "$RC" -eq 1 ]
 check "--recent alone: usage error: no stdout" [ -z "$OUT" ]
+sj status --json --all --recent 999999999999
+check "--recent with 12 digits: accepted" jqt '(.recent | type) == "array"' <<<"$OUT"
+sj status --help
+check "usage lists --recent" grep -q 'harness status \[--json \[--all \[--recent N\]\]\]' <<<"$OUT"
 # golden: the recent document (paths normalised) is a second checked-in file; status-v1.json stays recent-free
 RGOLD="$HERE/fixtures/status-v1-recent.json"
 sj status --json --all --recent 3
@@ -421,6 +457,42 @@ jq -S --arg p "$RP" --arg w "$RW" '.folders[0].path = "/FIXTURE" | .folders[1].p
 if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/rgold.out" "$RGOLD"; fi
 check "golden: status --json --all --recent 3 equals tests/fixtures/status-v1-recent.json" cmp -s "$WORK/rgold.out" "$RGOLD"
 check "golden: status-v1.json has no recent" jqt 'has("recent") | not' < "$GOLD"
+
+# #346: dash_step_fields (the row written at finish) ignores a .stream that still names the previous ask, as status does
+DS=$(mktemp -d); WORKS="$WORKS $DS"
+mkdir -p $DS/.harness/asks $DS/.harness/log
+printf 'Read .harness/task-implementer.md and do it.\n' > $DS/.harness/asks/implementer.prompt
+printf '# t\n\n## Steps\n1. one\n2. two\n' > $DS/.harness/task-implementer.md
+printf 'new-1 100\n' > $DS/.harness/asks/implementer.current
+printf 'old-1 .harness/log/old.jsonl\n' > $DS/.harness/asks/implementer.stream
+printf '{"type":"assistant","message":{"id":"o1","content":[{"type":"text","text":"STEP 2"}]}}\n' > $DS/.harness/log/old.jsonl
+step_fields_step() { ( . "$HERE/../lib/harness-headless.sh"; cd "$DS" && dash_step_fields implementer ) | jq -c .step; }
+check "step fields: .stream names the previous ask -> step null" [ "$(step_fields_step)" = null ]
+printf 'new-1 .harness/log/old.jsonl\n' > $DS/.harness/asks/implementer.stream
+check "step fields: .stream names this ask -> its marker (the log is read at all)" [ "$(step_fields_step)" = 2 ]
+
+# #345: lane_mirror (the real function) tags a row with the band's folder text; status --recent shows it
+setup
+git init -q -b main . && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+mkdir -p .harness/asks; : > .harness/progress.jsonl
+LP=$(pwd -P)
+. "$HERE/../lib/harness-lane.sh"
+write_progress_md() { :; }
+mirror_in() { # mirror_in BRANCH-OR-"" DIRNAME -> one mirrored analyst row from that work folder
+  local d="$LP/../lane-lb-$$-$2"
+  WORKS="$WORKS $d"
+  if [ -n "$1" ]; then git worktree add -q -b "$1" "$d"; else git worktree add -q --detach "$d"; fi
+  ( cd "$d" && lane_mirror "{\"ts\":\"2026-11-29T0$3:00:00Z\",\"agent\":\"analyst\",\"exit\":0,\"summary\":\"$2\"}" )
+}
+mirror_in feat/21-x num 1
+mirror_in feat/12abc-x mixed 2
+mirror_in scratch plain 3
+mirror_in "" detached 4
+sj status --json --all --recent 4
+check "recent folder: digits lane -> #21, else the band text (branch, or folder name when detached)" jqt '[.recent | reverse[] | .folder] == ["#21", "feat/12abc-x", "scratch", "lane-lb-'"$$"'-detached"]' <<<"$OUT"
+printf '{"ts":"2026-11-29T05:00:00Z","agent":"analyst","exit":0,"lane":"old-id"}\n' >> .harness/progress.jsonl
+sj status --json --all --recent 1
+check "recent folder: an old non-numeric row without label keeps #<lane>" jqt '.recent[0].folder == "#old-id"' <<<"$OUT"
 
 kill $SJ_LIVE $SJ_LIVE2 2>/dev/null; wait $SJ_LIVE $SJ_LIVE2 2>/dev/null
 
