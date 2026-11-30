@@ -33,7 +33,7 @@ history); record traps, reasons and decisions the code does not show.
   `harness wiki-lint` checks all of this in the tests.
 - Decisions are kept forever (superseded ones keep a banner); a troubleshooting page is deleted
   when its trap's code is gone, recorded in `log.md`.
-- Promotion ladder: 1 lesson comment on the `wiki inbox` issue (unreviewed lesson with evidence) → 2 wiki page, through
+- Promotion ladder: 1 lesson comment on the `wiki inbox` issue (unreviewed lesson with evidence; legacy per-Note `wiki` issues stay open until the 0020 migration: triage them with the inbox) → 2 wiki page, through
   a triage PR that references the inbox without `Fixes` → 3 (after 2+ recurrences) `AGENTS.md` for cross-agent rules; for
   Claude-specific ones `.claude/rules/` or one line in an agent prompt → 4 `SKILL.md` for a
   repeated procedure → 5 hook or test for a rule that must always hold. Promotions (steps 2-5)

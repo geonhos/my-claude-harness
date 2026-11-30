@@ -2,7 +2,7 @@
 type: decision
 status: active
 updated: 2026-11-30
-sources: ["#384", "#383"]
+sources: ["#384", "#383", "#398", "eec0ea6"]
 verified_by: tests/install.test.sh
 ---
 # 0020: three issue kinds: task, follow-up, lesson
@@ -21,7 +21,7 @@ Lesson triage:
 - At about 90 comments the triager opens `wiki inbox (2)`, carries undecided lessons forward in one comment and renames the old issue.
 - Task list: `gh issue list --search "-label:wiki -label:follow-up"`.
 
-**Status.** Active. The prompts, skill, docs and code state this rule. The code landed in #398 (2026-11-30): `queue_learned` in `bin/harness` posts each Notes lesson as a comment on the `wiki inbox` issue. `AGENTS.md` ladder step 1, `docs/wiki/index.md:3` and `README.md` state the same.
+**Status.** Active. The prompts, skill, docs and code state this rule. The code landed in #398 (2026-11-30): `queue_learned` in `bin/harness` posts each evidence-backed Notes bullet (deduped; repeats become `recurred:` lines) as a comment on the `wiki inbox` issue. `AGENTS.md` ladder step 1, `docs/wiki/index.md:3` and `README.md` state the same.
 
 **Consequences.**
 - Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md`; `tests/install.test.sh` checks the `--label follow-up` wording.
