@@ -1,14 +1,16 @@
 // Pure part of the harness-workers mod: parse `harness status --json --all`, pick and order the
 // workers to show, format collapsed/expanded lines, decide notifications from two snapshots.
 // No `$` access here, so it is unit-testable (tests/model.test.ts).
-import type { Snapshot, Step, Worker, WorkerState } from '../types'
+import type { Run, Snapshot, Step, Worker, WorkerState } from '../types'
 
 export const SUPPORTED_VERSION = 1
-export const LINGER_S = 60 // a finished worker stays in the band this long
+export const HISTORY_WINDOW_S = 7200 // a finished run is listed in the history this long
+export const HISTORY_MAX = 3
+export const HISTORY_KEY = 'history' // the history row's toggle key; a worker key starts with a path, a run key with a timestamp
 
 export type Color = 'green' | 'red' | 'yellow'
-/** `key`: set on a worker's header line only (the worker's key), so the view can put that worker's toggle there. */
-export type Line = { text: string; color?: Color; dim?: boolean; key?: string }
+/** `key`: set on a toggle line only (a worker header, the history row, a run header), so the view can put its toggle there. `child`: drawn one level in (a run under the history row). */
+export type Line = { text: string; color?: Color; dim?: boolean; key?: string; child?: boolean }
 export type Layout = { lines: Line[]; hidden: number }
 export type ExitEvent = { key: string; text: string; notify: boolean }
 
@@ -101,12 +103,7 @@ function parseWorker(raw: unknown, folder: string, path: string): Worker | null 
   const role = str(raw.role)
   const state = str(raw.state)
   if (role === null || (state !== 'running' && state !== 'exited' && state !== 'dead')) return null
-  const steps: Step[] = []
-  if (Array.isArray(raw.steps)) {
-    for (const s of raw.steps) {
-      if (isObj(s) && num(s.n) !== null && str(s.text) !== null) steps.push({ n: s.n as number, text: clean(s.text as string), ko: cleanOrNull(s.ko) })
-    }
-  }
+  const steps = parseSteps(raw.steps)
   const step = num(raw.step)
   const exit = isObj(raw.exit) ? raw.exit : null
   const now = str(raw.now)
@@ -131,7 +128,39 @@ function parseWorker(raw: unknown, folder: string, path: string): Worker | null 
   }
 }
 
-/** Parse the output of `harness status --json --all`; a reason when it cannot be shown. */
+function parseSteps(raw: unknown): Step[] {
+  const steps: Step[] = []
+  if (Array.isArray(raw)) {
+    for (const s of raw) {
+      if (isObj(s) && num(s.n) !== null && str(s.text) !== null) steps.push({ n: s.n as number, text: clean(s.text as string), ko: cleanOrNull(s.ko) })
+    }
+  }
+  return steps
+}
+
+/** The `recent` array: items that are malformed are skipped; anything but an array is no history. */
+function parseRecent(raw: unknown): Run[] {
+  if (!Array.isArray(raw)) return []
+  const runs: Run[] = []
+  const seen = new Set<string>()
+  for (const r of raw) {
+    if (!isObj(r)) continue
+    const ts = str(r.ts)
+    const agent = cleanOrNull(r.agent)
+    const tsS = ts === null ? NaN : Date.parse(ts) / 1000
+    if (ts === null || agent === null || Number.isNaN(tsS)) continue
+    const folder = cleanOrNull(r.folder) ?? '?'
+    const key = `${ts}|${agent}|${folder}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const steps = parseSteps(r.steps)
+    const step = num(r.step)
+    runs.push({ key, tsS, agent, folder, exit: num(r.exit), verify: str(r.verify), durS: num(r.dur_s), steps, step: step !== null && steps.some(s => s.n === step) ? step : null })
+  }
+  return runs
+}
+
+/** Parse the output of `harness status --json --all [--recent N]`; a reason when it cannot be shown. */
 export function parseStatus(raw: string): Snapshot {
   let doc: unknown
   try {
@@ -157,7 +186,7 @@ export function parseStatus(raw: string): Snapshot {
       if (one) workers.push(one)
     }
   }
-  return { ok: true, workers, generatedAt: num(doc.generated_at) }
+  return { ok: true, workers, recent: parseRecent(doc.recent), generatedAt: num(doc.generated_at) }
 }
 
 export function anyRunning(s: Snapshot | null): boolean {
@@ -166,23 +195,17 @@ export function anyRunning(s: Snapshot | null): boolean {
 
 // ---------- which workers, in which order ----------
 
-/** Epoch second at which a stopped worker finished: the document's own, else when a poll saw it stop. */
-export function finishedAt(w: Worker, deadAt: Record<string, number>): number | null {
-  if (w.state === 'exited' && w.startedAt !== null && w.durationS !== null) return w.startedAt + w.durationS
-  return deadAt[w.key] ?? null
+/** The workers to draw: the running ones, oldest first. A finished worker leaves at the next poll and shows up in the history. */
+export function selectWorkers(s: { workers: Worker[] }): Worker[] {
+  return s.workers.filter(w => w.state === 'running').sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || a.key.localeCompare(b.key))
 }
 
-/** Running workers (oldest first), then workers that finished within LINGER_S (latest first). */
-export function selectWorkers(s: { workers: Worker[] }, nowS: number, deadAt: Record<string, number>): Worker[] {
-  const running = s.workers.filter(w => w.state === 'running').sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || a.key.localeCompare(b.key))
-  const done: { w: Worker; at: number }[] = []
-  for (const w of s.workers) {
-    if (w.state === 'running') continue
-    const at = finishedAt(w, deadAt)
-    if (at !== null && nowS - at <= LINGER_S) done.push({ w, at })
-  }
-  done.sort((a, b) => b.at - a.at || a.w.key.localeCompare(b.w.key))
-  return [...running, ...done.map(d => d.w)]
+/** The runs of the history row: those finished within HISTORY_WINDOW_S, newest first, at most HISTORY_MAX. */
+export function selectHistory(s: { recent: readonly Run[] }, nowS: number): Run[] {
+  return s.recent
+    .filter(r => nowS - r.tsS <= HISTORY_WINDOW_S)
+    .sort((a, b) => b.tsS - a.tsS)
+    .slice(0, HISTORY_MAX)
 }
 
 // ---------- notifications ----------
@@ -200,18 +223,15 @@ function exitText(w: Worker): string {
 /**
  * Compare two consecutive snapshots. An event is a worker that was running in `prev` and has
  * stopped in `next` (same ask). A worker that vanished, or whose ask was replaced, gives none.
- * `deadAt` gets the stop time of each such worker so its row can linger.
  */
-export function diffSnapshots(prev: Snapshot | null, next: Snapshot, nowS: number): { events: ExitEvent[]; deadAt: Record<string, number> } {
+export function diffSnapshots(prev: Snapshot | null, next: Snapshot, nowS: number): { events: ExitEvent[] } {
   const events: ExitEvent[] = []
-  const deadAt: Record<string, number> = {}
-  if (prev === null || !prev.ok || !next.ok) return { events, deadAt }
+  if (prev === null || !prev.ok || !next.ok) return { events }
   const before = new Map<string, Worker>()
   for (const w of prev.workers) before.set(w.key, w)
   for (const w of next.workers) {
     const p = before.get(w.key)
     if (!p || p.state !== 'running' || w.state === 'running' || p.askId !== w.askId) continue
-    deadAt[w.key] = nowS
     const parts = [`harness: ${w.role} ${w.folder} ${exitText(w)}`]
     if (w.verify === 'pass' || w.verify === 'fail') parts.push(`verify ${w.verify}`)
     if (w.verdict) parts.push(w.verdict)
@@ -220,7 +240,7 @@ export function diffSnapshots(prev: Snapshot | null, next: Snapshot, nowS: numbe
     const failed = w.state === 'dead' || (w.rc !== null && w.rc !== 0) || w.verify === 'fail'
     events.push({ key: w.key, text: parts.join(' · '), notify: failed })
   }
-  return { events, deadAt }
+  return { events }
 }
 
 // ---------- lines ----------
@@ -329,13 +349,13 @@ function allLines(b: Block): Line[] {
 }
 
 /**
- * The lines to draw for `workers` (already ordered by selectWorkers) in at most `maxRows` rows.
+ * The lines of the running workers (already ordered by selectWorkers) in at most `maxRows` rows.
  * When rows are short they go by priority, each tier round-robin over the workers: header, current step
  * (or the lone action line), 지시, action line, then the other steps nearest the current one first.
  * If the headers do not all fit, the last row is `+N more`. Exception: with maxRows 1 only the first header
  * is drawn and there is no `+N more` row.
  */
-export function layout(workers: Worker[], o: { expanded: readonly string[]; maxRows: number; columns: number; nowS: number }): Layout {
+function workerLayout(workers: Worker[], o: { expanded: readonly string[]; maxRows: number; columns: number; nowS: number }): Layout {
   // `expanded`: the keys of the workers whose step list is open
   const open = (w: Worker) => o.expanded.includes(w.key)
   const cols = Math.max(10, o.columns)
@@ -375,21 +395,66 @@ export function layout(workers: Worker[], o: { expanded: readonly string[]; maxR
   return { lines, hidden }
 }
 
+// ---------- history ----------
+
+/** True for a history run's key (it starts with the run's timestamp). */
+export const isRunKey = (k: string): boolean => /^\d{4}-\d{2}-\d{2}T/.test(k)
+
+const stepRows = (r: Run, cols: number): Line[] =>
+  r.steps.map(s => {
+    const done = r.step !== null && s.n <= r.step
+    return { text: truncate(`  ${done ? '✓' : '·'} ${s.n} ${stepName(s)}`, cols - 2), color: done ? 'green' : undefined, dim: !done, child: true }
+  })
+
+function runHead(r: Run, cols: number): Line {
+  const ok = r.exit === 0
+  const parts = [r.exit === null ? 'exit ?' : `exit ${r.exit}`]
+  if (r.verify) parts.push(`verify ${r.verify}`)
+  const head = [ok ? '✓' : '✗', r.agent, r.folder, r.durS === null ? null : formatDuration(r.durS)].filter(x => x !== null).join(' ')
+  return { text: truncate(`${head} · ${parts.join(' · ')}`, cols - 2), color: ok ? 'green' : 'red', key: r.key, child: true }
+}
+
+/**
+ * The history lines that fit in `rows` rows: the history row, then (when it is open) one header per run,
+ * then the step list of the one open run. Rows go by tier in that order; the output is in display order.
+ */
+function historyLayout(history: readonly Run[], o: { expanded: readonly string[]; columns: number }, rows: number): Line[] {
+  if (history.length === 0 || rows <= 0) return []
+  const row: Line = { text: truncate(`최근 ${history.length}건`, o.columns), key: HISTORY_KEY }
+  if (!o.expanded.includes(HISTORY_KEY)) return [row]
+  const heads = history.map(r => ({ head: runHead(r, o.columns), steps: o.expanded.includes(r.key) ? stepRows(r, o.columns) : [] }))
+  const keep = new Set<Line>([row])
+  let budget = rows - 1
+  for (const h of heads) if (budget > 0) (keep.add(h.head), budget--)
+  for (const h of heads) for (const l of h.steps) if (budget > 0) (keep.add(l), budget--)
+  return [row, ...heads.flatMap(h => [h.head, ...h.steps])].filter(l => keep.has(l))
+}
+
+/**
+ * The band: the running workers (see workerLayout), then, in whatever rows are left, the history: one
+ * `최근 N건` row and, once opened, the runs under it. History is the lowest tier, so a worker's header,
+ * current step, 지시 and action line and every step row go before it. `history` is selectHistory's result.
+ */
+export function layout(workers: Worker[], o: { expanded: readonly string[]; maxRows: number; columns: number; nowS: number; history?: readonly Run[] }): Layout {
+  const out = workerLayout(workers, o)
+  if (o.maxRows <= 0) return out
+  const hist = historyLayout(o.history ?? [], { expanded: o.expanded, columns: Math.max(10, o.columns) }, o.maxRows - out.lines.length)
+  return hist.length === 0 ? out : { lines: [...out.lines, ...hist], hidden: out.hidden }
+}
+
 export function failureLine(reason: string, columns: number): Line {
   return { text: truncate(`harness-workers: ${clean(reason)}`, Math.max(10, columns)), dim: true }
 }
 
 // ---------- the poll loop's decisions (kept pure: register.tsx only calls these) ----------
 
-export const KEEP_DEAD_S = 300 // how long a dead worker's stop time is remembered
-
 /**
  * What the loop does when `session.end` fires, by `SessionEndReason` (types of Claude Code 2.1.332:
  * `'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other'`):
  * - `retire`: the process ends (`prompt_input_exit` /exit, ctrl+c; `logout`; `other` -p finish or a signal).
  * - `continue`: the process goes on under a new session id and no `session.start` fires (`clear`, `resume`),
- *   so the loop keeps running and its state stays: `expandedKeys` survives, and the snapshot and `deadAt`
- *   survive so an old exit is not toasted again.
+ *   so the loop keeps running and its state stays: `expandedKeys` survives, and the snapshot
+ *   survives so an old exit is not toasted again.
  * An unknown future reason continues: a timer of a process that is ending dies with it anyway.
  */
 export function sessionEndAction(reason: string): 'retire' | 'continue' {
@@ -407,13 +472,6 @@ export function snapshotOf(out: { exitCode: number; stdout: string } | string): 
 export function failureSnapshot(stage: string, err: unknown): Snapshot {
   const msg = err instanceof Error ? err.message : String(err)
   return { ok: false, reason: `${stage} failed${msg ? `: ${msg}` : ''}` }
-}
-
-/** `deadAt` after a poll: the old times, the new ones, minus those older than KEEP_DEAD_S. */
-export function mergeDeadAt(old: Record<string, number>, fresh: Record<string, number>, nowS: number): Record<string, number> {
-  const merged = { ...old, ...fresh }
-  for (const k of Object.keys(merged)) if (nowS - merged[k]! > KEEP_DEAD_S) delete merged[k]
-  return merged
 }
 
 /**
@@ -438,17 +496,36 @@ export async function findHarnessRoot(cwd: string, exists: (path: string) => Pro
   return (await exists(`${cwd.replace(/\/+$/, '')}/.harness/asks`)) ? cwd : null
 }
 
-/** The expanded keys that still name a listed worker: the pruning after each poll. */
-export function pruneExpanded(keys: readonly string[], workers: readonly Worker[]): string[] {
-  return keys.filter(k => workers.some(w => w.key === k))
+/**
+ * The expanded keys that still name something listed: a worker, the history row (while it has runs) and
+ * a run inside an open history row.
+ */
+export function pruneExpanded(keys: readonly string[], workers: readonly Worker[], history: readonly Run[] = []): string[] {
+  return keys.filter(k => {
+    if (k === HISTORY_KEY) return history.length > 0
+    if (isRunKey(k)) return keys.includes(HISTORY_KEY) && history.some(r => r.key === k)
+    return workers.some(w => w.key === k)
+  })
 }
 
-/** `keys` with `key` flipped in or out. */
+/**
+ * `keys` after pressing `key`'s toggle. One item is open at a time: opening a worker or the history row
+ * closes the rest; a run is a child of the history row, so opening one closes only another run.
+ */
 export function toggleKey(keys: readonly string[], key: string): string[] {
-  return keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key]
+  if (isRunKey(key)) return keys.includes(key) ? [HISTORY_KEY] : [HISTORY_KEY, key]
+  return keys.includes(key) ? [] : [key]
 }
 
-/** A stored `expanded` value as a key list: the host keeps atoms across a reload, so a value of any older shape is read as none. */
+/**
+ * A stored `expanded` value as a key list: the host keeps atoms across a reload, so a value of any older
+ * shape is read as none, and a value with several keys keeps the first (plus a run key right after the
+ * history row's).
+ */
 export function asKeys(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []
+  const keys = Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []
+  const first = keys[0]
+  if (first === undefined) return []
+  const second = keys[1]
+  return first === HISTORY_KEY && second !== undefined && isRunKey(second) ? [first, second] : [first]
 }

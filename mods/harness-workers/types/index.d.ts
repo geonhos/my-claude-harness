@@ -30,7 +30,25 @@ export type Worker = {
   durationS: number | null
 }
 
-export type Snapshot = { ok: true; workers: Worker[]; generatedAt: number | null } | { ok: false; reason: string }
+/** One finished run from the document's top-level `recent` array (hooks/fields.txt lists its source paths). */
+export type Run = {
+  /** `<ts>|<agent>|<folder>` with the document's own ts text: identifies a run across polls */
+  key: string
+  /** epoch seconds of `ts` */
+  tsS: number
+  agent: string
+  /** as `recent` gives it (`main`, `#<lane>`): never matched against a running worker's folder */
+  folder: string
+  exit: number | null
+  verify: string | null
+  durS: number | null
+  /** `[]` for a run recorded before steps existed */
+  steps: Step[]
+  /** the last step reached, null when unknown */
+  step: number | null
+}
+
+export type Snapshot = { ok: true; workers: Worker[]; recent: Run[]; generatedAt: number | null } | { ok: false; reason: string }
 
 declare module 'claude-code' {
   interface PluginState {
@@ -38,10 +56,8 @@ declare module 'claude-code' {
       snapshot: Snapshot | null
       /** epoch seconds, moved once a second while a worker runs so elapsed times redraw */
       now: number
-      /** keys of the workers whose step list is open; survives the session */
+      /** at most one open item: a worker key, the history row (plus one of its runs), survives the session */
       expandedKeys: string[]
-      /** worker key -> epoch seconds at which the poll saw it stop (finish time the document lacks) */
-      deadAt: Record<string, number>
     }
   }
 }

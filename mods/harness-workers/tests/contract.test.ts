@@ -7,13 +7,12 @@
 // Run this test through that suite, not by pointing `claude plugin test` at the repo folder.
 import { expect, test } from 'claude-code/testing'
 
-import { layout, parseStatus, selectWorkers } from '../hooks/model'
-import { fields, golden } from './golden'
+import { HISTORY_KEY, layout, parseStatus, selectHistory, selectWorkers } from '../hooks/model'
+import { fields, golden, goldenRecent } from './golden'
 
-if (golden === '') throw new Error('tests/golden.ts is the empty placeholder: run these tests through bash tests/mod.test.sh')
+if (golden === '' || goldenRecent === '') throw new Error('tests/golden.ts is the empty placeholder: run these tests through bash tests/mod.test.sh')
 
 test('every field path the mod reads exists in the golden', () => {
-  const doc = JSON.parse(golden)
   const has = (v: unknown, parts: string[]): boolean => {
     if (parts.length === 0) return true
     const [head = "", ...rest] = parts
@@ -24,9 +23,11 @@ test('every field path the mod reads exists in the golden', () => {
     if (!isArr) return has(child, rest)
     return Array.isArray(child) && child.some(c => has(c, rest))
   }
-  const missing = fields.filter(f => !has(doc, f.split('.')))
+  // `recent[]` paths live in the `--recent` golden, the others in the plain one
+  const missing = fields.filter(f => !has(JSON.parse(f.startsWith('recent') ? goldenRecent : golden), f.split('.')))
   expect(missing).toEqual([])
   expect(fields.length).toBeGreaterThan(15)
+  expect(fields.filter(f => f.startsWith('recent')).length).toBeGreaterThan(5)
 })
 
 test('the golden parses into the expected rows', () => {
@@ -43,12 +44,27 @@ test('the golden parses into the expected rows', () => {
   expect(s.workers.map(w => w.titleKo)).toEqual([null, '상태 JSON에 한글 필드', null])
   expect(s.workers[1]?.steps.map(x => x.ko)).toEqual(['AGENTS.md 읽기', null])
   expect(s.workers[0]).toMatchObject({ askId: 'a-1', startedAt: 1795867260, turns: 2, ctx: 61000, now: 'Run the "dash" suite' })
-  // the golden is synthetic: the reviewer's start + duration lies after generated_at, so it counts as just finished
-  const rows = selectWorkers(s, now, {})
-  expect(rows.map(r => r.role)).toEqual(['analyst', 'reviewer'])
+  // only running workers are listed: a finished one leaves at the next poll (no linger)
+  const rows = selectWorkers(s)
+  expect(rows.map(r => r.role)).toEqual(['analyst'])
   const lines = layout(rows, { expanded: [], maxRows: 5, columns: 100, nowS: now }).lines.map(l => l.text)
-  expect(lines[0]).toBe('● analyst  main  4m12s · → Run the "dash" suite')
-  expect(lines[1]).toContain('exit 0 · PASS')
-  // the implementer finished at 1795867432, long before: never shown; the reviewer lingers 60 s from 1795867632
-  expect(selectWorkers(s, 1795867632 + 61, {}).map(r => r.role)).toEqual(['analyst'])
+  expect(lines).toEqual(['● analyst main  4m12s · → Run the "dash" suite'])
+})
+
+test('the --recent golden parses into the expected runs, and the history row and run headers draw from them', () => {
+  const s = parseStatus(goldenRecent)
+  expect(s.ok).toBe(true)
+  if (!s.ok) return
+  expect(s.recent.map(r => [r.agent, r.folder, r.exit, r.verify, r.durS, r.step, r.steps.length])).toEqual([
+    ['implementer', 'main', 0, 'pass', 900, 1, 2],
+    ['implementer', '#21', 5, 'fail', 400, 2, 2],
+    ['reviewer', 'main', 0, null, 220, null, 0],
+  ])
+  expect(s.recent[0]?.steps.map(x => x.ko)).toEqual(['읽기', null])
+  const now = Date.parse('2026-11-29T05:00:00Z') / 1000 // the 03:00 run is exactly 2 h old: still listed
+  const history = selectHistory(s, now)
+  expect(history.length).toBe(3)
+  expect(selectHistory(s, now + 1).length).toBe(2) // one second later it is older than 2 h
+  const lines = layout([], { expanded: [HISTORY_KEY], maxRows: 8, columns: 100, nowS: now, history }).lines.map(l => l.text)
+  expect(lines).toEqual(['최근 3건', '✓ implementer main 15m00s · exit 0 · verify pass', '✗ implementer #21 6m40s · exit 5 · verify fail', '✓ reviewer main 3m40s · exit 0'])
 })
