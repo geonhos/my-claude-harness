@@ -129,3 +129,8 @@
 - 2026-11-30 · implementer · #341 · decisions/0007,0010,0011,0013,0019, how-to/work-folders, troubleshooting/half-assertion-tests: harness watch, open-watch and /watch removed (band is the live view); no troubleshooting page deleted
 - 2026-11-30 · implementer · #356 · decisions/0019: amended, band is one summary line without buttons and the detail moves to the /workers pane (supersedes #337 D1 and #338 one-at-a-time); no troubleshooting page affected, none deleted
 - 2026-11-30 · implementer · #369 · decisions/0019: amended, idle draws no band and `최근 N` leaves the band (supersedes parts of #356); no troubleshooting page affected, none deleted
+- 2026-11-30 · implementer · #296,#348,#362,#366 · troubleshooting/half-assertion-tests: shapes 9-12 added (redirected check output, stale fake on first reads, deleted view's parser, rendered view vs state)
+- 2026-11-30 · implementer · #313,#363 · troubleshooting/doc-rewrite-moves-scope: shape 4 added (table row per enum value, exact flag combination)
+- 2026-11-30 · implementer · #359,#370 · troubleshooting/mod-host-ui-defaults: new page (AbovePrompt per plugin, pane Text wraps)
+- 2026-11-30 · implementer · #375 · troubleshooting/two-dot-diff-after-base-moves: new page
+- 2026-11-30 · implementer · #385 · troubleshooting/gh-search-index-lag: new page
