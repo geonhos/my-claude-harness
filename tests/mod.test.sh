@@ -8,6 +8,7 @@ set -u
 ROOT=$(cd "$HERE/.." && pwd)
 MOD="$ROOT/mods/harness-workers"
 GOLDEN="$ROOT/tests/fixtures/status-v1.json"
+GOLDEN_RECENT="$ROOT/tests/fixtures/status-v1-recent.json" # the `--recent` document: the `recent[]` paths are checked against it
 FIELDS="$MOD/hooks/fields.txt"
 OUT=""
 has() { printf '%s\n' "$OUT" | grep -qF -- "$1"; }
@@ -21,10 +22,13 @@ check "marketplace lists the mod" jqt '.name == "my-claude-harness" and (.plugin
 
 # --- every field path the parser reads exists in the golden (always)
 # Paths look like `folders[].workers[].exit.rc`; `[]` is any element, and at least one element must have it.
+# A path starting `recent[]` is checked against the `--recent` golden, every other path against the plain one.
 check "field list is not empty" test "$(grep -c . "$FIELDS")" -gt 5
 missing=""
 while IFS= read -r path; do
   [ -n "$path" ] || continue
+  gfile="$GOLDEN"
+  case "$path" in recent*) gfile="$GOLDEN_RECENT" ;; esac
   if ! jq -e --arg p "$path" '
         def has_path($parts):
           if ($parts | length) == 0 then true
@@ -36,7 +40,7 @@ while IFS= read -r path; do
                 (type == "object" and has($h) and (.[$h] | has_path($parts[1:])))
               end
           end;
-        has_path($p | split("."))' "$GOLDEN" >/dev/null 2>&1; then
+        has_path($p | split("."))' "$gfile" >/dev/null 2>&1; then
     missing="$missing $path"
   fi
 done < "$FIELDS"
@@ -82,6 +86,7 @@ claude_checks() {
   rm -rf "$tmp/harness-workers/.claude-plugin/types"
   {
     printf 'export const golden: string = '; jq -Rs . "$GOLDEN"
+    printf 'export const goldenRecent: string = '; jq -Rs . "$GOLDEN_RECENT"
     printf 'export const fields: string[] = '; jq -Rsc 'split("\n") | map(select(. != ""))' "$FIELDS"
   } > "$tmp/harness-workers/tests/golden.ts"
 

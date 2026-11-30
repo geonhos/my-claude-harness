@@ -5,7 +5,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Snapshot } from '../types'
-import { anyRunning, asKeys, diffSnapshots, failureLine, failureSnapshot, findHarnessRoot, layout, mergeDeadAt, pruneExpanded, selectWorkers, sessionEndAction, snapshotOf, toggleKey } from './model'
+import { anyRunning, asKeys, diffSnapshots, failureLine, failureSnapshot, findHarnessRoot, layout, mergeDeadAt, pruneExpanded, selectHistory, selectWorkers, sessionEndAction, snapshotOf, toggleKey } from './model'
 
 const FAST_MS = 3_000 // while a worker runs
 const SLOW_MS = 30_000 // otherwise, and after a failed poll
@@ -24,7 +24,7 @@ type Dollar = EngineInterface
 
 /** `harness` from PATH, else the install location of install.sh. */
 async function runStatus($: Dollar, cwd: string): Promise<{ exitCode: number; stdout: string } | string> {
-  const argv = ['status', '--json', '--all']
+  const argv = ['status', '--json', '--all', '--recent', '3']
   const home = await $.env.get('HOME')
   const bins = ['harness', ...(home ? [`${home}/.local/bin/harness`] : [])]
   let last = 'harness status did not run'
@@ -126,11 +126,12 @@ async function start($: Dollar): Promise<void> {
         await update($, snapshot, () => fresh)
         if (me.dead) return
         if (fresh?.ok) {
-          // forget the toggles of workers that are no longer listed
-          const listed = selectWorkers(fresh, t, await read($, deadAt))
+          // forget the toggles of workers and runs that are no longer listed
+          const listed = selectWorkers(fresh)
+          const hist = selectHistory(fresh, t)
           await update($, expanded, old => {
             const keys = asKeys(old)
-            const kept = pruneExpanded(keys, listed)
+            const kept = pruneExpanded(keys, listed, hist)
             return kept.length === keys.length ? keys : kept
           })
           if (me.dead) return
@@ -212,15 +213,17 @@ export const register: Register = on => {
     const openKeys = asKeys(await read($, expanded))
     await read($, now) // redraw on the clock tick
     const t = nowS()
-    const rows = selectWorkers(snap, t, await read($, deadAt))
-    if (rows.length === 0) return next(e)
-    const out = layout(rows, { expanded: openKeys, maxRows: Math.min(e.props.maxRows, MAX_BAND_ROWS), columns: columns - 2, nowS: t })
+    const rows = selectWorkers(snap)
+    const history = selectHistory(snap, t)
+    if (rows.length === 0 && history.length === 0) return next(e)
+    const out = layout(rows, { expanded: openKeys, maxRows: Math.min(e.props.maxRows, MAX_BAND_ROWS), columns: columns - 2, nowS: t, history })
     if (out.lines.length === 0) return next(e)
 
     return (
       <Box flexDirection="column">
         {out.lines.map((l, i) => (
           <Box key={`row${i}`}>
+            {l.child ? <Text>{'  '}</Text> : null}
             {l.key !== undefined ? (
               <Button key={l.key} label={openKeys.includes(l.key) ? '▾ ' : '▸ '} onPress={() => update($, expanded, v => toggleKey(asKeys(v), l.key!))} />
             ) : (

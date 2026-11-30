@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { Snapshot, Worker } from '../types'
+import type { Run, Snapshot, Worker } from '../types'
 import {
   anyRunning,
   clean,
@@ -13,7 +13,10 @@ import {
   toggleKey,
   mergeDeadAt,
   NARROW_COLS,
+  asKeys,
+  HISTORY_KEY,
   parseStatus,
+  selectHistory,
   selectWorkers,
   sessionEndAction,
   snapshotOf,
@@ -46,7 +49,7 @@ function w(over: Partial<Worker> = {}): Worker {
   }
 }
 const STEPS = ['Read AGENTS.md', 'Add failing tests', 'Implement', 'Run the full tests'].map((text, i) => ({ n: i + 1, text, ko: null }))
-const snap = (...workers: Worker[]): Snapshot => ({ ok: true, workers, generatedAt: NOW })
+const snap = (...workers: Worker[]): Snapshot => ({ ok: true, workers, recent: [], generatedAt: NOW })
 const okSnap = (...workers: Worker[]) => snap(...workers) as Extract<Snapshot, { ok: true }>
 // Old-style `expanded: boolean` in the tests: true opens every worker, false none.
 const lay = (workers: Worker[], o: Omit<Parameters<typeof layout>[1], 'expanded'> & { expanded: boolean | string[] }) =>
@@ -93,18 +96,14 @@ test('parse: a step number the list lacks is treated as unknown', () => {
   expect(s.ok && s.workers[0]?.step).toBeNull()
 })
 
-test('select: running first (oldest first), finished within 60 s only, latest first', () => {
+test('select: only running workers, oldest first; a finished or dead one is not listed (no linger)', () => {
   const run1 = w({ key: 'r1', role: 'analyst', startedAt: NOW - 10 })
   const run2 = w({ key: 'r2', role: 'reviewer', startedAt: NOW - 100 })
   const fresh = w({ key: 'f1', state: 'exited', rc: 0, startedAt: NOW - 130, durationS: 100 }) // finished 30 s ago
-  const fresher = w({ key: 'f2', state: 'exited', rc: 0, startedAt: NOW - 40, durationS: 30 }) // 10 s ago
-  const old = w({ key: 'o', state: 'exited', rc: 0, startedAt: NOW - 400, durationS: 100 }) // 300 s ago
-  const deadSeen = w({ key: 'd', state: 'dead' })
-  const deadUnseen = w({ key: 'd2', state: 'dead' })
-  const rows = selectWorkers(okSnap(old, fresh, run1, deadUnseen, fresher, run2, deadSeen), NOW, { d: NOW - 5 })
-  expect(rows.map(r => r.key)).toEqual(['r2', 'r1', 'd', 'f2', 'f1'])
-  const none = selectWorkers(okSnap(old, deadUnseen), NOW, {})
-  expect(none).toEqual([])
+  const dead = w({ key: 'd', state: 'dead' })
+  const rows = selectWorkers(okSnap(fresh, run1, dead, run2))
+  expect(rows.map(r => r.key)).toEqual(['r2', 'r1'])
+  expect(selectWorkers(okSnap(fresh, dead))).toEqual([])
 })
 
 test('collapsed rows: step, now, neither', () => {
@@ -506,9 +505,144 @@ test('per-worker expand: only the listed keys open their step list', () => {
 
 test('expanded keys: toggle flips one key, prune drops workers that are gone', () => {
   expect(toggleKey([], 'a')).toEqual(['a'])
-  expect(toggleKey(['a', 'b'], 'a')).toEqual(['b'])
-  expect(toggleKey(['a'], 'b')).toEqual(['a', 'b'])
+  expect(toggleKey(['a'], 'a')).toEqual([])
+  expect(toggleKey(['a'], 'b')).toEqual(['b']) // one at a time: B opens, A closes
   const keep = w({ key: 'keep' })
   expect(pruneExpanded(['keep', 'gone'], [keep])).toEqual(['keep'])
   expect(pruneExpanded([], [keep])).toEqual([])
+})
+
+// ---------- history (#338) ----------
+
+const TS = (ago: number) => new Date((NOW - ago) * 1000).toISOString().replace('.000Z', 'Z')
+const RS = [{ n: 1, text: 'Read it', ko: '읽기' }, { n: 2, text: 'Do it', ko: null }, { n: 3, text: 'Ship', ko: null }]
+function run(ago: number, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { ts: TS(ago), agent: 'reviewer', folder: 'main', exit: 0, verify: null, dur_s: 220, steps: [], step: null, summary: 's', title_ko: null, ...over }
+}
+const withRecent = (recent: unknown) => parseStatus(doc([], { recent })) as Extract<Snapshot, { ok: true }>
+const hist = (recent: unknown[], nowS = NOW): Run[] => selectHistory(withRecent(recent), nowS)
+const histLay = (history: Run[], expanded: string[], maxRows = 20, workers: Worker[] = []) => layout(workers, { expanded, maxRows, columns: 100, nowS: NOW, history }).lines
+
+test('history: parse reads recent; absent, not an array or malformed items are no history and never an error', () => {
+  expect(withRecent([run(60)]).recent.length).toBe(1)
+  for (const bad of [undefined, null, 'x', 5, {}, [null, 3, 'x', {}, { ts: 'nope', agent: 'a' }, { ts: TS(5) }, { agent: 'a' }]]) {
+    const s = parseStatus(doc([], bad === undefined ? {} : { recent: bad }))
+    expect(s.ok).toBe(true)
+    expect(s.ok && s.recent).toEqual([])
+  }
+  const r = withRecent([run(60, { steps: [{ n: 1, text: 'a' }, 'junk', { n: 'x' }], step: 9, exit: 'x', dur_s: null, folder: '#21' })]).recent[0]!
+  expect(r).toMatchObject({ agent: 'reviewer', folder: '#21', exit: null, durS: null, step: null })
+  expect(r.steps.length).toBe(1) // a step the list lacks is unknown
+  expect(withRecent([run(60), run(60)]).recent.length).toBe(1) // the same key twice is one run
+})
+
+test('history: only runs within 2 h, newest first, at most 3', () => {
+  const rows = hist([run(5000, { agent: 'analyst' }), run(60, { agent: 'a1' }), run(7201, { agent: 'old' }), run(120, { agent: 'a2' }), run(300, { agent: 'a3' }), run(10, { agent: 'a4' })])
+  expect(rows.map(r => r.agent)).toEqual(['a4', 'a1', 'a2'])
+  expect(hist([run(7200, { agent: 'edge' })]).map(r => r.agent)).toEqual(['edge'])
+  expect(hist([run(7201)])).toEqual([])
+  expect(hist([])).toEqual([])
+})
+
+test('history row: collapsed it is one `최근 N건` toggle row after the workers; closed there are no run rows', () => {
+  const runs = hist([run(60), run(120)])
+  const worker = w({ key: 'a', role: 'analyst', step: 2, steps: STEPS, now: 'X' })
+  const lines = histLay(runs, [], 20, [worker])
+  expect(lines.length).toBe(2)
+  expect(lines[1]).toMatchObject({ text: '최근 2건', key: HISTORY_KEY })
+  expect(histLay([], [])).toEqual([])
+  expect(histLay(runs, []).map(l => l.text)).toEqual(['최근 2건'])
+})
+
+test('history open: one header per run, newest first, ✓ for exit 0 and ✗ otherwise, folder as recent gives it', () => {
+  const runs = hist([run(60, { agent: 'implementer', folder: '#21', exit: 5, verify: 'fail', dur_s: 400 }), run(120, { dur_s: 220 })])
+  const lines = histLay(runs, [HISTORY_KEY])
+  expect(lines.map(l => l.text)).toEqual(['최근 2건', '✗ implementer #21 6m40s · exit 5 · verify fail', '✓ reviewer main 3m40s · exit 0'])
+  expect(lines[1]).toMatchObject({ color: 'red', key: runs[0]!.key, child: true })
+  expect(lines[2]).toMatchObject({ color: 'green', key: runs[1]!.key })
+  // a running worker in the same folder is not matched to a run (#345): both stay as they are
+  const lane = w({ key: '/x|implementer', folder: '#21' })
+  const both = histLay(runs, [HISTORY_KEY], 20, [lane]).map(l => l.text)
+  expect(both.filter(t => t.includes('#21')).length).toBe(2)
+})
+
+test('history run toggle: its steps show, ✓ up to the reached step and · after; empty steps show none', () => {
+  const runs = hist([run(60, { steps: RS, step: 2 }), run(120, { steps: RS, step: null }), run(180)])
+  const open = histLay(runs, [HISTORY_KEY, runs[0]!.key])
+  expect(open.map(l => l.text.trim())).toEqual(['최근 3건', expect.stringContaining('reviewer'), '✓ 1 읽기', '✓ 2 Do it', '· 3 Ship', expect.stringContaining('reviewer'), expect.stringContaining('reviewer')])
+  expect(open.filter(l => l.child && l.key === undefined).map(l => l.dim)).toEqual([false, false, true])
+  const none = histLay(runs, [HISTORY_KEY, runs[1]!.key]).map(l => l.text.trim())
+  expect(none.filter(t => /^[✓·] \d/.test(t))).toEqual(['· 1 읽기', '· 2 Do it', '· 3 Ship'])
+  expect(histLay(runs, [HISTORY_KEY, runs[2]!.key]).length).toBe(4) // empty steps: no list
+})
+
+test('history is the lowest tier: 3 running workers at maxRows 8 keep every header, history goes first', () => {
+  const ws = ['a', 'b', 'c'].map(k => w({ key: `/p|${k}`, role: k, step: 2, steps: STEPS, now: `do ${k}`, titleKo: `지시 ${k}` }))
+  const runs = hist([run(60), run(120)])
+  for (const expanded of [[], ['/p|a'], [HISTORY_KEY]]) {
+    for (const maxRows of [3, 4, 5, 6, 7, 8]) {
+      const base = layout(ws, { expanded: expanded.filter(k => k !== HISTORY_KEY), maxRows, columns: 100, nowS: NOW }).lines
+      const out = layout(ws, { expanded, maxRows, columns: 100, nowS: NOW, history: runs }).lines
+      expect(out.length).toBeLessThanOrEqual(maxRows)
+      expect(out.filter(l => l.key?.startsWith('/p|')).length).toBe(3)
+      // the worker lines are exactly the ones drawn without history: history only takes rows they left
+      expect(out.slice(0, base.length).map(l => l.text)).toEqual(base.map(l => l.text))
+    }
+  }
+  // all three expanded-tier lines (cur, 지시, act) of the one open worker survive before any history row
+  const tight = layout(ws, { expanded: ['/p|a'], maxRows: 8, columns: 100, nowS: NOW, history: runs }).lines.map(l => l.text.trim())
+  expect(tight.some(t => t.startsWith('지시: 지시 a'))).toBe(true)
+  expect(tight.includes('→ do a')).toBe(true)
+  expect(tight.some(t => t.startsWith('최근'))).toBe(false)
+  // when every worker row fits, the history row takes what is left
+  const roomy = layout(ws, { expanded: [], maxRows: 4, columns: 100, nowS: NOW, history: runs }).lines.map(l => l.text.trim())
+  expect(roomy.length).toBe(4)
+  expect(roomy[3]).toBe('최근 2건')
+  // the +N more rule still holds: workers hidden, no history
+  const many = Array.from({ length: 6 }, (_, i) => w({ key: `/p|r${i}`, role: `r${i}` }))
+  const hidden = layout(many, { expanded: [], maxRows: 4, columns: 100, nowS: NOW, history: runs }).lines.map(l => l.text.trim())
+  expect(hidden).toEqual([expect.stringContaining('r0'), expect.stringContaining('r1'), expect.stringContaining('r2'), '+3 more'])
+})
+
+test('history never exceeds maxRows, with or without workers', () => {
+  const runs = hist([run(60, { steps: RS, step: 1 }), run(120, { steps: RS, step: 1 }), run(180, { steps: RS, step: 1 })])
+  for (const maxRows of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const lines = histLay(runs, [HISTORY_KEY, runs[0]!.key], maxRows)
+    expect(lines.length).toBeLessThanOrEqual(maxRows)
+    expect(lines[0]!.key).toBe(HISTORY_KEY)
+  }
+  expect(histLay(runs, [HISTORY_KEY], 0)).toEqual([])
+})
+
+test('one at a time: opening B closes A; a run is a child of the history row', () => {
+  const r1 = hist([run(60)])[0]!.key
+  const r2 = hist([run(120)])[0]!.key
+  expect(toggleKey(['/p|a'], '/p|b')).toEqual(['/p|b'])
+  expect(toggleKey([HISTORY_KEY], '/p|b')).toEqual(['/p|b']) // a worker closes the history
+  expect(toggleKey(['/p|a'], HISTORY_KEY)).toEqual([HISTORY_KEY]) // the history row closes a worker
+  expect(toggleKey([HISTORY_KEY], HISTORY_KEY)).toEqual([])
+  expect(toggleKey([HISTORY_KEY, r1], HISTORY_KEY)).toEqual([]) // closing the history closes its run
+  expect(toggleKey([HISTORY_KEY], r1)).toEqual([HISTORY_KEY, r1])
+  expect(toggleKey([HISTORY_KEY, r1], r2)).toEqual([HISTORY_KEY, r2]) // another run replaces it
+  expect(toggleKey([HISTORY_KEY, r1], r1)).toEqual([HISTORY_KEY])
+  expect(toggleKey(['/p|a'], r1)).toEqual([HISTORY_KEY, r1]) // opening a run closes a worker
+})
+
+test('stored value: a list of several keys keeps the first; a run stays only right after the history row', () => {
+  const r1 = '2026-11-29T05:00:00Z|reviewer|main'
+  expect(asKeys(['/p|a', '/p|b', '/p|c'])).toEqual(['/p|a'])
+  expect(asKeys([5, '/p|b', '/p|c'])).toEqual(['/p|b'])
+  expect(asKeys([HISTORY_KEY, r1, '/p|a'])).toEqual([HISTORY_KEY, r1])
+  expect(asKeys([HISTORY_KEY, '/p|a'])).toEqual([HISTORY_KEY])
+  expect(asKeys(['/p|a', r1])).toEqual(['/p|a'])
+  for (const v of [true, 'x', null, {}, []]) expect(asKeys(v)).toEqual([])
+})
+
+test('prune: history keys go with their rows', () => {
+  const runs = hist([run(60)])
+  const k = runs[0]!.key
+  expect(pruneExpanded([HISTORY_KEY, k], [], runs)).toEqual([HISTORY_KEY, k])
+  expect(pruneExpanded([HISTORY_KEY, k], [], [])).toEqual([])
+  expect(pruneExpanded([HISTORY_KEY, k], [], hist([run(120)]))).toEqual([HISTORY_KEY])
+  expect(pruneExpanded([k], [], runs)).toEqual([]) // a run without its open history row
 })

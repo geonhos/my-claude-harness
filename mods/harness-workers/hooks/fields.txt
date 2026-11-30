@@ -21,3 +21,13 @@ folders[].workers[].verify
 folders[].workers[].exit.rc
 folders[].workers[].exit.verdict
 folders[].workers[].exit.duration_s
+recent[].ts
+recent[].agent
+recent[].folder
+recent[].exit
+recent[].dur_s
+recent[].verify
+recent[].steps[].n
+recent[].steps[].text
+recent[].steps[].ko
+recent[].step
