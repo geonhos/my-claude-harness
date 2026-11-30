@@ -52,7 +52,7 @@ you otherwise.
   the implementer's lint/test. After a FAIL the fix gets `/review` again:
   a PR whose last review is FAIL is never opened or called mergeable unless the user decides otherwise. Only
   Critical/Major findings fail a review; file the
-  reviewer's Minors with `gh issue create` before the PR.
+  reviewer's Minors with `gh issue create --label follow-up` before the PR, one issue per review round.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
   or `docs/superpowers/`; long drafts may sit in `.harness/` while working.
 - Decide what you can decide without asking and state it in the report. No
@@ -153,6 +153,7 @@ piece of work write one paragraph to `.harness/goal.md`; it appears at the top
 of the progress file.
 When a piece of work ends (its PR is open and reported), update `goal.md`, then end the report with one line
 suggesting `/clear`: the goal and progress file come back, and each later request re-reads less.
+Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
 
 ## Exit codes from `harness ask`
 
@@ -196,7 +197,9 @@ write the body to `.harness/pr.md` and run
 `gh pr create --title '...' --body-file .harness/pr.md`.
 
 Unhandled items become issues right away
-(`gh issue create --title '...' --body-file .harness/issue.md`).
+(`gh issue create --label follow-up --title '...' --body-file .harness/issue.md`); a flake record has `flake` in the title and a recurrence is a comment on it.
+- A `follow-up` issue with no comment or PR for 14 days: close it as not planned with a one-line reason.
+- Open a triage task when the newest `triaged YYYY-MM-DD` comment on the `wiki inbox` issue is 7 or more days old, or 20 or more lessons are untriaged.
 
 ## You may run directly
 

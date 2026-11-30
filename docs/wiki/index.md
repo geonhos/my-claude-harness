@@ -1,6 +1,6 @@
 # Wiki index
 
-Read this first. Open a page only when it is relevant. Schema and promotion rules: the Wiki section of `AGENTS.md`. `wiki`-label issues go stale fast: check `git log` for a fix before triaging one. A `file:line` cited from an unmerged reviewed branch moves when it merges, so recheck each one on `main`.
+Read this first. Open a page only when it is relevant. Schema and promotion rules: the Wiki section of `AGENTS.md`. Lessons are comments on the `wiki inbox` issue (0020) and go stale fast: check `git log` for a fix before promoting one. A `file:line` cited from an unmerged reviewed branch moves when it merges, so recheck each one on `main`.
 
 ## Troubleshooting: ask completion and timeouts
 - [ask --timeout is ms](troubleshooting/ask-timeout-is-milliseconds.md): `--timeout 1200` = 1.2s, in tests too (`007` = 7 ms); defaults are role-aware (active, 2026-11-27)
@@ -57,3 +57,4 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [0017 questions asked together](decisions/0017-questions-asked-together.md): conductor collects decisions and asks them in one `AskUserQuestion` call (up to 4); no board, no `needs-decision` label (active, 2026-11-27)
 - [0018 Conductor auto-compact window](decisions/0018-conductor-autocompact-window.md): `harness init` writes `autoCompactWindow: 400000` next to `agent`; conductor prompt suggests `/clear` when a PR ends; workers keep 160000 (active, 2026-11-27)
 - [0019 Worker progress mod](decisions/0019-worker-progress-mod.md): `mods/harness-workers` draws a one-line summary of running workers (none when idle) above the conductor prompt and a `/workers` pane from `status --json --all`; contract-tested against the golden; installed via `/plugin` (active, 2026-11-30)
+- [0020 Issue kinds](decisions/0020-issue-kinds.md): task (no label), follow-up (`follow-up` label, 14-day close), lesson (comment on the never-closed `wiki inbox`); triage by checkpoint comment (active, 2026-11-30)
