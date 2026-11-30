@@ -12,11 +12,14 @@
 HL_ENV_STRIP="-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_AGENT -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_CHILD_SESSION"
 HL_ENV_STRIP="$HL_ENV_STRIP -u CLAUDE_CODE_SESSION_ATTENDED -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_PID -u CLAUDE_EFFORT -u CLAUDE_CODE_EXECPATH"
 
-# hl_alive <role> — a harness-run for the role is running (pid file, live harness-run process)
+# hl_alive <role> — a harness-run for the role is running (pid file, live harness-run process). The pid
+# file must name the current ask (.current): a pid left by an earlier ask may be reused by another harness-run.
 hl_alive() {
-  local f="$ASK_DIR/$1.pid" id pid
+  local f="$ASK_DIR/$1.pid" id pid cur=""
   [ -f "$f" ] || return 1
   read -r id pid _ < "$f"
+  read -r cur _ < "$ASK_DIR/$1.current" 2>/dev/null || true
+  [ -z "$cur" ] || [ "${id:-}" = "$cur" ] || return 1
   digits_only "${pid:-}" && kill -0 "$pid" 2>/dev/null || return 1
   ps -p "$pid" -o command= 2>/dev/null | grep -q 'harness-run'
 }
@@ -258,11 +261,13 @@ ask_headless() {
   rm -f "$a.session"
   rm -f "$report"
   id="$(date +%s)-$$-$RANDOM"; start=$(date +%s)
+  # .prompt before .current: status reads the brief through .prompt, so with the other order the new ask
+  # would briefly show the previous ask's steps and title (#319)
+  printf '%s\n' "$text" > "$a.prompt"
   printf '%s %s\n' "$id" "$start" > "$a.current"
   rm -f "$a.exit.json" "$a.pid"
   if [ "$role" = implementer ]; then verify_tool baseline implementer 2>/dev/null || rm -f .harness/verify/implementer.json; fi
   max_s=$(hl_max_s "$role")
-  printf '%s\n' "$text" > "$a.prompt"
   hl_launch "$role" "$id" "$resume" "$max_s" "$ctxb" "$start_s" "$poll"
   deadline=$((start + (timeout + 999) / 1000))
   # no --timeout: wait for the run to end (its cap plus a margin for the watchdog kill and exit.json), so a
