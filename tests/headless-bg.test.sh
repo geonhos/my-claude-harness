@@ -92,15 +92,6 @@ hrun report analyst
 check "interrupted: report collects it" grep -q "analyst report" <<<"$OUT"
 check "interrupted: report rc 0" [ "$RC" -eq 0 ]
 
-tty_run() {
-  env -u HARNESS_ROLE NO_COLOR=1 \
-    HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=10 \
-    PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm($ENV{HRUN_ALARM_S} || 60);exec(@ARGV)' \
-    script -q /dev/null /bin/bash "$HARNESS" "$@" >"$WORK/tty.out" 2>&1 </dev/null
-  RC=$?
-  OUT=$(tr -d '\r' <"$WORK/tty.out")
-}
-
 # no-perl fallback launcher still runs the ask
 bsetup
 HARNESS_HL_NO_PERL=1 hrun ask analyst "q12"
@@ -157,27 +148,6 @@ hrun wait analyst --timeout 30000
 check "wait after kill -KILL of the runner: rc 3" [ "$RC" -eq 3 ]
 wait_no_runs "$RID"
 for p in $(cat "$FAKE_DIR/claude.pids" 2>/dev/null); do kill "$p" 2>/dev/null; done
-
-# 14. harness watch: tty only; finished run -> last lines rendered; live run -> followed to the end
-bsetup
-hrun ask analyst "q14"
-check "watch: setup ask ok" [ "$RC" -eq 0 ]
-hrun watch analyst
-check "watch without a tty: refused rc 1" bash -c '[ "$1" = 1 ] && grep -q "human terminal" <<<"$2" && grep -q "harness open-watch" <<<"$2"' _ "$RC" "$OUT"
-HRUN_ALARM_S=4 tty_run watch analyst   # stays alive on the final frame: only the alarm ends it
-check "watch finished (tty): final dashboard frame, still alive until killed" bash -c '[ "$1" = 142 ] && grep -q "── Result ── ■ success" <<<"$2"' _ "$RC" "$OUT"
-tty_run watch analyst -n 100
-check "watch finished -n (tty): rendered lines, exits" bash -c '[ "$1" = 0 ] && grep -q "▶ fake-model" <<<"$2" && grep -q "■ success" <<<"$2" && grep -q "→ Bash echo hi" <<<"$2"' _ "$RC" "$OUT"
-tty_run watch analyst -n 1
-check "watch -n 1: one line" bash -c '[ "$(grep -c "■ success" <<<"$1")" = 1 ] && ! grep -q "fake-model" <<<"$1" && grep -q "■ success" <<<"$1"' _ "$OUT"
-bsetup
-export FAKE_CLAUDE_MODE=slow40
-hrun ask analyst "q14b" --timeout 1000
-check "watch live: slow ask left running (4)" [ "$RC" -eq 4 ]
-note_run
-HRUN_ALARM_S=47 tty_run watch analyst   # the final frame stays alive: the alarm (142) ends it
-check "watch live: dashboard follows the run to its final frame, then stays alive" bash -c '[ "$1" = 142 ] && grep -q "── Brief ──" <<<"$2" && grep -q "── Result ── ■ success" <<<"$2"' _ "$RC" "$OUT"
-wait_no_runs "$RID"
 
 # 15. sleep-aware deadline: pure helper, injected timestamps
 HL_SRC=$(sed -n '/^hl_clock_gap() {/,/^}/p;/^hl_deadline_bump() {/,/^}/p' "$HERE/../lib/harness-headless.sh")

@@ -72,7 +72,7 @@ check "install does not write agent conductor (other agent kept)" [ "$(jq -r .ag
 for a in analyst implementer reviewer conductor solo; do
   check "agent symlink $a" [ "$(readlink "$CLAUDE_DIR/agents/$a.md")" = "$REPO/claude/agents/$a.md" ]
 done
-for s in analyze implement review watch korean-writing; do
+for s in analyze implement review korean-writing; do
   check "skill symlink $s" [ "$(readlink "$CLAUDE_DIR/skills/$s")" = "$REPO/claude/skills/$s" ]
   check "skill symlink $s resolves" [ -f "$CLAUDE_DIR/skills/$s/SKILL.md" ]
 done
@@ -182,7 +182,7 @@ printf 'live' > "$T12/liveother.md"
 CLAUDE_DIR="$T12/claude" BIN_DIR="$T12/bin" /bin/bash "$T12/old/install.sh" >"$T12/out0.txt" 2>&1
 rm -rf "$T12/old"
 ln -sfn "$T12/liveother.md" "$T12/claude/agents/solo.md"   # a live symlink that is not ours
-check "moved: premise: dangling links exist" [ "$(find "$T12/claude" "$T12/bin" -type l ! -exec test -e {} \; -print | wc -l | tr -d ' ')" -ge 13 ]
+check "moved: premise: dangling links exist" [ "$(find "$T12/claude" "$T12/bin" -type l ! -exec test -e {} \; -print | wc -l | tr -d ' ')" -ge 12 ]
 install_in "$T12"
 check "moved: rc 0" [ "$RC" -eq 0 ]
 check "moved: 0 dangling links" [ "$(find "$T12/claude" "$T12/bin" -type l ! -exec test -e {} \; -print | wc -l | tr -d ' ')" -eq 0 ]
@@ -226,7 +226,7 @@ check "skill korean-writing name" [ "$(sed -n 's/^name: *//p' "$KW" | head -1)" 
 check "skill korean-writing has description" grep -q '^description: ' "$KW"
 kw_in_scope() { [ -f "$KW" ] && not_grep -i 'conductor only' "$KW"; }
 check "skill korean-writing is not conductor only" kw_in_scope
-for s in analyze implement review watch; do
+for s in analyze implement review; do
   SK="$REPO/claude/skills/$s/SKILL.md"
   check "skill $s exists" [ -f "$SK" ]
   check "skill $s name matches dir" [ "$(sed -n 's/^name: *//p' "$SK" | head -1)" = "$s" ]

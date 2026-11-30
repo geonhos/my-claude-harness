@@ -46,12 +46,12 @@ GATE="$REPO/claude/hooks/conductor-gate.sh"; RESUME="$REPO/claude/hooks/conducto
 # --- 1. install -> uninstall ---------------------------------------------------------------------
 T=$(newdir t1); seed "$T"; ORIG=$(jq -S . "$T/claude/settings.json")
 inst_from "$REPO" "$T"
-check "1 installed 14 links into the repo" [ "$(links_into "$T" "$REPO")" -eq 14 ]
+check "1 installed 13 links into the repo" [ "$(links_into "$T" "$REPO")" -eq 13 ]
 uninst_from "$REPO" "$T"
 S="$T/claude/settings.json"
 check "1 rc 0" [ "$RC" -eq 0 ]
 check "1 no link into the repo left" [ "$(links_into "$T" "$REPO")" -eq 0 ]
-check "1 output has 14 remove link lines" [ "$(grep -c '^remove link ' "$T/out.txt")" -eq 14 ]
+check "1 output has 13 remove link lines" [ "$(grep -c '^remove link ' "$T/out.txt")" -eq 13 ]
 check "1 three hooks gone" [ "$(jq --arg a "$GATE" --arg b "$RESUME" --arg c "$NOTIFY" '[.. | .command? | strings | select(. == $a or . == $b or . == $c)] | length' "$S")" -eq 0 ]
 check "1 seven keys gone" jq -e '(has("promptCacheTtl") or has("subagentPromptCacheTtl") or (.env | has("BASH_DEFAULT_TIMEOUT_MS")) or (.env | has("BASH_MAX_TIMEOUT_MS"))) | not' "$S" >/dev/null
 check "1 attribution gone" jq -e 'has("attribution") | not' "$S" >/dev/null
@@ -78,7 +78,7 @@ T=$(newdir t3); seed "$T"; inst_from "$REPO" "$T"
 SUM=$(tree_sum "$T")
 uninst_from "$REPO" "$T" --dry-run
 check "3 dry-run rc 0" [ "$RC" -eq 0 ]
-check "3 lists 14 links" [ "$(grep -c '^remove link ' "$T/out.txt")" -eq 14 ]
+check "3 lists 13 links" [ "$(grep -c '^remove link ' "$T/out.txt")" -eq 13 ]
 check "3 lists 3 hooks" [ "$(grep -c '^remove hook ' "$T/out.txt")" -eq 3 ]
 check "3 lists 7 keys" [ "$(grep -c '^remove key ' "$T/out.txt")" -eq 7 ]
 rm -f "$T/out.txt"
@@ -88,7 +88,7 @@ check "3 tree checksum equal before and after" [ "$(tree_sum "$T")" = "$SUM" ]
 T=$(newdir t4); seed "$T"; OLD="$T/old"; mkdir -p "$OLD"
 (cd "$REPO" && tar --exclude=./.git --exclude=./.harness -cf - .) | (cd "$OLD" && tar -xf -)
 inst_from "$OLD" "$T"; rm -rf "$OLD"
-check "4 premise: 14 dangling links" [ "$(find "$T/claude" "$T/bin" -type l ! -exec test -e {} \; -print | wc -l | tr -d ' ')" -eq 14 ]
+check "4 premise: 13 dangling links" [ "$(find "$T/claude" "$T/bin" -type l ! -exec test -e {} \; -print | wc -l | tr -d ' ')" -eq 13 ]
 uninst_from "$REPO" "$T"
 check "4 rc 0" [ "$RC" -eq 0 ]
 check "4 stale links removed" [ "$(find "$T/claude" "$T/bin" -type l | wc -l | tr -d ' ')" -eq 0 ]
@@ -101,7 +101,7 @@ T=$(newdir t5); seed "$T"; OTH="$T/other"; mkdir -p "$OTH"
 inst_from "$OTH" "$T"
 uninst_from "$REPO" "$T"
 check "5 rc 0" [ "$RC" -eq 0 ]
-check "5 its 14 links kept" [ "$(links_into "$T" "$OTH")" -eq 14 ]
+check "5 its 13 links kept" [ "$(links_into "$T" "$OTH")" -eq 13 ]
 check "5 its 3 hooks kept" [ "$(jq --arg o "$OTH" '[.. | .command? | strings | select(startswith($o + "/claude/hooks/"))] | length' "$T/claude/settings.json")" -eq 3 ]
 check "5 warns about the other checkout" grep -q "installed from $OTH; run its install.sh --uninstall" "$T/out.txt"
 check "5 warns about its hooks" grep -q "hook $OTH/claude/hooks/conductor-gate.sh belongs to another checkout" "$T/out.txt"
@@ -228,11 +228,11 @@ for variant in "ko:작업/ccs" "sp:sp ace/ccs" "gl:gl[a]b*/ccs"; do
   tag=${variant%%:*}; sub=${variant#*:}
   T=$(newdir t12$tag); seed "$T"; copy_to "$REPO" "$T/$sub"
   inst_from "$T/$sub" "$T"
-  check "12$tag premise: 14 links installed" [ "$(links_into "$T" "$T/$sub")" -eq 14 ]
+  check "12$tag premise: 13 links installed" [ "$(links_into "$T" "$T/$sub")" -eq 13 ]
   check "12$tag premise: 3 hooks installed next to the 4 user hooks" [ "$(hook_count "$T/claude/settings.json")" -eq 3 ]
   uninst_from "$T/$sub" "$T"
   check "12$tag rc 0" [ "$RC" -eq 0 ]
-  check "12$tag 14 remove link lines" [ "$(grep -c '^remove link ' "$T/out.txt")" -eq 14 ]
+  check "12$tag 13 remove link lines" [ "$(grep -c '^remove link ' "$T/out.txt")" -eq 13 ]
   check "12$tag no link left" [ "$(links_into "$T" "$T/$sub")" -eq 0 ]
   check "12$tag 3 hooks removed" [ "$(grep -c '^remove hook ' "$T/out.txt")" -eq 3 ]
   check "12$tag no hook of the checkout left" [ "$(jq --arg r "$T/$sub" '[.. | .command? | strings | select(startswith($r + "/claude/hooks/"))] | length' "$T/claude/settings.json")" -eq 0 ]

@@ -1,13 +1,13 @@
 ---
 type: decision
 status: active
-updated: 2026-11-26
+updated: 2026-11-30
 sources: [.harness/headless-design.md, .harness/headless-detail.md, branch feature/v16-headless-runner, ask 1792721195-60464-27462]
 verified_by: tests/headless.test.sh
 ---
 # 0007: Headless runner pilot: `claude -p` in a viewer pane
 
-> Superseded in part by [0013](0013-remove-herdr.md) (2026-11-13): the herdr viewer is removed; watch a run with `harness watch <role>`.
+> Superseded in part by [0013](0013-remove-herdr.md) (2026-11-13): the herdr viewer is removed; watch a run with `harness watch <role>` (removed by #341; the band is the live view, [0019](0019-worker-progress-mod.md)).
 
 > Updated 2026-11-02 (prune step 3, [0011](0011-single-runner-headless.md)): D1 (`runner.<role>`, `HARNESS_RUNNER_<ROLE>`), the kept viewer pane per role (D2) and the `pane` rollback no longer exist. Headless is the only runner; the viewer is a pane running `harness watch <role>`, opened per run and closed when it ends.
 
