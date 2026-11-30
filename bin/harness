@@ -273,13 +273,15 @@ learned_has_evidence() {
 }
 
 # learned_is_status <text> — true when the bullet is only task status: after dropping
-# commit shas, numbers, diff stats and status words (commit, pushed, PR, files changed,
-# tests pass ...) no other word is left. A bullet that states a lesson keeps its words.
+# commit shas, parenthesised text, branch refs (origin/x, feat/x), numbers, diff stats and status words
+# (commit, pushed, PR, files changed, tests pass, upstream set ...) no other word is left.
+# A bullet that states a lesson keeps its words.
 learned_is_status() {
   printf '%s\n' "$1" | perl -CSD -ne '
     s/^-\s+//; $_ = lc;
+    s/\([^)]*\)/ /g; s/\b(?:origin|feat|fix|docs|refactor|chore|test)\/\S+/ /g;
     s/\b[0-9a-f]{7,40}\b//g; s/[+-]\d+//g; s/\d+//g;
-    s/\b(commit(ted|s)?|push(ed)?|pr|pull|request|not|no|opened?|files?|changed|tests?|pass(ed|es|ing)?|fail(ed)?|done|merged?|branch|lines?|and|the|on|to|in|a|of|is|are|was|were|yet|origin|main|added|updated)\b//g;
+    s/\b(commit(ted|s)?|push(ed)?|pr|pull|request|not|no|opened?|files?|changed|tests?|pass(ed|es|ing)?|fail(ed)?|done|merged?|branch|lines?|and|the|on|to|in|a|of|is|are|was|were|yet|origin|main|added|updated|succeeded|new|remote|upstream|tracking|set|one)\b//g;
     s/[^\p{L}]//g;
     exit($_ eq "" ? 0 : 1);'
 }
@@ -297,17 +299,22 @@ learned_title() {
     $c =~ s/[\s,;:-]+$//; print $c . "\x{2026}";'
 }
 
-# queue_learned <agent> <report> — file each evidence-backed bullet of the report's
-# optional `## Notes` section as a GitHub
-# issue labelled `wiki` (title: cut at a clause boundary near 70 chars; body: bullet + source line).
-# Indented continuation lines are joined to their bullet. An open `wiki` issue
-# or closed `wiki` issue with the same title (or one filed earlier in this run) is skipped.
-# Status-only bullets (commit/push/PR info) and bullets without evidence are dropped with a
-# one-line stderr warning. Without docs/wiki/index.md under the cwd (the checkout root) nothing is
-# filed: one stdout line, the Notes stay in the report. Never fails the caller: no gh, a failing gh or no
-# ask-id print one warning and continue.
+# queue_learned <agent> <report> — post each evidence-backed bullet of the report's optional
+# `## Notes` section as a comment on the open `wiki` issue titled exactly `wiki inbox`
+# (created when missing; legacy per-Note `wiki` issues are ignored). Comment: the bullet,
+# a blank line, `Source: <agent> ask <ask-id>, <date>`; its title is learned_title of the
+# first line. Dedupe reads the inbox comments once (`issue view`, a database read, not the
+# lagging search index): same title and same ask id -> skipped; same title from another ask
+# -> one `recurred: <title> (<ask-id>)` comment. Indented continuation lines are joined to
+# their bullet. Status-only bullets (commit/push/PR info) and bullets without evidence are
+# dropped with a one-line stderr warning. Without docs/wiki/index.md under the cwd (the
+# checkout root) nothing is posted: one stdout line, the Notes stay in the report. Prints
+# `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)` when the
+# inbox was reached. Never fails the caller: no gh, a failing gh or no ask-id print one
+# warning and continue.
 queue_learned() {
-  local agent=$1 report=$2 raw line kept="" n=0 dropped=0 askid date title body open made=0 skipped=0
+  local agent=$1 report=$2 raw line kept="" n=0 dropped=0 askid date title inbox url recs rec made=0 recurred=0 skipped=0 failed=0 summary
+  local kind id first have status tmp
   raw=$(awk '
     function flush() { if (cur != "") print cur; cur = "" }
     /^## Notes[ \t]*$/ { on = 1; next }
@@ -348,34 +355,88 @@ EOF_LEARNED
     return 0
   fi
   date=$(date +%Y-%m-%d)
-  open=$(gh issue list --label wiki --state all --limit 500 --json title --jq '.[].title' 2>/dev/null) || {
+  inbox=$(gh issue list --label wiki --state open --limit 100 --json number,title --jq '.[] | select(.title == "wiki inbox") | .number' 2>/dev/null) || {
     echo "harness: wiki: gh issue list failed; $n Notes bullet(s) not filed as issues, they remain in the report" >&2
     return 0
   }
+  inbox=${inbox%%$'\n'*}
+  if [ -z "$inbox" ]; then
+    url=$(gh issue create --title "wiki inbox" --label wiki --body "Lessons from worker reports, one comment per lesson. Never closed: triage posts a \`triaged YYYY-MM-DD\` comment." 2>/dev/null) || url=""
+    inbox=${url##*/}
+    case "$inbox" in ''|*[!0-9]*)
+      echo "harness: wiki: gh issue create failed; $n Notes bullet(s) not filed, they remain in the report" >&2
+      return 0 ;;
+    esac
+  fi
+  # one record per comment: kind (L lesson, R recurred, S summary) TAB ask-id ("-" if none) TAB first line
+  recs=$(gh issue view "$inbox" --json comments,createdAt 2>/dev/null | jq -r '
+    (.comments // []) as $c
+    | ($c | map(. as $x | ($x.body // "") as $b
+        | {t: $x.createdAt, b: $b,
+           kind: (if ($b | startswith("triaged ")) then "T"
+                  elif ($b | startswith("recurred: ")) then "R"
+                  elif ($b | test("(^|\n)Source: [^ \n]+ ask [^ ,\n]+,")) then "L" else "O" end),
+           id: (($b | capture("(^|\n)Source: [^ \n]+ ask (?<id>[^ ,\n]+),")? | .id) // "-")})) as $r
+    | ($r | map(.kind == "T") | indices(true) | last) as $ti
+    | (if $ti == null then .createdAt else $r[$ti].t end) as $ck
+    | ($r | if $ti == null then . else .[$ti + 1:] end | map(select(.kind == "L")) | length) as $k
+    | ($r[] | select(.kind == "L" or .kind == "R") | [.kind, .id, (.b | split("\n")[0] | gsub("\t"; " "))] | join("\t")),
+      (["S", $k, (((now - (try ($ck | fromdateiso8601) catch now)) / 86400) | floor)] | join("\t"))') || recs=""
+  case "$recs" in *"S	"*) ;; *)
+    echo "harness: wiki: gh issue view failed; $n Notes bullet(s) not filed as issues, they remain in the report" >&2
+    return 0 ;;
+  esac
+  summary=$(printf '%s\n' "$recs" | awk -F'\t' '$1 == "S" { print $2 "\t" $3 }')
+  recs=$(printf '%s\n' "$recs" | awk -F'\t' '$1 != "S"')
+  # have: "title<TAB>ask-id" of each lesson comment; recs keeps the `recurred:` lines as they are
+  have=""
+  while IFS="	" read -r kind id first; do
+    [ "$kind" = L ] || continue
+    have="$have$(learned_title "$first")	$id
+"
+  done <<EOF_RECS
+$recs
+EOF_RECS
+  recs=$(printf '%s\n' "$recs" | awk -F'\t' '$1 == "R" { print $3 }')
+  tmp=$(mktemp)
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     line=${line#- }
     title=$(learned_title "$line")
-    if printf '%s\n' "$open" | grep -qxF -- "$title"; then
-      skipped=$((skipped + 1))
-      continue
-    fi
-    body="$line
-
-Source: $agent ask $askid, $date"
-    if gh issue create --label wiki --title "$title" --body "$body" >/dev/null 2>&1; then
-      made=$((made + 1))
-      open="$open
-$title"
-    else
-      echo "harness: wiki: gh issue create failed; $((n - made - skipped)) Notes bullet(s) not filed, they remain in the report" >&2
+    status=$(printf '%s' "$have" | T="$title" I="$askid" awk -F'\t' '
+      $1 == ENVIRON["T"] { if ($2 == ENVIRON["I"]) { s = "same"; exit } s = "other" }
+      END { print (s == "" ? "none" : s) }')
+    case "$status" in
+      same) skipped=$((skipped + 1)); continue ;;
+      other)
+        if printf '%s\n' "$recs" | grep -qxF -- "recurred: $title ($askid)"; then skipped=$((skipped + 1)); continue; fi
+        printf 'recurred: %s (%s)\n' "$title" "$askid" > "$tmp"
+        if gh issue comment "$inbox" --body-file "$tmp" >/dev/null 2>&1; then
+          recurred=$((recurred + 1))
+          recs="$recs
+recurred: $title ($askid)"
+        else
+          failed=1
+        fi ;;
+      *)
+        printf '%s\n\nSource: %s ask %s, %s\n' "$line" "$agent" "$askid" "$date" > "$tmp"
+        if gh issue comment "$inbox" --body-file "$tmp" >/dev/null 2>&1; then
+          made=$((made + 1))
+          have="$have$title	$askid
+"
+        else
+          failed=1
+        fi ;;
+    esac
+    if [ "$failed" -eq 1 ]; then
+      echo "harness: wiki: gh issue comment failed; $((n - made - recurred - skipped)) Notes bullet(s) not filed, they remain in the report" >&2
       break
     fi
   done <<EOF_KEPT
 $kept
 EOF_KEPT
-  [ "$made" -eq 0 ] && [ "$skipped" -eq 0 ] && return 0
-  echo "wiki: $made issue$([ "$made" -eq 1 ] || echo s) filed with label wiki ($skipped duplicate skipped)"
+  rm -f "$tmp"
+  echo "wiki: inbox #$inbox: $made lesson(s) added, $recurred recurred ($(( $(printf '%s' "$summary" | cut -f1) + made )) untriaged, $(printf '%s' "$summary" | cut -f2) days since triage)"
 }
 
 # finish_report <agent> <report> — print the report and exit with the
