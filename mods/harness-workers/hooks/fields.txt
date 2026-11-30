@@ -26,6 +26,7 @@ recent[].agent
 recent[].folder
 recent[].exit
 recent[].dur_s
+recent[].title_ko
 recent[].verify
 recent[].steps[].n
 recent[].steps[].text

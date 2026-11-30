@@ -1,100 +1,64 @@
 # harness-workers
 
-A Claude Code mod that shows the progress of harness workers above the prompt of the conductor
-session, without typing anything. It reads only `harness status --json --all --recent 3` (status
-contract version 1, `docs/reference.md`; goldens `tests/fixtures/status-v1.json` and `status-v1-recent.json`).
+Claude Code 모드입니다. 지휘자(conductor) 세션의 프롬프트 위에 harness worker의 진행 상황을 한 줄로 보여 주고, `/workers` pane에서 자세한 내용을 보여 줍니다. 입력할 것은 없습니다. 모드는 `harness status --json --all --recent 3`만 읽습니다(status 계약 버전 1, `docs/reference.md`, 골든 `tests/fixtures/status-v1.json`과 `status-v1-recent.json`).
+
+## 밴드: 항상 한 줄, 버튼 없음
 
 ```
- ▸ ● implementer #305  4m12s · 2/7 Add failing tests
- ▸ ● analyst     main  1m03s · → Read lib/harness-dash.sh
- ▸ ● reviewer    #301  3m40s · → Check the diff
- ▸ 최근 3건
+● 3 running · impl #341 4/9 · anl 1/4 · rev 1/4 · 최근 2 · /workers
 ```
 
-- Narrow terminals: no line wraps. Order is fixed, least important last: collapsed = symbol, role, `n/N`,
-  elapsed, step (or action), folder tag; expanded header = symbol, role, folder tag, elapsed, turns, ctx.
-  Elapsed comes before the step, so a cut (`…`, by display width, Korean = 2 cells) eats the end of the
-  step. The aligned form with full role names is used while every head line fits `columns`. As soon as one
-  head line does not fit, all heads use the compact form: one space between fields, roles shortened
-  (`impl`, `anl`, `rev`). If a compact head still does not fit, parts go in this order: ctx, then turns,
-  then the folder tag (`main` or any other name; a `#N` tag stays), and last the end of the line is cut
-  with `…`. `NARROW_COLS` (60) only sets the indent of the action line under the current step: 6 at
-  60 columns or more, 2 below. Example at 40 columns: `● impl #331 4m12s 2/4 실패하는 테스트 …`.
+- `●`는 파란색, 진행도는 기본색, 폴더 태그(`#N`)와 `/workers` 안내는 흐린 색입니다.
+- 역할 이름은 `impl`, `anl`, `rev`로 줄입니다. 폴더 태그는 작업 폴더(`#N`)의 worker에만 붙입니다. `n/N`은 현재 단계와 전체 단계이며, 단계를 모르면 생략합니다.
+- 줄은 줄바꿈되지 않습니다. 표시 너비(한글 2칸)가 `columns`를 넘으면 다음 순서로 줄입니다. `최근 N`, `/workers`, 뒤쪽 worker를 `+N`으로 접기, `● N running`만 남기기, 마지막으로 끝을 `…`로 자르기. 40칸에서 worker 4개는 `● 4 running · impl #341 4/9 · anl 1/4 +2`입니다.
+- 실행 중인 worker가 없고 2시간 안의 실행(`최근`)만 있으면 `최근 N · /workers` 한 줄입니다. 둘 다 없으면 아무것도 그리지 않습니다.
+- worker는 모든 작업 폴더에서 실행 중인 것만 셉니다. 끝났거나 죽은 worker는 다음 폴링에서 줄에서 빠집니다. 끝난 worker는 토스트로 알리고 `최근`에 들어갑니다. 시스템 알림은 실패했을 때만 보냅니다(종료 코드가 0이 아니거나, dead이거나, verify가 fail인 경우).
 
-- One row per running worker (`●`), across all work folders. A worker that exited or died leaves the list
-  at the next poll (there is no 60 s linger): its exit shows as a toast (a native notification when it
-  failed) and as a run in the history row. Nothing is drawn when there is no running worker and no recent run.
-- Each worker row has its own `▸`/`▾` button at the left; it expands only that worker's step list
-  (done `✓`, current `▸` with the `now` text, pending `·`). Only one item is open at a time: opening a
-  worker, the history row or a history run closes the others (the history row and one run inside it may be
-  open together). A stored value with several keys keeps the first. The toggle belongs to the role in that
-  work folder (key `path|role`); it is forgotten at the first poll that no longer lists the worker, so a
-  new ask by the same role in the same folder keeps it open only if it is running again by that poll. The band is at most 8 rows (also when the host
-  allows more). When the rows do not fit, rows go in this priority, each tier over all workers in order: header,
-  current step, `지시`, action line, then the other steps nearest the current one; the history row and its
-  rows are the lowest tier. Both headers of two workers
-  show before any `지시` line (`maxRows` 3: first header, its current step, second header). Whenever a worker is hidden and
-  `maxRows` is at least 2, the last row is `+N more`; with `maxRows` 1 only the first header is drawn.
-- History: the last element of the band is `▸ 최근 N건` (N ≤ 3) while at least one of the runs in `recent` has
-  a `ts` within the last 2 h. Opening it shows one header per run, newest first:
-  `✓ reviewer main 3m40s · exit 0 · verify pass` (`✓` exit 0, `✗` otherwise; `verify` only when present).
-  A run's own button shows its steps (Korean names, `✓` up to the reached `step`, `·` after; no list when
-  `steps` is empty). `folder` is shown as the status gives it. A missing or malformed `recent` means no history,
-  never an error row.
-- Korean text comes from the brief the conductor writes (both optional, English names and no instruction
-  line without them): a `Title-ko: <Korean one-liner>` line above the first `## ` heading, and a
-  `[ko: <Korean step name>]` suffix at the end of a `## Steps` item. The expanded band draws
-  `지시: <title>` under the header (it counts toward `maxRows`); step names use the Korean name, else
-  the English text, collapsed and expanded. The current action (`→ …`) stays English and sits under the
-  current step. They reach the mod as `title_ko` and `steps[].ko` of `harness status --json` (additive,
-  `version` stays 1; `null` when absent). The `[ko: …]` suffix is cut from `steps[].text`.
-- A toast on every worker exit; a native notification only when it failed (rc ≠ 0, dead, verify fail).
-- If the status format is not version 1, `harness status` fails or times out, one dim row
-  `harness-workers: <reason>` is drawn and polling continues slowly.
-- It does nothing when the session is not inside a harness checkout (no `.harness/asks` in the cwd or an
-  ancestor up to the git root), or when `HARNESS_ROLE=worker`.
-- Polling: every 3 s while a worker runs, every 30 s otherwise, one loop and one run at a time (a
-  run that a session end or reload leaves behind can overlap the next loop's first run); a 1 s clock
-  tick only while a worker runs. It draws only: it never writes a file or puts text into the conversation.
+## `/workers` pane
 
-## Known limits
+`/workers`를 입력하면 pane이 열리고, 한 번 더 입력하면 닫힙니다. 명령은 대화에 아무 글도 넣지 않습니다. 열린 상태는 저장하지 않으므로 세션은 항상 닫힌 채로 시작합니다.
 
-- After a hot reload of the mod (a changed module while a session runs) the new copy starts its own loop
-  at once, and the old copy's loop runs on until the old copy unloads (the host documents `clock.after`
-  loops as running on). For that overlap you may see a duplicate toast. The API gives the old copy no
-  unload signal, so nothing retires it earlier.
-- A session started outside a checkout polls only after a `/clear` or resume; a `cd` inside the session does not start it.
-- A failed start (the environment, the cwd or the file check throws) is shown as
-  `harness-workers: start gate failed: <message>` and retried every 30 s; it needs no `/clear`.
+- 목록: 실행 중인 worker, 그다음 최근 실행(2시간 안, 최대 3개)을 1-9로 번호를 매겨 `plain` 버튼으로 그립니다. 숫자 키가 단축키입니다. 9개를 넘으면 `… N more`를 보여 줍니다.
+- 상세: 머리줄(역할, 폴더, 경과 시간), `지시`, 모든 단계(`✓` 완료, `▸` 현재, `·` 대기, 한글 이름이 있으면 한글), 현재 동작(`→ …`, 영어 그대로), 끝난 실행은 종료 코드와 verify 결과입니다. 끝난 실행은 도달한 단계까지 `✓`, 그 뒤는 `·`로 그리고, 단계가 없으면 단계 목록을 그리지 않습니다. pane 안에서 스크롤됩니다.
+- 키: 숫자는 상세 열기, `b`는 목록으로, `q`나 `/workers`는 닫기입니다.
+- 최근 실행의 `folder`는 status가 준 값 그대로 보입니다. `recent`가 없거나 형식이 틀리면 기록이 없는 것으로 보고, 오류 줄은 그리지 않습니다.
+- 갱신은 기존 3초 폴링을 씁니다. 상세로 보던 worker나 실행이 목록에서 사라지면 목록으로 돌아갑니다.
+- 한글 텍스트는 conductor가 쓰는 brief에서 옵니다(둘 다 선택 사항이며 없으면 영어 이름만 보입니다). 첫 `## ` 제목 위의 `Title-ko: <한글 한 줄>`과 `## Steps` 항목 끝의 `[ko: <한글 단계 이름>]`입니다. `harness status --json`의 `title_ko`와 `steps[].ko`(없으면 `null`)로 모드에 전달됩니다. 두 필드는 추가된 것이며 `version`은 1 그대로입니다. `[ko: …]`는 `steps[].text`에서 잘립니다.
 
-## Install
+## 동작
 
-Add the marketplace from the **primary** checkout, the folder where `./install.sh` was run, not from a
-lane folder (`harness lane`): a folder marketplace is read live from that folder, and `harness lane rm`
-deletes lane folders.
+- 상태 형식이 버전 1이 아니거나 `harness status`가 실패하거나 시간 초과가 나면 흐린 한 줄 `harness-workers: <reason>`을 그리고 느리게 폴링합니다.
+- harness checkout 안이 아니거나(cwd나 git 루트까지의 조상에 `.harness/asks`가 없음) `HARNESS_ROLE=worker`이면 아무것도 하지 않습니다.
+- 폴링: worker가 실행 중이면 3초, 아니면 30초마다 하며, 루프 하나가 한 번에 한 번만 실행합니다. 다만 세션 종료나 리로드가 남긴 실행은 다음 루프의 첫 실행과 겹칠 수 있습니다. 경과 시간용 1초 시계는 worker가 실행 중일 때만 돕니다. 모드는 그리기만 합니다. 파일을 쓰거나 대화에 글을 넣지 않습니다.
+
+## 알려진 한계
+
+- 세션이 도는 중에 모드를 핫 리로드하면 새 사본이 곧바로 자기 루프를 시작하고, 옛 사본의 루프는 옛 사본이 내려갈 때까지 계속 돕니다(호스트 문서는 `clock.after` 루프가 계속 돈다고 설명합니다). 이때 토스트가 중복될 수 있습니다. API가 옛 사본에 내려간다는 신호를 주지 않으므로 더 일찍 멈출 방법이 없습니다.
+- checkout 밖에서 시작한 세션은 `/clear`나 resume 뒤에야 폴링합니다. 세션 안의 `cd`로는 시작하지 않습니다.
+- 시작 단계(환경, cwd, 파일 확인)가 실패하면 `harness-workers: start gate failed: <message>`를 그리고 30초마다 다시 시도합니다. `/clear`는 필요 없습니다.
+- 호스트가 `/workers` 명령 등록을 거부하면(내장 명령의 이름일 때) pane은 열 수 없습니다. 같은 이름을 다시 등록하면 앞의 등록을 바꿉니다. 밴드는 그대로 동작합니다.
+
+## 설치
+
+marketplace는 **primary** checkout, 곧 `./install.sh`를 실행한 폴더에서 추가해야 합니다. 작업 폴더(`harness lane`)에서 추가하면 안 됩니다. 폴더 marketplace는 그 폴더에서 바로 읽고, `harness lane rm`이 작업 폴더를 지우기 때문입니다.
 
 ```
 /plugin marketplace add ~/workspace/my-claude-harness
 /plugin install harness-workers@my-claude-harness
 ```
 
-Uninstall: `/plugin uninstall harness-workers@my-claude-harness`, then
-`/plugin marketplace remove my-claude-harness`.
+제거: `/plugin uninstall harness-workers@my-claude-harness` 다음에 `/plugin marketplace remove my-claude-harness`.
 
-## Minimum version
+## 최소 버전
 
-Claude Code 2.1.332: the mod API (`ui.render` on `AbovePrompt` with `bodyColumns`, `$.clock.after/every`,
-`$.process.run`, `$.ui.toast/notify`, `$.session.cwd`, `$.fs.exists`, `$.env.get`) was checked against
-the types of that release; earlier releases were not tried. The harness itself supports >= 2.1.277.
+Claude Code 2.1.332입니다. 모드 API(`AbovePrompt`와 `Pane`의 `ui.render`, `$.command.register`, `$.ui.open/close/panes`, `$.clock.after/every`, `$.process.run`, `$.ui.toast/notify`, `$.session.cwd`, `$.fs.exists`, `$.env.get`)를 이 버전의 타입으로 확인했고, 이전 버전은 시험하지 않았습니다. harness 자체는 2.1.277 이상을 지원합니다.
 
-## Tests
+## 테스트
 
-`bash tests/mod.test.sh` from the repository root (also part of `./install.sh --test`). The manifest and
-field-path checks always run; `claude plugin validate` and the unit and contract tests run only when the
-real `claude` binary is found and is at least 2.1.332.
+저장소 루트에서 `bash tests/mod.test.sh`를 실행합니다(`./install.sh --test`에도 들어 있습니다). manifest와 필드 경로 검사는 항상 돌고, `claude plugin validate`와 단위·계약 테스트는 실제 `claude` 바이너리가 있고 2.1.332 이상일 때만 돕니다.
 
-## Troubleshooting
+## 문제 해결
 
-- Nothing appears: no worker is running and no run finished within 2 h, or the session is not in a harness checkout.
-- `harness-workers: harness status did not run`: `harness` is neither on PATH nor in `~/.local/bin`; run `./install.sh`.
-- `harness-workers: status format v2 is not supported`: update the mod from the checkout.
+- 아무것도 보이지 않음: 실행 중인 worker가 없고 2시간 안에 끝난 실행도 없거나, 세션이 harness checkout 안이 아닙니다.
+- `harness-workers: harness status did not run`: `harness`가 PATH에도 `~/.local/bin`에도 없습니다. `./install.sh`를 실행합니다.
+- `harness-workers: status format v2 is not supported`: checkout에서 모드를 업데이트합니다.

@@ -42,6 +42,8 @@ export type Run = {
   exit: number | null
   verify: string | null
   durS: number | null
+  /** the brief's `Title-ko:` line, else null (also null for a run recorded before it existed) */
+  titleKo: string | null
   /** `[]` for a run recorded before steps existed */
   steps: Step[]
   /** the last step reached, null when unknown */
@@ -56,8 +58,8 @@ declare module 'claude-code' {
       snapshot: Snapshot | null
       /** epoch seconds, moved once a second while a worker runs so elapsed times redraw */
       now: number
-      /** at most one open item: a worker key, the history row (plus one of its runs), survives the session */
-      expandedKeys: string[]
+      /** the worker or run open in the /workers pane's detail view, null on the list; never persisted */
+      selected: string | null
     }
   }
 }

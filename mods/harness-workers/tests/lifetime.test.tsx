@@ -61,10 +61,15 @@ function rig($: any, on: any, o: Opts = {}) {
     })
   }
   const dirs = new Set(o.dirs ?? ['/w/repo/.harness/asks', '/w/repo/.git'])
-  const st = { argvs: [] as string[][], runs: 0, active: 0, maxActive: 0, cwds: [] as string[], toasts: 0, faults: 0, exited: false, cwd: o.cwd ?? '/w/repo', mode: o.mode ?? 'ok', delayMs: o.delayMs ?? 0 }
+  const st = { argvs: [] as string[][], runs: 0, active: 0, maxActive: 0, cwds: [] as string[], toasts: 0, faults: 0, exited: false, commands: [] as string[], panes: [] as string[], cwd: o.cwd ?? '/w/repo', mode: o.mode ?? 'ok', delayMs: o.delayMs ?? 0 }
   on('session.cwd', () => (failNow('cwd') ? { deny: 'cwd down' } : { value: st.cwd }))
   on('fs.exists', (_: unknown, e: { path: string }) => (failNow('fs') ? { deny: 'fs down' } : { value: dirs.has(e.path) }))
   on('ui.toast', () => (st.toasts++, { value: undefined }))
+  // the pane and its command: the engine's record of open panes is answered by `ui.panes`
+  on('command.register', (_: unknown, e: { name: string }) => (st.commands.push(e.name), { value: { command: e.name } }))
+  on('ui.open', (_: unknown, e: { id: string }) => (st.panes.includes(e.id) || st.panes.push(e.id), { value: { isPlaced: true } }))
+  on('ui.close', (_: unknown, e: { id: string }) => ((st.panes = st.panes.filter(x => x !== e.id)), { value: undefined }))
+  on('ui.panes', () => ({ value: st.panes.map(id => ({ id, title: id, isPlaced: true })) }))
   on('ui.notify', () => ({ value: { isShown: true } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: 's' }))
@@ -338,7 +343,7 @@ test('retire during the last store write with a running worker: no 1 s clock sta
   expect(r.everys.writes).toBe(writes)
 })
 
-// Three running workers, each with a full step block (#336: the mod must stay within its own cap).
+// Three running workers, each with a full step block.
 const threeRunning = JSON.stringify({
   version: 1,
   generated_at: 1795867300,
@@ -356,111 +361,26 @@ const threeRunning = JSON.stringify({
     },
   ],
 })
-// the drawn rows: the Text nodes that are not a row's blank gutter
-// biome-ignore lint: the kit's types are structural
-const bandRows = async (ui: any): Promise<{ text: string }[]> => (await ui.findAll({ type: 'Text' })).filter((n: { text: string }) => n.text.trim() !== '')
 const WIDE = { ...BAND, props: { ...BAND.props, maxRows: 40, scroll: { offset: 0, bodyRows: 40 } } } as const
+const PANE = { plugin: 'harness-workers', surface: 'terminal', component: 'Pane', requestId: 'harness-workers', props: { title: 'Harness workers', isFocused: true, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } } as const
+const cmd = { command: 'workers', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as never
 
-const isHead = (n: { text: string }) => /^[●✓✗] /.test(n.text)
-const headCount = async (ui: any) => (await bandRows(ui)).filter(isHead).length
+// the drawn Text nodes that are not blank
+// biome-ignore lint: the kit's types are structural
+const texts = async (ui: any): Promise<string[]> => (await ui.findAll({ type: 'Text' })).map((n: { text: string }) => n.text.trim()).filter((t: string) => t !== '')
+// the band is one outer Text holding a Text per part: the first node is the whole line
+const bandLine = async (ui: any): Promise<string> => ((await ui.find({ type: 'Text' }))?.text ?? '').trim()
 
-test('props.maxRows 40, one worker open at a time: at most 8 rows drawn, all three headers, one toggle each', async ($, on) => {
-  const r = rig($, on, { stdout: threeRunning })
-  await r.start()
-  await r.clock.advance(1_000)
-  const ui = await $.ui.mount(WIDE)
-  for (const role of ['analyst', 'implementer', 'reviewer']) {
-    await ui.press({ key: `/FIXTURE|${role}` })
-    const rows = await bandRows(ui)
-    expect(rows.filter(isHead).length).toBe(3)
-    expect(rows.length).toBeLessThanOrEqual(8)
-    expect(rows.filter(n => n.text.includes('지시')).map(n => n.text)).toEqual([`  지시: 지시 ${role}`]) // only the pressed one is open
-  }
-  expect((await ui.findAll({ type: 'Button' })).length).toBe(3)
-  await ui.unmount()
-})
-
-test('pressing one worker toggle expands only that worker, and pressing it again closes it', async ($, on) => {
-  const r = rig($, on, { stdout: threeRunning })
-  await r.start()
-  await r.clock.advance(1_000)
-  const ui = await $.ui.mount(WIDE)
-  const before = (await bandRows(ui)).length
-  await ui.press({ key: '/FIXTURE|implementer' })
-  const after = await bandRows(ui)
-  expect(after.length).toBeGreaterThan(before)
-  expect(after.filter(n => n.text.includes('지시')).length).toBe(1)
-  expect(after.length).toBeLessThanOrEqual(8)
-  await ui.press({ key: '/FIXTURE|implementer' })
-  expect((await bandRows(ui)).length).toBe(before)
-  await ui.unmount()
-})
-
-test('a toggle is forgotten when its worker leaves the list: it returns collapsed', async ($, on) => {
-  const opts: Opts = { stdout: threeRunning }
-  const r = rig($, on, opts)
-  await r.start()
-  await r.clock.advance(1_000)
-  const ui = await $.ui.mount(WIDE)
-  await ui.press({ key: '/FIXTURE|implementer' })
-  expect((await bandRows(ui)).some(n => n.text.includes('지시'))).toBe(true)
-  const gone = JSON.parse(threeRunning)
-  gone.folders[0].workers = gone.folders[0].workers.filter((x: { role: string }) => x.role !== 'implementer')
-  opts.stdout = JSON.stringify(gone)
-  await r.clock.advance(4_000) // a poll without the implementer prunes its key
-  opts.stdout = threeRunning
-  await r.clock.advance(4_000) // it is listed again
-  expect(await headCount(ui)).toBe(3)
-  expect((await bandRows(ui)).some(n => n.text.includes('지시'))).toBe(false)
-  await ui.unmount()
-})
-
-// The host keeps an atom's value across a hot reload: the old `expanded` was a boolean (review round 1).
-// The stale value is served on every read, so a draw that trusted it raw would break or open the wrong rows.
-const STALE: Record<string, unknown>[] = [
-  { expanded: true },
-  { expanded: false },
-  { expandedKeys: true },
-  { expandedKeys: ['/FIXTURE|ghost', 7] }, // an array with a non-string element
-  { expandedKeys: ['/FIXTURE|analyst', '/FIXTURE|reviewer'] }, // several keys: only the first counts
-]
-for (const stale of STALE) {
-  test(`a stale stored value ${JSON.stringify(stale)}: the band still draws and a pressed worker is expanded`, async ($, on) => {
-    const r = rig($, on, { stdout: threeRunning, stale })
-    await r.start()
-    await r.clock.advance(1_000)
-    const ui = await $.ui.mount(WIDE)
-    expect(await headCount(ui)).toBe(3)
-    const open = (await bandRows(ui)).filter(n => n.text.includes('지시')).length
-    expect(open).toBe(Array.isArray(stale.expandedKeys) && stale.expandedKeys[0] === '/FIXTURE|analyst' ? 1 : 0) // at most the first key
-    r.stl.armed = true // the press writes the new value, which ends the stale one
-    await ui.press({ key: '/FIXTURE|implementer' })
-    expect(await headCount(ui)).toBe(3)
-    expect((await bandRows(ui)).some(n => n.text.includes('지시: 지시 implementer'))).toBe(true)
-    await ui.unmount()
-  })
-}
-
-// ---------- history (#338) ----------
-
-// a status document with a `recent` array: runs 1, 2 and 3 minutes ago, and one 3 h ago. `n` running workers:
-// 0, 1 (two steps, so its open block is 5 rows) or 3 (threeRunning)
+// a status document with a `recent` array: runs 1, 2 and 3 minutes ago, and one 3 h ago. `n` running workers (0 to 3)
 const recentDoc = (n: 0 | 1 | 3, ago = [60, 120, 180, 10_800]) => {
   const d = JSON.parse(threeRunning)
   d.folders[0].workers = d.folders[0].workers.slice(0, n)
-  if (n === 1) d.folders[0].workers[0].steps = d.folders[0].workers[0].steps.slice(0, 2)
   const steps = [{ n: 1, text: 'Read it', ko: '읽기' }, { n: 2, text: 'Do it', ko: null }]
   d.recent = ago.map((a, i) => ({
     ts: new Date(Date.now() - a * 1000).toISOString().replace(/\.\d+Z$/, 'Z'), agent: ['reviewer', 'implementer', 'analyst', 'old'][i], folder: i === 1 ? '#21' : 'main',
-    exit: i === 1 ? 5 : 0, verify: i === 1 ? 'fail' : null, dur_s: 220, steps: i === 0 ? [] : steps, step: i === 0 ? null : 1, summary: 's', title_ko: null,
+    exit: i === 1 ? 5 : 0, verify: i === 1 ? 'fail' : null, dur_s: 220, steps: i === 0 ? [] : steps, step: i === 0 ? null : 1, summary: 's', title_ko: i === 1 ? '구현 검토' : null,
   }))
   return JSON.stringify(d)
-}
-const texts = async (ui: any) => (await bandRows(ui)).map(n => n.text.trim())
-// the key the poll gives a run: `<ts>|<agent>|<folder>`
-function recentKey(stdout: string, agent: string): string {
-  const x = JSON.parse(stdout).recent.find((q: { agent: string }) => q.agent === agent)
-  return `${x.ts}|${x.agent}|${x.folder}`
 }
 
 test('polling asks for --recent 3', async ($, on) => {
@@ -470,69 +390,38 @@ test('polling asks for --recent 3', async ($, on) => {
   expect(r.st.argvs[0]!.slice(-5)).toEqual(['status', '--json', '--all', '--recent', '3'])
 })
 
-test('the history row counts only runs within 2 h; pressing it opens run headers; a run opens its steps', async ($, on) => {
-  const stdout = recentDoc(1)
-  const r = rig($, on, { stdout })
+test('the band is one line and holds no Button, at maxRows 5 and 40', async ($, on) => {
+  const r = rig($, on, { stdout: recentDoc(3) })
   await r.start()
   await r.clock.advance(1_000)
-  const ui = await $.ui.mount(WIDE)
-  expect((await texts(ui)).filter(t => t.startsWith('최근'))).toEqual(['최근 3건']) // the 3 h old run is not counted
-  expect((await texts(ui)).some(t => t.includes('exit'))).toBe(false) // closed: no run headers
-  await ui.press({ key: 'history' })
-  const open = await texts(ui)
-  expect(open.filter(t => t.includes('exit'))).toEqual(['✓ reviewer main 3m40s · exit 0', '✗ implementer #21 3m40s · exit 5 · verify fail', '✓ analyst main 3m40s · exit 0'])
-  expect(open.some(t => t.startsWith('● analyst'))).toBe(true) // the running worker's header is still there
-  expect(open.some(t => /^[✓·] \d/.test(t))).toBe(false)
-  await ui.press({ key: recentKey(stdout, 'implementer') })
-  const steps = await texts(ui)
-  expect(steps).toContain('✓ 1 읽기')
-  expect(steps).toContain('· 2 Do it')
-  await ui.press({ key: recentKey(stdout, 'implementer') })
-  expect((await texts(ui)).some(t => /^[✓·] \d/.test(t))).toBe(false)
-  await ui.press({ key: recentKey(stdout, 'reviewer') }) // empty steps: no list
-  expect((await texts(ui)).some(t => /^[✓·] \d/.test(t))).toBe(false)
-  await ui.unmount()
-})
-
-test('opening a worker closes the history; opening the history closes a worker; a run closes a worker too', async ($, on) => {
-  const stdout = recentDoc(1)
-  const r = rig($, on, { stdout })
-  await r.start()
-  await r.clock.advance(1_000)
-  const ui = await $.ui.mount(WIDE)
-  await ui.press({ key: 'history' })
-  expect((await texts(ui)).some(t => t.includes('exit 5'))).toBe(true)
-  await ui.press({ key: '/FIXTURE|analyst' })
-  let now = await texts(ui)
-  expect(now.some(t => t.includes('exit 5'))).toBe(false)
-  expect(now.some(t => t.startsWith('지시: 지시 analyst'))).toBe(true)
-  await ui.press({ key: 'history' })
-  now = await texts(ui)
-  expect(now.some(t => t.includes('exit 5'))).toBe(true)
-  expect(now.some(t => t.startsWith('지시:'))).toBe(false)
-  await ui.unmount()
-})
-
-for (const bad of ['"x"', '{"a":1}', '[1,"x",null]', 'null']) {
-  test(`malformed recent ${bad}: no history row and no error row`, async ($, on) => {
-    const d = JSON.parse(threeRunning)
-    d.recent = JSON.parse(bad)
-    const r = rig($, on, { stdout: JSON.stringify(d) })
-    await r.start()
-    await r.clock.advance(1_000)
-    const ui = await $.ui.mount(WIDE)
-    expect((await texts(ui)).some(x => x.startsWith('최근') || x.includes('harness-workers:'))).toBe(false)
-    expect(await headCount(ui)).toBe(3)
+  for (const props of [BAND, WIDE]) {
+    const ui = await $.ui.mount(props)
+    expect(await bandLine(ui)).toBe('● 3 running · anl 2/5 · impl 2/5 · rev 2/5 · 최근 3 · /workers')
+    expect((await ui.findAll({ type: 'Button' })).length).toBe(0)
     await ui.unmount()
-  })
-}
+  }
+})
 
-test('no worker running, a run within 2 h: the band is the history row alone', async ($, on) => {
+test('the band narrows with the columns and never wraps', async ($, on) => {
+  const r = rig($, on, { stdout: recentDoc(3) })
+  await r.start()
+  await r.clock.advance(1_000)
+  for (const cols of [80, 60, 40, 30]) {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: cols } })
+    const line = await bandLine(ui)
+    expect(line.length).toBeLessThanOrEqual(cols) // cells are checked exactly in model.test.ts
+    expect(line.startsWith('● 3 running')).toBe(true)
+    expect(line.includes('최근')).toBe(cols >= 80)
+    await ui.unmount()
+  }
+})
+
+test('no worker running, a run within 2 h: the band is `최근 N · /workers`', async ($, on) => {
   const r = rig($, on, { stdout: recentDoc(0) })
   await r.start()
   await r.clock.advance(1_000)
   const ui = await $.ui.mount(WIDE)
-  expect(await texts(ui)).toEqual(['최근 3건'])
+  expect(await bandLine(ui)).toBe('최근 3 · /workers')
   await ui.unmount()
 })
 
@@ -545,85 +434,136 @@ test('no worker running, the only run is 3 h old: no band', async ($, on) => {
   await ui.unmount()
 })
 
-// #338: the 60 s linger is gone. A worker that finished is not listed at the next poll; the toast fires once.
+// the finished worker leaves the band at the next poll; the toast fires once
 test('a finished worker leaves the band at the next poll and its exit toasts exactly once', async ($, on) => {
   const r = rig($, on)
   await r.start()
   await r.clock.advance(1_000) // golden: the analyst is running
   const ui = await $.ui.mount(WIDE)
-  expect((await texts(ui)).some(t => t.startsWith('● analyst'))).toBe(true)
+  expect((await bandLine(ui)).startsWith('● 1 running · anl')).toBe(true)
   r.st.exited = true
   await r.clock.advance(35_000) // the exit poll, then several slow ones
-  expect((await texts(ui)).some(x => /analyst/.test(x))).toBe(false)
+  expect(await bandLine(ui)).not.toMatch(/running/)
   expect(r.st.toasts).toBe(1)
   await r.clock.advance(120_000)
   expect(r.st.toasts).toBe(1)
   await ui.unmount()
 })
 
-// #350: the poll prunes the stored keys through the same guard. Nothing is running, so no 1 s clock: the only
-// `now` write is the poll's own, after the prune. A prune that trusted the raw value throws and skips it.
-for (const bad of [true, ['/FIXTURE|ghost', 7], 'x']) {
-  test(`the poll prunes a stored ${JSON.stringify(bad)} without aborting its last write`, async ($, on) => {
-    const r = rig($, on, { stdout: recentDoc(0), stale: { expandedKeys: bad } })
-    await r.start()
-    await r.clock.advance(1_000)
-    expect(r.everys.keys.filter(k => k === 'now').length).toBeGreaterThan(0)
-  })
-}
+// ---------- the /workers pane ----------
 
-// the rows as drawn: [indent Text?, Button, Text]. The indent is its own Text, so compare it untrimmed.
-async function rowsOf(ui: any): Promise<{ key: string; indent: string; label: string }[]> {
-  const boxes = (await ui.findAll({ type: 'Box' })).filter((b: { props?: { key?: string } }) => /^row\d+$/.test(b.props?.key ?? ''))
-  type Kid = { type: string; props?: { key?: string; label?: string }; children?: string[] }
-  return boxes.filter((b: { children: Kid[] }) => b.children.some(c => c.type === 'Button')).map((b: { children: Kid[] }) => {
-    const btn = b.children.find(c => c.type === 'Button')!
-    return { key: btn.props!.key!, indent: b.children[0]!.type === 'Text' ? (b.children[0]!.children ?? []).join('') : '', label: btn.props!.label! }
-  })
-}
+test('session.start registers `workers`; the command opens the pane, again it closes it, and says nothing', async ($, on) => {
+  const r = rig($, on, { stdout: threeRunning })
+  await r.start()
+  expect(r.st.commands).toEqual(['workers'])
+  const a = await $.command.run(cmd)
+  expect(a.text).toBeUndefined()
+  expect(r.st.panes).toEqual(['harness-workers'])
+  await $.command.run(cmd)
+  expect(r.st.panes).toEqual([])
+  await $.command.run(cmd)
+  expect(r.st.panes).toEqual(['harness-workers']) // closed by another way (the engine's list), the command opens it again
+})
 
-test('a history row and a run inside it are drawn with ▾ when open and ▸ when closed; runs are indented', async ($, on) => {
-  const stdout = recentDoc(1)
-  const r = rig($, on, { stdout })
+test('pane list: one hotkey button per running worker and recent run; the first digit opens the detail', async ($, on) => {
+  const r = rig($, on, { stdout: recentDoc(3) })
   await r.start()
   await r.clock.advance(1_000)
-  const ui = await $.ui.mount(WIDE)
-  const run = recentKey(stdout, 'implementer')
-  let rows = await rowsOf(ui)
-  expect(rows.map(x => x.label)).toEqual(['▸ ', '▸ ']) // the worker and the closed history row
-  await ui.press({ key: 'history' })
-  rows = await rowsOf(ui)
-  expect(rows.find(x => x.key === 'history')!.label).toBe('▾ ')
-  expect(rows.find(x => x.key === '/FIXTURE|analyst')!.label).toBe('▸ ')
-  const runs = rows.filter(x => x.key !== 'history' && x.key !== '/FIXTURE|analyst')
-  expect(runs.length).toBe(3)
-  for (const x of runs) expect(x.label).toBe('▸ ')
-  for (const x of runs) expect(x.indent).toBe('  ') // children of the history row
-  expect(rows.filter(x => !runs.includes(x)).map(x => x.indent)).toEqual(['', '']) // the worker and history rows are not
-  await ui.press({ key: run })
-  rows = await rowsOf(ui)
-  expect(rows.find(x => x.key === run)!.label).toBe('▾ ')
-  expect(rows.filter(x => x.key !== run && x.key !== 'history').every(x => x.label === '▸ ')).toBe(true)
+  await $.command.run(cmd)
+  const ui = await $.ui.mount(PANE)
+  const buttons = await ui.findAll({ type: 'Button' })
+  const labels = buttons.map((b: { props: { label?: string; hotkey?: string; plain?: boolean } }) => `${b.props.hotkey ?? ''}|${b.props.label ?? ''}`)
+  expect(labels.slice(0, 6).map((l: string) => l.split('|')[0])).toEqual(['1', '2', '3', '4', '5', '6'])
+  expect(labels[0]).toMatch(/^1\|● analyst main/)
+  expect(labels[3]).toMatch(/^4\|✓ reviewer main/)
+  expect(labels[4]).toMatch(/^5\|✗ implementer #21 .* exit 5 · verify fail/)
+  expect(buttons.slice(0, 6).every((b: { props: { plain?: boolean } }) => b.props.plain === true)).toBe(true)
   await ui.unmount()
 })
 
-// review round 1: the poll prunes with the history, so an open history row and its open run survive a poll.
-test('an open history row and run survive the next polls', async ($, on) => {
-  const stdout = recentDoc(1)
-  const r = rig($, on, { stdout })
+test('pane: a digit opens the detail, `b` goes back, `q` closes the pane', async ($, on) => {
+  const r = rig($, on, { stdout: recentDoc(3) })
   await r.start()
   await r.clock.advance(1_000)
-  const ui = await $.ui.mount(WIDE)
-  await ui.press({ key: 'history' })
-  await ui.press({ key: recentKey(stdout, 'implementer') })
-  const before = await texts(ui)
-  expect(before).toContain('✓ 1 읽기')
-  const polls = r.st.runs
-  await r.clock.advance(10_000) // a worker runs: fast polls, 3 s apart
-  expect(r.st.runs).toBeGreaterThan(polls)
-  const after = await texts(ui)
-  expect(after.filter(t => t.includes('exit'))).toEqual(before.filter(t => t.includes('exit')))
-  expect(after).toContain('✓ 1 읽기')
-  expect(after).toContain('· 2 Do it')
+  await $.command.run(cmd)
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'item-/FIXTURE|analyst' })
+  let t = await texts(ui)
+  expect(t.some(x => x.startsWith('● analyst main'))).toBe(true)
+  expect(t).toContain('지시: 지시 analyst')
+  expect(t.filter(x => /^[✓▸·] \d Step/.test(x)).map(x => x[0]).join('')).toBe('✓▸···')
+  expect(t).toContain('→ Run analyst')
+  await ui.press({ key: 'back' })
+  t = await texts(ui)
+  expect(t.some(x => x.includes('3 running · 3 recent'))).toBe(true)
+  const runKey = ((await ui.findAll({ type: 'Button' })) as { key?: string }[]).map(b => b.key).find(k => k?.includes('|implementer|#21'))
+  await ui.press({ key: runKey ?? 'missing' }) // a finished run
+  t = await texts(ui)
+  expect(t).toContain('지시: 구현 검토')
+  expect(t).toContain('exit 5 · verify fail')
+  await ui.press({ key: 'close' })
+  expect(r.st.panes).toEqual([])
+  await ui.unmount()
+})
+
+test('pane: a detail whose run is gone falls back to the list at the next poll', async ($, on) => {
+  const opts: Opts = { stdout: threeRunning }
+  const r = rig($, on, opts)
+  await r.start()
+  await r.clock.advance(1_000)
+  await $.command.run(cmd)
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'item-/FIXTURE|implementer' })
+  expect((await texts(ui)).some(x => x.startsWith('● implementer'))).toBe(true)
+  const gone = JSON.parse(threeRunning)
+  gone.folders[0].workers = gone.folders[0].workers.filter((x: { role: string }) => x.role !== 'implementer')
+  opts.stdout = JSON.stringify(gone)
+  await r.clock.advance(4_000)
+  const t = await texts(ui)
+  expect(t.some(x => x.includes('2 running'))).toBe(true) // the list again
+  expect((await ui.findAll({ type: 'Button', key: 'back' })).length).toBe(0)
+  // the stale key must be gone, not only hidden: the same role running again in the same folder stays on the list
+  opts.stdout = threeRunning
+  await r.clock.advance(4_000)
+  const t2 = await texts(ui)
+  expect(t2.some(x => x.includes('3 running'))).toBe(true)
+  expect(t2.some(x => x.startsWith('● implementer'))).toBe(false) // a detail header
+  expect((await ui.findAll({ type: 'Button', key: 'back' })).length).toBe(0)
+  await ui.unmount()
+})
+
+test('opening the command resets a detail left open before', async ($, on) => {
+  const r = rig($, on, { stdout: threeRunning })
+  await r.start()
+  await r.clock.advance(1_000)
+  await $.command.run(cmd)
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'item-/FIXTURE|analyst' })
+  await $.command.run(cmd) // closes
+  await $.command.run(cmd) // opens: the list
+  expect((await texts(ui)).some(x => x.includes('3 running'))).toBe(true)
+  await ui.unmount()
+})
+
+// The host keeps an atom's value across a hot reload; a stale `selected` of another shape must not break either draw.
+for (const stale of [{ selected: true }, { selected: 7 }, { selected: ['/FIXTURE|analyst'] }, { selected: '/FIXTURE|ghost' }]) {
+  test(`a stale stored value ${JSON.stringify(stale)}: the band and the pane list still draw`, async ($, on) => {
+    const r = rig($, on, { stdout: threeRunning, stale })
+    await r.start()
+    await r.clock.advance(1_000)
+    const band = await $.ui.mount(WIDE)
+    expect((await bandLine(band)).startsWith('● 3 running')).toBe(true)
+    await band.unmount()
+    const ui = await $.ui.mount(PANE)
+    expect((await texts(ui)).some(x => x.includes('3 running · 0 recent'))).toBe(true)
+    expect((await ui.findAll({ type: 'Button' })).length).toBeGreaterThanOrEqual(4)
+    await ui.unmount()
+  })
+}
+
+test('pane: no data yet shows a reason and a Close button', async ($, on) => {
+  const ui = await $.ui.mount(PANE)
+  expect((await texts(ui)).join(' ')).toMatch(/No harness data/)
+  expect((await ui.findAll({ type: 'Button' })).length).toBe(1)
   await ui.unmount()
 })

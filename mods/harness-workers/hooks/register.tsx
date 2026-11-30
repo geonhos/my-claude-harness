@@ -1,21 +1,21 @@
 // harness-workers: worker progress above the prompt, read from `harness status --json --all`.
-// Wiring only: parsing, row selection, layout and notification decisions live in ./model.ts.
+// Wiring only: parsing, selection, the summary line, the pane models and notification decisions live in ./model.ts.
 // Draws only: nothing here writes a file or puts text into the conversation.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Snapshot } from '../types'
-import { anyRunning, asKeys, diffSnapshots, failureLine, failureSnapshot, findHarnessRoot, layout, pruneExpanded, selectHistory, selectWorkers, sessionEndAction, snapshotOf, toggleKey } from './model'
+import { anyRunning, asSelected, diffSnapshots, failureLine, failureSnapshot, findHarnessRoot, paneDetail, paneList, pruneSelected, selectHistory, selectWorkers, sessionEndAction, snapshotOf, summaryLine } from './model'
 
 const FAST_MS = 3_000 // while a worker runs
 const SLOW_MS = 30_000 // otherwise, and after a failed poll
 const RUN_TIMEOUT_MS = 10_000
-const MAX_BAND_ROWS = 8
+const PANE = 'harness-workers'
 
 // Held by the host, so the state survives a hot reload of this file.
 const snapshot = atom({ plugin: 'harness-workers', key: 'snapshot' } as const, null as Snapshot | null)
 const now = atom({ plugin: 'harness-workers', key: 'now' } as const, 0)
-const expanded = atom({ plugin: 'harness-workers', key: 'expandedKeys' } as const, [] as string[]) // not `expanded`: that key once held a boolean, and the host keeps stored values across a reload
+const selected = atom({ plugin: 'harness-workers', key: 'selected' } as const, null as string | null) // the open detail view; not stored across sessions
 
 const nowS = () => Math.floor(Date.now() / 1000)
 
@@ -123,14 +123,10 @@ async function start($: Dollar): Promise<void> {
         await update($, snapshot, () => fresh)
         if (me.dead) return
         if (fresh?.ok) {
-          // forget the toggles of workers and runs that are no longer listed
+          // a detail view whose worker or run is no longer listed falls back to the list
           const listed = selectWorkers(fresh)
           const hist = selectHistory(fresh, t)
-          await update($, expanded, old => {
-            const keys = asKeys(old)
-            const kept = pruneExpanded(keys, listed, hist)
-            return kept.length === keys.length ? keys : kept
-          })
+          await update($, selected, old => pruneSelected(old, listed, hist))
           if (me.dead) return
         }
         await update($, now, () => Date.now())
@@ -181,8 +177,20 @@ async function start($: Dollar): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const r = await next(e)
+    await $.command.register({ name: 'workers', description: 'Show the running harness workers and recent runs in a pane' }).catch(() => {}) // a built-in's name is refused (registering a name again replaces it): the band still works
     await start($)
     return r
+  })
+
+  // `/workers` opens the pane on the list; again, it closes it. Nothing goes into the conversation.
+  on('command.run', { command: 'workers' }, async $ => {
+    if ((await $.ui.panes()).some(p => p.id === PANE)) {
+      await $.ui.close({ id: PANE })
+      return {}
+    }
+    await update($, selected, () => null)
+    await $.ui.open({ id: PANE, title: 'Harness workers', focus: true })
+    return {}
   })
 
   // The process ends: retire the loop. /clear and resume go on under a new session id and fire no
@@ -193,11 +201,12 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // The band: one line, no buttons. The detail lives in the pane (`/workers`).
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const snap = await read($, snapshot)
     if (snap === null || e.props.hasSurvey || e.props.maxRows <= 0) return next(e)
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const columns = Math.max(20, e.props.bodyColumns)
+    const { Box, Text } = $.ui.resolve(e)
+    const columns = Math.max(10, e.props.bodyColumns)
 
     if (!snap.ok) {
       const f = failureLine(snap.reason, columns)
@@ -207,30 +216,65 @@ export const register: Register = on => {
         </Box>
       )
     }
-    const openKeys = asKeys(await read($, expanded))
     await read($, now) // redraw on the clock tick
-    const t = nowS()
-    const rows = selectWorkers(snap)
-    const history = selectHistory(snap, t)
-    if (rows.length === 0 && history.length === 0) return next(e)
-    const out = layout(rows, { expanded: openKeys, maxRows: Math.min(e.props.maxRows, MAX_BAND_ROWS), columns: columns - 2, nowS: t, history })
-    if (out.lines.length === 0) return next(e)
-
+    const parts = summaryLine(selectWorkers(snap), selectHistory(snap, nowS()), columns)
+    if (parts.length === 0) return next(e)
     return (
-      <Box flexDirection="column">
-        {out.lines.map((l, i) => (
-          <Box key={`row${i}`}>
-            {l.child ? <Text>{'  '}</Text> : null}
-            {l.key !== undefined ? (
-              <Button key={l.key} label={openKeys.includes(l.key) ? '▾ ' : '▸ '} onPress={() => update($, expanded, v => toggleKey(asKeys(v), l.key!))} />
-            ) : (
-              <Text>{'  '}</Text>
-            )}
-            <Text color={l.color} dimColor={l.dim}>
+      <Box>
+        <Text wrap="truncate-end">
+          {parts.map(p => (
+            <Text color={p.color} dimColor={p.dim}>
+              {p.text}
+            </Text>
+          ))}
+        </Text>
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const close = <Button key="close" label="Close" hotkey="q" role="dismiss" onPress={() => $.ui.close({ id: PANE })} />
+    const snap = await read($, snapshot)
+    await read($, now) // redraw on the clock tick
+    const columns = Math.max(10, e.props.bodyColumns - 2)
+    if (snap === null || !snap.ok) {
+      return (
+        <Box flexDirection="column">
+          <Text dimColor>{snap === null ? 'No harness data: not in a harness checkout, or not polled yet.' : failureLine(snap.reason, columns).text}</Text>
+          {close}
+        </Box>
+      )
+    }
+    const t = nowS()
+    const workers = selectWorkers(snap)
+    const history = selectHistory(snap, t)
+    const detail = paneDetail(asSelected(await read($, selected)), workers, history, t, columns)
+    if (detail !== null) {
+      return (
+        <Box flexDirection="column">
+          {detail.map(l => (
+            <Text color={l.color} dimColor={l.dim} bold={l.bold}>
               {l.text}
             </Text>
+          ))}
+          <Box flexDirection="row" gap={1}>
+            <Button key="back" label="Back" hotkey="b" variant="primary" onPress={() => update($, selected, () => null)} />
+            {close}
           </Box>
+        </Box>
+      )
+    }
+    const list = paneList(workers, history, t, columns)
+    return (
+      <Box flexDirection="column">
+        <Text bold>{`${list.running} running · ${list.recent} recent`}</Text>
+        {list.items.length === 0 && <Text dimColor>No running worker and no run in the last 2 hours.</Text>}
+        {list.items.map(it => (
+          <Button key={`item-${it.key}`} plain hotkey={String(it.n)} dimColor={it.recent} label={it.label} onPress={() => update($, selected, () => it.key)} />
         ))}
+        {list.more > 0 && <Text dimColor>{`… ${list.more} more`}</Text>}
+        {close}
       </Box>
     )
   })
