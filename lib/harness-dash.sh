@@ -26,6 +26,7 @@ dash_brief() {
   if f=$(dash_brief_file "$p"); then
     awk '
       BEGIN { t = ""; sec = 0; tk = ""; top = 1 }
+      { sub(/\r$/, "") }   # CRLF brief: every rule below sees the line without its CR
       top && tk == "" && /^Title-ko:/ { tk = $0; sub(/^Title-ko:[ \t]*/, "", tk); sub(/[ \t\r]+$/, "", tk); gsub(/\t/, " ", tk) }
       /^# / && t == "" { t = substr($0, 3); next }
       /^## / { top = 0; h[++nh] = substr($0, 4); sec = ($0 ~ /^## Steps[ \t]*$/); next }

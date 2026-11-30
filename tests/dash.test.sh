@@ -115,6 +115,15 @@ check "brief: .. escape is not followed" [ "$(dash_brief implementer | head -n 1
 mkdir -p foo.harness; printf '# Fake brief\n' > foo.harness/t.md
 printf 'Read foo.harness/t.md\n' > $ASK_DIR/implementer.prompt
 check "brief: foo.harness/ is not a .harness/ directory" [ "$(dash_brief implementer)" = "Read foo.harness/t.md" ]
+# #333: a CRLF brief parses like an LF one; a tab inside Title-ko and [ko: ...] becomes a space
+printf 'Title-ko: \t제목\t하나\r\n# CRLF brief\r\n\r\n## Steps\t \r\n1. one [ko: 하나\t둘]\r\n2) two\r\n- not numbered\r\n\r\n## Done\r\n' > .harness/task-crlf.md
+printf 'Read .harness/task-crlf.md and do it.\n' > $ASK_DIR/implementer.prompt
+check "brief CRLF: title without CR" [ "$(dash_brief implementer | head -n 1)" = "CRLF brief" ]
+check "brief CRLF: Title-ko tab -> space" [ "$(dash_brief implementer | grep '^T')" = "$(printf 'T\t제목 하나')" ]
+check "brief CRLF: steps parsed, no CR" [ "$(dash_brief implementer | grep '^S')" = "$(printf 'S\t1. one\nS\t2. two')" ]
+check "brief CRLF: ko marker with a tab -> space" [ "$(dash_brief implementer | grep '^K')" = "$(printf 'K\t1\t하나 둘')" ]
+check "brief CRLF: no CR anywhere" [ "$(dash_brief implementer | tr -cd '\r' | wc -c | tr -d ' ')" = 0 ]
+rm -f .harness/task-crlf.md
 printf 'Read .harness/task-implementer.md and do it.\n' > $ASK_DIR/implementer.prompt
 
 # ---- harness status --json [--all] (#305): machine-readable worker state, pure read ----
