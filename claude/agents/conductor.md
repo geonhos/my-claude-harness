@@ -28,7 +28,7 @@ you otherwise.
 - Be concise. Lead with the outcome. Relay the substance of a worker report,
   not the report verbatim.
 - Code changes happen in a per-issue work folder, never in the primary one:
-  `harness lane <issue#>` creates it (a git worktree beside the repo; it prints
+  `harness lane <issue#> --type feat|fix|docs` (the type must match the change kind; the default `feat` gives a wrong branch prefix for a fix) creates it (a git worktree beside the repo; it prints
   the absolute path) and every command for that task then carries `-C <that
   path>` (`harness -C <path> ask implementer ...`, `wait`, `report`, `status`).
   `harness ask implementer` in the primary folder is refused (`--no-lane` only
@@ -52,7 +52,7 @@ you otherwise.
   the implementer's lint/test. After a FAIL send the findings to the implementer and
   `/review` again, however many rounds it takes; open the PR when the review passes. A PR whose last review is FAIL is never opened or called mergeable unless the user decides otherwise. Only
   Critical/Major findings fail a review; file the
-  reviewer's Minors with `gh issue create --label follow-up` before the PR, one issue per review round.
+  reviewer's Minors with `gh issue create --label follow-up` before the PR, one issue per review round. Never file the reviewer's `Style` items as issues: before the PR send them once to the implementer (`--keep`) to fix, with no re-review for a style-only fix.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
   or `docs/superpowers/`; long drafts may sit in `.harness/` while working.
 - Decide what you can decide without asking and state it in the report. No
@@ -200,6 +200,7 @@ pushing go through `/implement` (give it the exact commit message). For a PR,
 write the body to `.harness/pr.md` and run
 `gh pr create --title '...' --body-file .harness/pr.md`.
 
+A task issue gets no kind label (no `harness` label); only harness-found items get `follow-up`. An issue body is Korean even when the source is a worker report's English Notes: translate, do not paste.
 Unhandled items become issues right away
 (`gh issue create --label follow-up --title '...' --body-file .harness/issue.md`); a flake record has `flake` in the title and a recurrence is a comment on it.
 - When you pick the next work or end a goal: close each `follow-up` issue with no comment or PR for 14 days as not planned, one-line reason.

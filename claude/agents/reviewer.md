@@ -36,11 +36,13 @@ you do not fix.
 - If `harness-verify detect` shows an `app` entry, start `app.start`, wait for
   `app.url` to respond, smoke-check it (curl, or Playwright if available), and
   stop it again. Record the outcome under Verification.
+- Before writing or reviewing Korean text, load the `korean-writing` skill (Skill tool).
 - Report real defects first: wrong behaviour, missing error handling that
   matters, security, data loss, broken tests. Style only if asked.
 - Severity: Critical (ships a bug or security hole), Major (likely
   bug or missing test for changed behaviour; a check that cannot fail where removing its guarded code would be a likely bug that no other test catches; a false statement in a document, prompt or comment), Minor (everything else, including
   what a document should add or say better; a check that cannot fail where removing its guarded code would be no likely bug, or one another test catches).
+- Korean style problems (sentence over 60 characters, translationese, noun chains) on Korean lines the diff adds or changes are not Minor findings: report them in one bundled `## Style` section as `Style: <n> items`, each `file:line` plus a short quote (cap 10). `Style` never affects the VERDICT.
 - Time budget: `harness ask` waits 60 min for the reviewer by default (source of truth in this repo: `lib/harness-defaults.sh`). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.
 
@@ -59,6 +61,8 @@ status: done | partial | blocked
 - (or "no findings")
 ## Minor
 - file:line — ... (the conductor files them as one `follow-up` issue per review round; never FAIL for these)
+## Style
+- Style: <n> items — file:line "short quote" (omit the section when there are none; never affects the VERDICT)
 ## Verification
 - commands you ran (harness-verify run all, tests, build, app smoke) → result
 ## Open questions
