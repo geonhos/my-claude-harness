@@ -186,9 +186,12 @@ st_folder_json() {
 # progress.jsonl: lane work is mirrored there at finish, so each run appears once. Rows without the step fields
 # (written before #338) get title_ko null, steps [], step null; folder is `#<lane>` for a mirrored row (its `label` when the lane id is not all digits: the band's text), else `main`.
 dash_recent_json() {
-  local prim
+  local prim n=$1
+  # #431: BSD `tail -n N` on a pipe allocates for N lines up front (N = 10^12 reserved ~15 TB and filled real memory);
+  # clamp by string length/compare (no arithmetic on a 12-digit value), so --recent above 1000 is read as 1000
+  case "$n" in ????*) n=1000 ;; esac
   prim=$(lane_primary); [ -n "$prim" ] || prim=$(pwd -P)
-  { grep '"agent":"' "$prim/$JSONL" 2>/dev/null || true; } | tail -n $(( $1 + 20 )) | jq -R -s -c --argjson n "$1" '
+  { grep '"agent":"' "$prim/$JSONL" 2>/dev/null || true; } | tail -n $(( n + 20 )) | jq -R -s -c --argjson n "$n" '
     [split("\n")[] | fromjson? | select(type == "object" and (.agent | type) == "string")]
     | reverse | .[0:$n]
     | map({ts: (.ts // null), agent, folder: (if .lane == null then "main" elif (.label | type) == "string" and .label != "" then .label else "#\(.lane)" end),
