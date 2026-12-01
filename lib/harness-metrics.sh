@@ -62,7 +62,7 @@ EOF_PAGES
 # cmd_metrics [--since YYYY-MM-DD] [--json] — numbers from .harness/progress.jsonl (the
 # current window and the equal one before it) plus a snapshot of the wiki state.
 # Windows: [start, now] and [start - len, start). Default start = now - 28 days.
-# Abnormal = an ask whose exit is not 0/5 and that was not stopped by `close --force`; rate = abnormal / rows.
+# Abnormal = an ask whose exit is not 0/5/6 and that was not stopped by `close --force`; rate = abnormal / rows.
 cmd_metrics() {
   local since="" json=0 now top wiki="null" pages f st idxl=0 inj=0
   local act=0 stale=0 draft=0 sup=0 oth=0
@@ -117,7 +117,7 @@ cmd_metrics() {
             | select(.value.exit != 0 and .value.agent == $c.role and (.value.lane // "") == ($c.lane // "")
                      and (.value.t - $c.t) >= 0 and (.value.t - $c.t) <= 10) | .key] | first // empty)) as $stop
       | $a | to_entries | map(.key as $i | .value + {stopped: ($stop | any(. == $i))});
-    def abn: .exit != null and .exit != 0 and .exit != 5 and (.stopped | not);
+    def abn: .exit != null and .exit != 0 and .exit != 5 and .exit != 6 and (.stopped | not);
     # old usage-error rows (before #246) copied the exit.json of the previous run: duration 0, negative startup_s
     def copied: .dur_s == 0 and (.startup_s | type == "number" and . < 0);
     def role_stat($rs):
@@ -128,6 +128,7 @@ cmd_metrics() {
           exit: ($rs | map(.exit | if . == null then "?" else tostring end)
                  | group_by(.) | map({key: .[0], value: length}) | from_entries),
           stopped: ($rs | map(select(.stopped)) | length),
+          unconfigured: ($rs | map(select(.verify == "unconfigured")) | length),
           exit5: ($rs | map(select(.exit == 5 and .verify != "interrupted" and (.stopped | not))) | length),
           duration_median_s: ($rs | map(.dur_s | select(type == "number")) | median),
           duration_p95_s: ($rs | map(.dur_s | select(type == "number")) | p95),
@@ -165,12 +166,15 @@ cmd_metrics() {
           ("  " + ("" | pad(34)) + ("current" | lpad(22)) + ("previous" | lpad(22))),
           row("asks"; .current.total.asks; .prev.total.asks),
           ($roles[] as $r | row("  \($r)"; .current.roles[$r].asks; .prev.roles[$r].asks)),
-          row("abnormal rate (exit not 0/5)"; (.current.total.abnormal_rate | pc); (.prev.total.abnormal_rate | pc)),
+          row("abnormal rate (exit not 0/5/6)"; (.current.total.abnormal_rate | pc); (.prev.total.abnormal_rate | pc)),
           ($roles[] as $r | row("  \($r)"; (.current.roles[$r].abnormal_rate | pc); (.prev.roles[$r].abnormal_rate | pc))),
           row("implementer in work folders"; .current.roles.implementer.lane_asks; .prev.roles.implementer.lane_asks),
           row("stopped by close --force"; .current.total.stopped; .prev.total.stopped),
           row("implementer verify-failure rate"; (.current.roles.implementer.verify_failure_rate | pc); (.prev.roles.implementer.verify_failure_rate | pc)),
           row("implementer mean verify attempts"; .current.roles.implementer.mean_verify_attempts; .prev.roles.implementer.mean_verify_attempts),
+          (if (.current.roles.implementer.unconfigured + .prev.roles.implementer.unconfigured) > 0 then
+            row("implementer verify unconfigured"; .current.roles.implementer.unconfigured; .prev.roles.implementer.unconfigured)
+           else empty end),
           row("reviewer FAIL rate"; (.current.roles.reviewer.fail_rate | pc); (.prev.roles.reviewer.fail_rate | pc)),
           ($roles[] as $r | row("duration median / p95  \($r)"; (.current.roles[$r] | dur); (.prev.roles[$r] | dur))),
           "",

@@ -200,5 +200,39 @@ export HARNESS_NOW=$NOW
 run metrics --json
 check "cost sum ignores a copied usage-error row" [ "$(printf '%s' "$OUT" | jq -r '.current.by_runner["analyst/headless"].cost_usd_sum')" = 1.5 ]
 
+# unconfigured verify gate (#324): counted per role, text row only when > 0
+msetup; export HARNESS_NOW=$NOW
+mkdir -p .harness
+cat > .harness/progress.jsonl <<'EOF'
+{"ts":"2026-10-04T10:00:00Z","agent":"implementer","exit":0,"dur_s":300,"verify":"pass","verify_attempts":1}
+{"ts":"2026-10-05T10:00:00Z","agent":"implementer","exit":0,"dur_s":300,"verify":"unconfigured","verify_attempts":0}
+{"ts":"2026-10-06T10:00:00Z","agent":"implementer","exit":6,"dur_s":300,"verify":"unconfigured","verify_attempts":0}
+{"ts":"2026-10-07T10:00:00Z","agent":"analyst","exit":0,"dur_s":50}
+EOF
+run metrics --json
+check "unconfigured: counted for the implementer" [ "$(printf '%s' "$OUT" | jq -r .current.roles.implementer.unconfigured)" = 2 ]
+check "unconfigured: counted in the total" [ "$(printf '%s' "$OUT" | jq -r .current.total.unconfigured)" = 2 ]
+check "unconfigured: zero for a role with none" [ "$(printf '%s' "$OUT" | jq -r .current.roles.analyst.unconfigured)" = 0 ]
+run metrics
+check "unconfigured: text row shown" grep -Eq '^  implementer verify unconfigured +2 +0$' <<<"$OUT"
+msetup; export HARNESS_NOW=$NOW
+mkdir -p .harness
+printf '%s\n' '{"ts":"2026-10-04T10:00:00Z","agent":"implementer","exit":0,"dur_s":300,"verify":"pass","verify_attempts":1}' > .harness/progress.jsonl
+run metrics
+check "unconfigured: no text row at zero" bash -c '! grep -q "unconfigured" <<<"$1"' _ "$OUT"
+
+# --- exit 6 (unconfigured verify gate under =fail) is a policy result, not abnormal (#324) ---
+msetup
+mkdir -p .harness
+cat > .harness/progress.jsonl <<'EOF'
+{"ts":"2026-10-10T10:00:00Z","agent":"implementer","exit":0,"dur_s":10,"verify":"pass"}
+{"ts":"2026-10-11T10:00:00Z","agent":"implementer","exit":6,"dur_s":10,"verify":"unconfigured"}
+{"ts":"2026-10-12T10:00:00Z","agent":"implementer","exit":3,"dur_s":10}
+EOF
+export HARNESS_NOW=$NOW
+run metrics --json
+J=$OUT
+check "exit 6: not abnormal, unconfigured counted (abnormal 1 of 3: only the exit 3 row)" [ "$(jv '.current.roles.implementer | "\(.abnormal)/\(.asks)/\(.unconfigured)"')" = "1/3/1" ]
+
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]
