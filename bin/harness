@@ -46,7 +46,7 @@ usage:
   harness ask    <agent> [--timeout MS (default: implementer $IMPLEMENTER_TIMEOUT, others $DEFAULT_TIMEOUT)] [--keep] [--no-lane] [--] '<instruction>'   (options may also follow the instruction)
   harness report <agent>
   harness wait   <agent> [--timeout MS]
-  harness status [--json [--all [--recent N]]]   (--json: worker state of this folder as one JSON document; --all: every work folder of the repository; --recent N: the N newest finished runs, N at most 12 digits)
+  harness status [--json [--all [--recent N]]]   (--json: worker state of this folder as one JSON document; --all: every work folder of the repository; --recent N: the N newest finished runs, N at most 12 digits; above 1000 is read as 1000)
   harness [-C DIR] <command> ...
   harness lane   <issue#> [slug] [--type feat|fix|docs] | ls | rm <issue#|path> [--force]
   harness init   [--no-agent] [--shared]   (once per repo: makes it a harness checkout, writes the deny, allow and ask rules and the rules block in AGENTS.md; ask refuses without it)
