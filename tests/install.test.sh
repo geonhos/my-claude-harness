@@ -598,6 +598,7 @@ check "reviewer prompt: severity list rates guard checks" grep -qF 'would be a l
 check "reviewer prompt: covered guard check is Minor" grep -qF 'would be no likely bug, or one another test catches' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: false statement in document, prompt or comment" grep -qF 'a false statement in a document, prompt or comment' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: added statements checked against code wherever worded" grep -qF 'wherever its wording came from' "$REPO/claude/agents/reviewer.md"
+check "implementer frontmatter: PreToolUse Bash matcher runs harness-verify pushgate (#324)" bash -c 'sed -n "2,/^---\$/p" "$1" | awk "/PreToolUse:/{p=1} p&&/matcher: \"Bash\"/{m=1} m&&/command: harness-verify pushgate/{f=1} END{exit !f}"' _ "$REPO/claude/agents/implementer.md"
 check "implementer prompt: see each new test fail" grep -qF 'see each new test fail' "$REPO/claude/agents/implementer.md"
 check "implementer prompt: brief wording checked against code" grep -qF 'against the code or the decision log before writing it into a document' "$REPO/claude/agents/implementer.md"
 
