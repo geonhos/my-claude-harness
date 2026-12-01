@@ -43,5 +43,6 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    final VERDICT line, ask it to rewrite the report ending with one. Others
    as in conductor.md.
 4. File the Minor findings before the PR as one GitHub issue per review round (`gh issue create --label follow-up`).
+   Do not file the `Style` items as issues: before the PR send them once to the implementer (`--keep`) to fix; no re-review for a style-only fix.
    Relay findings and verdict. Anything the reviewer marks as a judgment call
    goes to the user.
