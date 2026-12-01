@@ -263,7 +263,9 @@ record_pass() {
 # --- push gate ------------------------------------------------------------------
 #
 # Accepted gaps (a guard against forgetting, not a security boundary): `sh -c '...'`, git aliases,
-# pushes inside scripts, quoted arguments with spaces and refspec globs are not seen or not resolved.
+# pushes inside scripts, quoted arguments with spaces and refspec globs are not seen or not resolved. Also not
+# seen: `(git push)`, `if ...; then git push; fi`, `command git push`, `env git push`, `sudo git push`; and
+# `cd <other> && git push` resolves HEAD in the hook cwd, not in <other>.
 
 # push_refs WORDS... -> prints "<dir>" on line 1 and one ref per line after it, for the first `git push`
 # in WORDS; prints nothing when it is not a push or nothing needs checking (--delete, :dst, --tags alone).
@@ -313,7 +315,7 @@ push_refs() {
 }
 
 cmd_pushgate() {
-  local input cmd cwd cfgid seg words line dir="" first ref t tree_dir
+  local input cmd cwd cfgid seg words line dir="" first ref t tree_dir wt msg
   command -v git >/dev/null 2>&1 || exit 0
   input=$(cat)
   [ "$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null)" = Bash ] || exit 0
@@ -341,7 +343,14 @@ cmd_pushgate() {
       case "$dir" in /*) tree_dir=$dir ;; esac
       t=$(git -C "$tree_dir" rev-parse --verify -q "$ref^{tree}" 2>/dev/null) || continue
       if ! has_pass "$t" "$cfgid" "$tree_dir"; then
-        jq -n -c --arg r "run \`harness-verify run\` first (records a pass for this tree): '$ref' has no recorded pass" \
+        wt=$(cd "$tree_dir" 2>/dev/null && IS_GIT=1 wt_tree) || wt=$t
+        if [ "$wt" != "$t" ]; then
+          # a record covers the tested working tree: running again cannot make the pushed ref match it
+          msg="the working tree differs from $ref (uncommitted or untracked files): commit them, or \`git stash -u\`, run \`harness-verify run\`, push, then \`git stash pop\`"
+        else
+          msg="run \`harness-verify run\` first (records a pass for this tree): '$ref' has no recorded pass"
+        fi
+        jq -n -c --arg r "$msg" \
           '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
         exit 0
       fi

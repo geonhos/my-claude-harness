@@ -727,6 +727,26 @@ check "pushgate: test false allowed" not_denied
 pgrepo; rm -f "$R/.harness/verify.local.json"
 pg 'git push origin feat/x'
 check "pushgate: unconfigured allowed" not_denied
+# a stray untracked file: the record would cover the working tree, not the pushed ref
+pgrepo; echo stray > "$R/stray.txt"
+pg 'git push origin feat/x'
+check "pushgate: untracked file denies" denied
+check "pushgate: dirty deny names the difference and the way out" bash -c 'r=$(printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason); printf %s "$r" | grep -qF "the working tree differs from feat/x (uncommitted or untracked files): commit them, or \`git stash -u\`, run \`harness-verify run\`, push, then \`git stash pop\`"' _ "$OUT"
+hv run
+pg 'git push origin feat/x'
+check "pushgate: run on the dirty tree still denies (record is for the working tree)" denied
+( cd "$R" && git stash -u -q -m pgtest )
+hv run
+pg 'git push origin feat/x'
+check "pushgate: after stash -u and run: allowed" not_denied
+( cd "$R" && git stash pop -q )
+pgrepo; echo edit >> "$R/seed.txt"
+pg 'git push'
+check "pushgate: uncommitted edit: differs reason" bash -c 'printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -qF "the working tree differs from HEAD"' _ "$OUT"
+pgrepo
+pg 'git push origin feat/x'
+check "pushgate: clean tree without a record keeps the run-first reason" bash -c 'printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -qF "run \`harness-verify run\` first (records a pass for this tree)"' _ "$OUT"
+check "pushgate: clean tree reason has no differs text" bash -c '! printf %s "$1" | grep -qF differs' _ "$OUT"
 # Stop reuses a record
 pgrepo
 hvin "$(stopjson)" stop

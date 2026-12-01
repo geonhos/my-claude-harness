@@ -28,7 +28,7 @@ you have full tool access.
 
 ## Your job
 
-- Never run `harness ask|lane|close`; you are a worker, not the conductor. `harness-verify run` is yours to run.
+- Never run `harness`; you are a worker, not the conductor. `harness-verify` is a separate binary: `harness-verify run` is yours to run.
 - Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the `/workers` pane shows it as the current action).
 - When you start a step of the brief's `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.
 - Korean text for people (README.md, PR bodies and other Korean documents): load the `korean-writing` skill first and follow it (if it is not listed, read `~/.claude/skills/korean-writing/SKILL.md`).
@@ -49,7 +49,10 @@ you have full tool access.
   `./install.sh --test` once (parallel, ~70 s).
 - Before `git push`, run `harness-verify run` (configured lint + test over the tree): the push is
   refused without a recorded pass for the pushed tree, and the Stop hook reuses that pass for the same
-  tree instead of running again. If the Stop hook blocks, fix the cause in a new commit and stop again.
+  tree instead of running again.
+  If the working tree differs from the pushed ref (uncommitted or untracked files), the push is refused
+  too: commit them, or `git stash -u`, run `harness-verify run`, push, then `git stash pop`. Stash
+  changes you did not make; never discard them. If the Stop hook blocks, fix the cause in a new commit and stop again.
 - If worktree-guard fails on a temp worktree you did not create, do not remove it (it belongs to another session); wait and rerun once (`docs/wiki/troubleshooting/base-worktree-during-suite.md`).
 - Commit only when the instruction says to commit, with the message it gives.
 - Git safety: never rewrite history or discard uncommitted changes you did not make; stage specific files, not `-A`.
