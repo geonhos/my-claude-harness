@@ -62,7 +62,7 @@ EOF_PAGES
 # cmd_metrics [--since YYYY-MM-DD] [--json] — numbers from .harness/progress.jsonl (the
 # current window and the equal one before it) plus a snapshot of the wiki state.
 # Windows: [start, now] and [start - len, start). Default start = now - 28 days.
-# Abnormal = an ask whose exit is not 0/5 and that was not stopped by `close --force`; rate = abnormal / rows.
+# Abnormal = an ask whose exit is not 0/5/6 and that was not stopped by `close --force`; rate = abnormal / rows.
 cmd_metrics() {
   local since="" json=0 now top wiki="null" pages f st idxl=0 inj=0
   local act=0 stale=0 draft=0 sup=0 oth=0
@@ -117,7 +117,7 @@ cmd_metrics() {
             | select(.value.exit != 0 and .value.agent == $c.role and (.value.lane // "") == ($c.lane // "")
                      and (.value.t - $c.t) >= 0 and (.value.t - $c.t) <= 10) | .key] | first // empty)) as $stop
       | $a | to_entries | map(.key as $i | .value + {stopped: ($stop | any(. == $i))});
-    def abn: .exit != null and .exit != 0 and .exit != 5 and (.stopped | not);
+    def abn: .exit != null and .exit != 0 and .exit != 5 and .exit != 6 and (.stopped | not);
     # old usage-error rows (before #246) copied the exit.json of the previous run: duration 0, negative startup_s
     def copied: .dur_s == 0 and (.startup_s | type == "number" and . < 0);
     def role_stat($rs):
@@ -166,7 +166,7 @@ cmd_metrics() {
           ("  " + ("" | pad(34)) + ("current" | lpad(22)) + ("previous" | lpad(22))),
           row("asks"; .current.total.asks; .prev.total.asks),
           ($roles[] as $r | row("  \($r)"; .current.roles[$r].asks; .prev.roles[$r].asks)),
-          row("abnormal rate (exit not 0/5)"; (.current.total.abnormal_rate | pc); (.prev.total.abnormal_rate | pc)),
+          row("abnormal rate (exit not 0/5/6)"; (.current.total.abnormal_rate | pc); (.prev.total.abnormal_rate | pc)),
           ($roles[] as $r | row("  \($r)"; (.current.roles[$r].abnormal_rate | pc); (.prev.roles[$r].abnormal_rate | pc))),
           row("implementer in work folders"; .current.roles.implementer.lane_asks; .prev.roles.implementer.lane_asks),
           row("stopped by close --force"; .current.total.stopped; .prev.total.stopped),

@@ -4,7 +4,8 @@
 {
 # harness — conductor-side wrapper for detached headless Claude workers (decision 0011).
 # Usage: see usage() below. Exit codes of `ask`/`report`: 0 report printed, 1 usage/setup, 2 denied tool call and no report,
-# 3 no report (or reviewer without VERDICT), 4 run still going/unknown, 5 verification failed (report still printed).
+# 3 no report (or reviewer without VERDICT), 4 run still going/unknown, 5 verification failed (report still printed),
+# 6 verify gate unconfigured under HARNESS_VERIFY_UNCONFIGURED=fail (report still printed).
 set -u
 
 # lib/ is sourced eagerly, here, inside the brace group: bash 3.2 reads a sourced file whole,

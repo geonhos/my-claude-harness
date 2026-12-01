@@ -221,5 +221,18 @@ printf '%s\n' '{"ts":"2026-10-04T10:00:00Z","agent":"implementer","exit":0,"dur_
 run metrics
 check "unconfigured: no text row at zero" bash -c '! grep -q "unconfigured" <<<"$1"' _ "$OUT"
 
+# --- exit 6 (unconfigured verify gate under =fail) is a policy result, not abnormal (#324) ---
+msetup
+mkdir -p .harness
+cat > .harness/progress.jsonl <<'EOF'
+{"ts":"2026-10-10T10:00:00Z","agent":"implementer","exit":0,"dur_s":10,"verify":"pass"}
+{"ts":"2026-10-11T10:00:00Z","agent":"implementer","exit":6,"dur_s":10,"verify":"unconfigured"}
+{"ts":"2026-10-12T10:00:00Z","agent":"implementer","exit":3,"dur_s":10}
+EOF
+export HARNESS_NOW=$NOW
+run metrics --json
+J=$OUT
+check "exit 6: not abnormal, unconfigured counted (abnormal 1 of 3: only the exit 3 row)" [ "$(jv '.current.roles.implementer | "\(.abnormal)/\(.asks)/\(.unconfigured)"')" = "1/3/1" ]
+
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

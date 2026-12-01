@@ -12,7 +12,7 @@ flowchart LR
   run -- "claude -p stream-json" --> workers["analyst · implementer · reviewer"]
   workers -- "리포트 작성" --> rep[("reports/&lt;role&gt;.md")]
   run -- "종료 시 쓴다" --> exj[("asks/&lt;role&gt;.exit.json")]
-  exj -- "수집 (exit 0-5)" --> hcli
+  exj -- "수집 (exit 0-6)" --> hcli
   rep --> hcli
   hcli -- "log, progress.jsonl, progress.md" --> log[("log/ · progress.*")]
   workers -- "Stop 훅 / run all" --> hv["bin/harness-verify"]
@@ -43,7 +43,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌린다
 - `PostToolUse`(Edit/Write): 파일 포맷과 그 파일 lint. 실패하면 출력과 함께 block한다(편집은 이미 끝난 뒤의 피드백).
 - `Stop`: 리포트가 없으면 먼저 막아 쓰게 한다(ask당 2번까지). git 저장소가 아니거나 state id가 baseline과 같으면 건너뛴다. 변경이 `docs/`나 `.harness/`뿐이면 건너뛰고, `docs/wiki`면 `wiki-lint`만 돈다. 그 밖에는 리포트를 `.pending`으로 숨기고 바뀐 파일에 lint, test를 돌린다. 통과하면 리포트를 복원하고, 실패하면 시도 횟수를 올려 끝 40줄과 함께 block한다. 상한에 닿으면 리포트를 복원하고 `result: fail`로 stop을 허용한다.
 - reviewer는 `harness-verify run all --base <ref>`(merge-base main, 없으면 master)를 돌리고 리포트 마지막 줄에 `VERDICT: PASS|FAIL`을 적는다.
-- `harness ask` 매핑: `verify/implementer.json`이 fail이거나 `VERDICT: FAIL`이면 exit 5, reviewer 리포트에 VERDICT 줄이 없으면 exit 3, 그 밖은 0.
+- `harness ask` 매핑: `verify/implementer.json`이 fail이거나 `VERDICT: FAIL`이면 exit 5, reviewer 리포트에 VERDICT 줄이 없으면 exit 3, 구현자 검증이 `unconfigured`(lint/test 키 없음)이고 `HARNESS_VERIFY_UNCONFIGURED=fail`이면 exit 6, 그 밖은 0이다(기본 `warn`이면 exit 0에 stderr 한 줄만 낸다).
 
 `harness ask implementer`는 먼저 `harness-verify baseline`을 호출한다(state id = HEAD + 작업 트리 변경분의 해시, 실패한 뒤에도 base는 유지). Stop 훅은 검사하는 동안 리포트를 숨기므로 `harness`가 검증 전 리포트를 볼 일은 없다. 시도 횟수 상한에 닿으면 리포트를 그대로 두고 `harness ask`가 exit 5로 끝난다. Stop 훅 검증 중에 마감되면 exit 4 "still verifying"이다(결정 0009).
 
