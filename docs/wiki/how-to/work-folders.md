@@ -1,7 +1,7 @@
 ---
 type: how-to
 status: active
-updated: 2026-11-30
+updated: 2026-12-01
 sources: [commit 41b679b, "#63", "#59", "#246", "#254", "#305", bin/harness:142, tests/lane.test.sh]
 verified_by: tests/lane.test.sh
 ---
@@ -9,7 +9,7 @@ verified_by: tests/lane.test.sh
 
 Code changes happen in `../<repo>-<issue#>` on branch `<feat|fix|docs>/<issue#>-<slug>`, never in the primary folder. Claude creates and removes them; `harness ask implementer` in the primary folder is refused (`--no-lane` for tasks that change nothing in the repo, logged as `no_lane` in progress.jsonl).
 
-- **Create.** `harness lane <issue#> [slug] [--type feat|fix|docs]`: fetches origin, branches from origin's default branch, runs `harness init` there, copies the primary's git-ignored `.harness/verify.local.json` when it exists, runs `lane_setup` from `.claude/harness.json` (e.g. `"lane_setup": "npm ci"`; a failure is reported, the folder stays) and prints the absolute path. To copy an ignored file such as `.env` into the new folder, use `"lane_setup": "cp ../<repo>/.env ."` (the work folder is a sibling of the primary folder). Run again to reuse an existing folder or branch. The slug comes from the issue title (`gh`), kebab-case, 30 chars.
+- **Create.** `harness lane <issue#> [slug] [--type feat|fix|docs]`: fetches origin, branches from origin's default branch, copies the primary's git-ignored `.harness/verify.local.json` into it when it exists, runs `harness init` there, runs `lane_setup` from `.claude/harness.json` (e.g. `"lane_setup": "npm ci"`; a failure is reported, the folder stays) and prints the absolute path. To copy an ignored file such as `.env` into the new folder, use `"lane_setup": "cp ../<repo>/.env ."` (the work folder is a sibling of the primary folder). Run again to reuse an existing folder or branch. The slug comes from the issue title (`gh`), kebab-case, 30 chars.
 - **Parallel asks.** `harness -C <path> ask implementer '...'`, then `-C <path> wait|report|status`. State (`.harness/`) is per folder, so implementers in different folders run at once. Use an absolute path: the conductor gate rejects `..`. Run tasks in parallel only when their file sets do not overlap.
 - **Progress**: the harness-workers band is one summary line of the running workers in every folder (`impl #<lane> 4/9`) and draws nothing while idle, the `/workers` pane has the details; `harness -C <path> status` prints one state line per role for that folder (no steps or recent runs; repo-wide recent runs, all lanes, come from `harness status --json --all --recent 3`). `harness lane ls` lists issue, branch, path, PR state and running workers.
 - **Remove.** `harness lane rm <issue#|path> [--force]` only when the PR is MERGED or CLOSED **and** the local HEAD equals the PR's `headRefOid` (`gh pr view`); otherwise it refuses, so unpushed commits are never lost. Also refuses while a worker runs there, with uncommitted changes, on a detached HEAD, and when an ignored file (not `.harness/`, `.claude/settings.local.json`, `AGENTS.md`, `node_modules/`, `dist/`, `build/`, `.venv/`, `target/`, `.next/`, `coverage/`, `__pycache__/`) is missing in or differs from the primary folder (an identical copy such as `.env` is fine). Removes the folder and local branch (`-D`); for MERGED it deletes the remote branch with `--force-with-lease=<branch>:<headRefOid>` (later pushes keep it), a CLOSED PR keeps it. `--force` prints how many commits are lost first.
