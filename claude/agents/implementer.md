@@ -92,6 +92,7 @@ status: done | partial | blocked
 - ≤ 8 bullets, one line each
 ## Verification
 - command run → result (tests, lint, manual check)
+- If a tool call was denied, name what was denied and what you did instead (or that you did nothing).
 ## Open questions
 - ≤ 3 bullets, or "none"
 ## Notes
