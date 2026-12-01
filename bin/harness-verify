@@ -8,11 +8,20 @@
 #   harness-verify format [file]          PostToolUse hook (reads hook JSON on stdin if no file)
 #   harness-verify stop                   Stop hook (reads hook JSON on stdin)
 #   harness-verify done ROLE              Stop hook, no checks: only the report gate
-#   harness-verify run [lint|test|all]    manual / reviewer: exit 0 pass, 1 fail
+#   harness-verify run [lint|test|all]    manual / reviewer: exit 0 pass, 1 fail; `all` records the pass (below)
+#   harness-verify pushgate               PreToolUse hook on Bash (implementer): deny `git push` of a tree with no pass record
 #   harness-verify baseline [agent]       record the start state (harness ask calls it)
 #
 # Never blocks a worker because of its own prerequisites: jq missing, not a git
-# repo, or no config all exit 0 (with at most one stderr line).
+# repo, or no config all exit 0 (with at most one stderr line). The push gate follows the same rule:
+# jq or git missing, or anything it cannot parse or resolve, allows.
+#
+# Pass records (#324): a full pass of `run all` or `stop` appends `<tree> <cfg> <epoch> <ask-id>` to
+# <git-common-dir>/harness/verify.passes (one file per repo, shared by every worktree, never committed).
+# <tree> is `git write-tree` of the working tree through a temporary index (HEAD + `add -A`, .harness
+# excluded), so it is independent of HEAD and of the real index; <cfg> is the cksum of the resolved lint
+# and test command strings. `stop` reuses a record for the current tree and cfg instead of running again;
+# `pushgate` denies a push whose `<ref>^{tree}` has no record for the current cfg.
 set -u
 
 # Shared role list from lib/harness-defaults.sh, sourced eagerly (see bin/harness). This is a
@@ -198,6 +207,162 @@ expand_files() {
   printf '%s' "$out$c"
 }
 
+# --- pass records ---------------------------------------------------------------
+
+# cfg_id -> cksum of the resolved lint and test commands (a config change invalidates records)
+cfg_id() {
+  printf '%s\n%s\n' "$(resolve_step lint)" "$(resolve_step test)" | cksum | awk '{ print $1 }'
+}
+
+# wt_tree -> tree id of the working tree (HEAD + add -A through a temporary index, .harness excluded)
+wt_tree() {
+  local top rel idx t
+  [ "$IS_GIT" = 1 ] && git rev-parse --verify -q HEAD >/dev/null 2>&1 || return 1
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+  rel=$(git rev-parse --show-prefix 2>/dev/null)
+  idx=$(mktemp "${TMPDIR:-/tmp}/hv-idx.XXXXXX") || return 1
+  rm -f "$idx"
+  t=$(cd "$top" && export GIT_INDEX_FILE=$idx \
+      && git read-tree HEAD && git add -A && git rm -r -q --cached --ignore-unmatch -- .harness "${rel}.harness" \
+      && git write-tree) 2>/dev/null
+  rm -f "$idx"
+  [ -n "$t" ] || return 1
+  printf '%s\n' "$t"
+}
+
+# passes_file [DIR] -> <git-common-dir>/harness/verify.passes of the repo at DIR (default: cwd)
+passes_file() {
+  local g
+  g=$(git -C "${1:-.}" rev-parse --git-common-dir 2>/dev/null) || return 1
+  case "$g" in /*) ;; *) g=$(cd "${1:-.}" && cd "$g" && pwd -P) || return 1 ;; esac
+  printf '%s/harness/verify.passes\n' "$g"
+}
+
+# has_pass TREE CFG [DIR] — is there a record for exactly this tree and cfg?
+has_pass() {
+  local f
+  f=$(passes_file "${3:-.}") || return 1
+  [ -f "$f" ] && awk -v t="$1" -v c="$2" '$1 == t && $2 == c { f = 1 } END { exit !f }' "$f"
+}
+
+# record_pass — append the current working tree + cfg; best effort, never fails the caller
+record_pass() {
+  local t f id n
+  [ "$IS_GIT" = 1 ] || return 0
+  t=$(wt_tree) && f=$(passes_file) || return 0
+  id=$(awk 'NR==1 { print $1 }' ".harness/asks/$AGENT.current" 2>/dev/null)
+  mkdir -p "${f%/*}" 2>/dev/null || return 0
+  printf '%s %s %s %s\n' "$t" "$(cfg_id)" "$(date +%s)" "${id:--}" >> "$f" 2>/dev/null || return 0
+  n=$(wc -l < "$f" 2>/dev/null | tr -d ' ')
+  if [ "${n:-0}" -gt 500 ]; then   # keep the file short: newest 200 only
+    tail -n 200 "$f" > "$f.tmp.$$" 2>/dev/null && mv -f "$f.tmp.$$" "$f" 2>/dev/null
+  fi
+  return 0
+}
+
+# --- push gate ------------------------------------------------------------------
+#
+# Accepted gaps (a guard against forgetting, not a security boundary): `sh -c '...'`, git aliases,
+# pushes inside scripts, quoted arguments with spaces and refspec globs are not seen or not resolved. Also not
+# seen: `(git push)`, `if ...; then git push; fi`, `command git push`, `env git push`, `sudo git push`; and
+# `cd <other> && git push` resolves HEAD in the hook cwd, not in <other>.
+
+# push_refs WORDS... -> prints "<dir>" on line 1 and one ref per line after it, for the first `git push`
+# in WORDS; prints nothing when it is not a push or nothing needs checking (--delete, :dst, --tags alone).
+push_refs() {
+  local dir="" seen=0 w skip=0 delete=0 tags=0 remote=0 refs="" r
+  set -- "$@"
+  # skip leading VAR=value words, then expect `git`
+  while [ $# -gt 0 ]; do case "$1" in *=*) shift ;; *) break ;; esac; done
+  [ "${1:-}" = git ] || [ "${1##*/}" = git ] || return 0
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -C) [ $# -ge 2 ] || return 0; case "$2" in /*) dir=$2 ;; *) dir="${dir:+$dir/}$2" ;; esac; shift 2 ;;
+      -c|--exec-path|--namespace|--git-dir|--work-tree) shift; [ $# -eq 0 ] || shift ;;
+      -*) shift ;;
+      push) seen=1; shift; break ;;
+      *) return 0 ;;
+    esac
+  done
+  [ "$seen" = 1 ] || return 0
+  while [ $# -gt 0 ]; do
+    w=$1; shift
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case "$w" in
+      -d|--delete) delete=1 ;;
+      --tags) tags=1 ;;
+      -o|--push-option|--repo|--receive-pack|--exec) skip=1 ;;
+      -*) ;;
+      *) if [ "$remote" = 0 ]; then remote=1; else refs="$refs $w"; fi ;;
+    esac
+  done
+  [ "$delete" = 0 ] || return 0
+  if [ -z "$refs" ]; then
+    [ "$tags" = 0 ] || return 0
+    refs=" HEAD"
+  fi
+  printf '%s\n' "$dir"
+  for r in $refs; do
+    r=${r#+}
+    case "$r" in
+      :*) continue ;;
+      *:*) r=${r%%:*} ;;
+    esac
+    r=${r#\"}; r=${r%\"}; r=${r#\'}; r=${r%\'}
+    [ -n "$r" ] && printf '%s\n' "$r"
+  done
+}
+
+cmd_pushgate() {
+  local input cmd cwd cfgid seg words line dir="" first ref t tree_dir wt msg
+  command -v git >/dev/null 2>&1 || exit 0
+  input=$(cat)
+  [ "$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null)" = Bash ] || exit 0
+  cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
+  case "$cmd" in *push*) ;; *) exit 0 ;; esac
+  cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
+  set_agent "$(printf '%s' "$input" | jq -r '.agent_type // empty' 2>/dev/null)"
+  enter_root "$cwd"
+  [ "$IS_GIT" = 1 ] || exit 0
+  # test disabled (false/null) or no lint/test key at all (stage 1 reports it): nothing to gate on
+  if cfg_get test >/dev/null 2>&1 && [ -z "$(resolve_step test)" ]; then exit 0; fi
+  gate_configured || exit 0
+  cfgid=$(cfg_id)
+  # split on ; & | and newlines, one simple command per line
+  while IFS= read -r seg; do
+    # shellcheck disable=SC2206
+    words=($seg)
+    [ ${#words[@]} -gt 0 ] || continue
+    line=$(push_refs "${words[@]}")
+    [ -n "$line" ] || continue
+    first=1
+    while IFS= read -r ref; do
+      if [ "$first" = 1 ]; then dir=$ref; first=0; continue; fi
+      tree_dir=$HOOK_CWD${dir:+/$dir}
+      case "$dir" in /*) tree_dir=$dir ;; esac
+      t=$(git -C "$tree_dir" rev-parse --verify -q "$ref^{tree}" 2>/dev/null) || continue
+      if ! has_pass "$t" "$cfgid" "$tree_dir"; then
+        wt=$(cd "$tree_dir" 2>/dev/null && IS_GIT=1 wt_tree) || wt=$t
+        if [ "$wt" != "$t" ]; then
+          # a record covers the tested working tree: running again cannot make the pushed ref match it
+          msg="the working tree differs from $ref (uncommitted or untracked files): commit them, or \`git stash -u\`, run \`harness-verify run\`, push, then \`git stash pop\`"
+        else
+          msg="run \`harness-verify run\` first (records a pass for this tree): '$ref' has no recorded pass"
+        fi
+        jq -n -c --arg r "$msg" \
+          '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+        exit 0
+      fi
+    done <<EOF_REFS
+$line
+EOF_REFS
+  done <<EOF_SEGS
+$(printf '%s\n' "$cmd" | sed -e 's/&&/\n/g' -e 's/||/\n/g' -e 's/[;|&]/\n/g')
+EOF_SEGS
+  exit 0
+}
+
 # --- running steps -------------------------------------------------------------
 
 # run_step STEP FILES — STEP is lint|test, FILES newline-separated. Sets
@@ -257,6 +422,8 @@ cmd_run() {
     [ "$rc" -eq 0 ] || exit 1
   fi
   [ "$ran_any" -eq 1 ] || echo "harness-verify: nothing to run"
+  # a full pass is recorded (lint and test both ran; a partial run proves nothing about the pushed tree)
+  if [ "$what" = all ] && [ "$IS_GIT" = 1 ] && gate_configured; then record_pass; fi
   exit 0
 }
 
@@ -356,6 +523,14 @@ stop_body() {
     write_result skipped "" "" 0
     exit 0
   fi
+  # a recorded pass for this exact tree and cfg (`harness-verify run`, an earlier stop): do not run again
+  if gate_configured; then
+    local tree
+    tree=$(wt_tree) && has_pass "$tree" "$(cfg_id)" && {
+      write_result pass reused "" "$(cat "$STATE_REL/$AGENT.attempts" 2>/dev/null | grep -E '^[0-9]+$' || echo 0)"
+      exit 0
+    }
+  fi
   # hide the report while verifying so `harness ask/report` never sees an unverified one
   rep=".harness/reports/${AGENT:?}.md"; pend="$rep.pending"
   [ ! -f "$rep" ] || mv -f "$rep" "$pend"
@@ -391,7 +566,7 @@ stop_body() {
   fi
   if [ -z "$step" ]; then
     [ ! -f "$pend" ] || mv -f "$pend" "$rep"
-    if [ "$RAN" -eq 1 ]; then write_result pass "" "" "$attempts"; else write_result skipped "" "" "$attempts"; fi
+    if [ "$RAN" -eq 1 ]; then write_result pass "" "" "$attempts"; record_pass; else write_result skipped "" "" "$attempts"; fi
     exit 0
   fi
   out=$(tail40 "$out")
@@ -467,9 +642,10 @@ case "${1:-}" in
   stop)     cmd_stop ;;
   done)     shift; cmd_done "$@" ;;
   run)      shift; cmd_run "$@" ;;
+  pushgate) cmd_pushgate ;;
   baseline) shift; cmd_baseline "$@" ;;
   *)
-    echo "usage: harness-verify detect [--quiet] | format [file] | stop | done ROLE | run [lint|test|all] | baseline [agent]" >&2
+    echo "usage: harness-verify detect [--quiet] | format [file] | stop | done ROLE | run [lint|test|all] | pushgate | baseline [agent]" >&2
     exit 1 ;;
 esac
 exit $?

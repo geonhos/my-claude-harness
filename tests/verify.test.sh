@@ -661,5 +661,116 @@ rg_setup; printf 'do it, do not use [no-report] here\n[no-report]x is not it\nsa
 hvin "$(stopjson)" stop
 check "report gate: instruction mentioning [no-report] mid-sentence blocks" reason_grep -q 'reports/implementer.md'
 
+# --- pass records, push gate, Stop reuse (#324 stage 2) -----------------------------
+pgjson() { jq -n -c --arg c "$R" --arg cmd "$1" '{hook_event_name:"PreToolUse",agent_type:"implementer",cwd:$c,tool_name:"Bash",tool_input:{command:$cmd}}'; }
+pg() { hvin "$(pgjson "$1")" pushgate; }
+denied() { printf '%s' "$OUT" | grep -q '"permissionDecision":"deny"'; }
+not_denied() { ! denied; }
+pgrepo() { newrepo; lcfg '{"lint":"true","test":"echo t >> .harness/count"}'; ( cd "$R" && git checkout -q -b feat/x ); }
+passes() { cat "$R/.git/harness/verify.passes" 2>/dev/null; }
+count() { wc -l < "$R/.harness/count" 2>/dev/null | tr -d ' '; }
+
+pgrepo
+pg 'git push origin feat/x'
+check "pushgate: no record denies" denied
+check "pushgate: deny reason names harness-verify run" bash -c 'printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -qF "run \`harness-verify run\` first (records a pass for this tree)"' _ "$OUT"
+check "pushgate: deny is exit 0 JSON" [ "$RC" -eq 0 ]
+hv run
+check "run all passes" [ "$RC" -eq 0 ]
+check "run records one line: tree cfg epoch ask-id" bash -c '[ "$(wc -l < "$1" | tr -d " ")" = 1 ] && awk "NF==4 && \$1 ~ /^[0-9a-f]{40}\$/ && \$2 ~ /^[0-9]+\$/ && \$3 ~ /^[0-9]+\$/ && \$4 == \"-\"" "$1" | grep -q .' _ "$R/.git/harness/verify.passes"
+check "records file is not in the work tree" bash -c '[ -z "$(cd "$1" && git status --porcelain --ignored | grep -F harness/verify.passes)" ]' _ "$R"
+pg 'git push origin feat/x'
+check "pushgate: recorded tree allowed" not_denied
+check "pushgate: recorded tree allowed silently" [ -z "$OUT" ]
+pg 'git push'
+check "pushgate: default HEAD allowed after run" not_denied
+pg 'git status'
+check "pushgate: non-push command ignored" not_denied
+pg 'cd sub && git -c push.default=simple push origin feat/x'
+check "pushgate: -c option and chained command parsed" not_denied
+# dirty tree but HEAD tree recorded: the pushed tree is HEAD's
+echo dirty > "$R/dirty.txt"
+pg 'git push origin feat/x'
+check "pushgate: dirty tree, HEAD tree recorded: allowed" not_denied
+# an edit committed after the run
+( cd "$R" && echo more > more.txt && git add more.txt && git -c core.hooksPath=/dev/null commit -q -m more )
+pg 'git push origin feat/x'
+check "pushgate: edit + commit after the run denied" denied
+pg 'git push'
+check "pushgate: HEAD after the commit denied" denied
+# another branch: feat/x still recorded? no: feat/x moved. A branch that stayed on the recorded tree resolves by name
+( cd "$R" && git branch -q old HEAD~1 && mkdir -p sub )
+pg 'git push origin old'
+check "pushgate: branch on the recorded tree allowed though HEAD is not" not_denied
+pg 'git -C sub push origin old'
+check "pushgate: git -C sub push origin old resolves old" not_denied
+pg 'git -C sub push origin feat/x'
+check "pushgate: git -C sub push origin feat/x denied (HEAD tree unrecorded)" denied
+pg 'git push origin old:refs/heads/other'
+check "pushgate: src:dst resolves src" not_denied
+pg 'git push origin feat/x:refs/heads/other'
+check "pushgate: src:dst with unrecorded src denied" denied
+pg 'git push origin --delete old'
+check "pushgate: --delete allowed" not_denied
+pg 'git push origin :old'
+check "pushgate: :dst allowed" not_denied
+pg 'git push origin --tags'
+check "pushgate: --tags alone allowed" not_denied
+# config change invalidates records
+lcfg '{"lint":"true","test":"echo changed >> .harness/count"}'
+pg 'git push origin old'
+check "pushgate: config change denies a recorded tree" denied
+# test disabled / unconfigured: allowed
+pgrepo; lcfg '{"test": false}'
+pg 'git push origin feat/x'
+check "pushgate: test false allowed" not_denied
+pgrepo; rm -f "$R/.harness/verify.local.json"
+pg 'git push origin feat/x'
+check "pushgate: unconfigured allowed" not_denied
+# a stray untracked file: the record would cover the working tree, not the pushed ref
+pgrepo; echo stray > "$R/stray.txt"
+pg 'git push origin feat/x'
+check "pushgate: untracked file denies" denied
+check "pushgate: dirty deny names the difference and the way out" bash -c 'r=$(printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason); printf %s "$r" | grep -qF "the working tree differs from feat/x (uncommitted or untracked files): commit them, or \`git stash -u\`, run \`harness-verify run\`, push, then \`git stash pop\`"' _ "$OUT"
+hv run
+pg 'git push origin feat/x'
+check "pushgate: run on the dirty tree still denies (record is for the working tree)" denied
+( cd "$R" && git stash -u -q -m pgtest )
+hv run
+pg 'git push origin feat/x'
+check "pushgate: after stash -u and run: allowed" not_denied
+( cd "$R" && git stash pop -q )
+pgrepo; echo edit >> "$R/seed.txt"
+pg 'git push'
+check "pushgate: uncommitted edit: differs reason" bash -c 'printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -qF "the working tree differs from HEAD"' _ "$OUT"
+pgrepo
+pg 'git push origin feat/x'
+check "pushgate: clean tree without a record keeps the run-first reason" bash -c 'printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -qF "run \`harness-verify run\` first (records a pass for this tree)"' _ "$OUT"
+check "pushgate: clean tree reason has no differs text" bash -c '! printf %s "$1" | grep -qF differs' _ "$OUT"
+# Stop reuses a record
+pgrepo
+hvin "$(stopjson)" stop
+check "stop without a record runs the test" [ "$(count)" = 1 ]
+check "stop pass writes a record" [ "$(passes | wc -l | tr -d ' ')" = 1 ]
+hv run
+check "stop's and run's records agree on tree and cfg" bash -c '[ "$(wc -l < "$1" | tr -d " ")" = 2 ] && [ "$(cut -d" " -f1,2 "$1" | sort -u | wc -l | tr -d " ")" = 1 ]' _ "$R/.git/harness/verify.passes"
+pgrepo; echo edit > "$R/f.txt"
+hv run
+check "run on a dirty tree records the working tree" [ "$(passes | wc -l | tr -d ' ')" = 1 ]
+n=$(count)
+hvin "$(stopjson)" stop
+check "stop after run on the same tree does not run the test" [ "$(count)" = "$n" ]
+check "stop after run writes pass" [ "$(result status)" = pass ]
+check "stop after run: step reused" [ "$(result step)" = reused ]
+check "stop after run does not block" not_out_has '"block"'
+echo edit2 >> "$R/f.txt"
+hvin "$(stopjson)" stop
+check "stop after a further edit runs the test again" [ "$(count)" = $((n + 1)) ]
+# a failing run records nothing
+pgrepo; lcfg '{"test":"false"}'
+hv run
+check "failing run: rc 1" [ "$RC" -eq 1 ]
+check "failing run records nothing" [ -z "$(passes)" ]
+
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

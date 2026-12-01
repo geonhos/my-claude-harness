@@ -1,8 +1,8 @@
 ---
 type: decision
 status: active
-updated: 2026-11-30
-sources: [.harness/herdr-optional-design.md, .harness/pr2-gate-design.md, PR #36, claude/hooks/conductor-gate.sh, bin/harness]
+updated: 2026-12-01
+sources: [bin/harness-verify, .harness/herdr-optional-design.md, .harness/pr2-gate-design.md, PR #36, claude/hooks/conductor-gate.sh, bin/harness]
 verified_by: tests/gate.test.sh, tests/harness.test.sh, tests/install.test.sh
 ---
 # 0010: herdr optional; the harness acts only in a harness checkout
@@ -38,3 +38,5 @@ harness must never interfere with repos that do not use it.
 - A stray `.harness/config.json` without `asks/` no longer gates or logs anything.
 
 Prune step 4 (2026-11-02): `harness doctor` and `--worktree` were removed; the route hook went with the routing log.
+
+Exception (2026-12-01, #324 stage 2): the pass records of `harness-verify` live under the git common dir (`<git-common-dir>/harness/verify.passes`), not in `.harness/`. Lanes (work folders) and the conductor gate must share one file, and a lane has its own `.harness/`. The file is never committed; it is not a harness-checkout marker and no hook is gated on it.

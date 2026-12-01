@@ -16,7 +16,7 @@ into `~/.claude` and `~/.local/bin`.
 ## Harness rules
 - No new mode or mechanism without removing one; a mechanism with no reader for two weeks is removed. Run `harness metrics` before proposing harness changes.
 - `bin/harness` sources `lib/` eagerly from an explicit list (wiki: `in-place-edit-breaks-running-scripts`).
-- Tests: `./install.sh --test` runs every suite in parallel (~70 s); all must pass before a commit. Workers run only the affected suite(s) while iterating and the implementer Stop hook runs the full set. Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
+- Tests: `./install.sh --test` runs every suite in parallel (~70 s); all must pass before a commit. Workers run only the affected suite(s) while iterating; an implementer runs `harness-verify run` before `git push` (refused without a recorded pass for the pushed tree). Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
 - Shell: scripts must run on macOS default bash 3.2: no `declare -A`, `mapfile` or `${var^^}`; use awk for maps. BSD vs GNU `stat`/`date`: see the wiki troubleshooting pages.
 
 ## Wiki
@@ -46,4 +46,4 @@ Claude Code (>= 2.1.277) reads this file only while no `CLAUDE.md`, `.claude/CLA
   `conductor-resume` injects `.harness/progress.md` and the active wiki lines into the conductor
   only. Workers and non-Claude agents get no injection: they must read `docs/wiki/index.md` themselves.
 - A worker is done when its process exits (`.harness/asks/<role>.exit.json`); the implementer's
-  Stop hook first runs `harness-verify` lint/tests.
+  Stop hook first runs `harness-verify` lint/tests, unless a pass is already recorded for the same tree.

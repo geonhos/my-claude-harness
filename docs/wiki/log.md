@@ -145,3 +145,4 @@
 - 2026-11-30 · implementer · #413 · decisions/0021: amended after review, `git push -d` rules, gate-off scope and limits stated exactly, Read probe result; decisions/0014 note and index: counts; no troubleshooting page affected
 - 2026-11-30 · implementer · #324 · how-to/work-folders: lane copies .harness/verify.local.json (one clause); no troubleshooting page affected
 - 2026-12-01 · implementer · #324 · how-to/work-folders: Create sentence lists steps in code order (copy before init); no troubleshooting page affected
+- 2026-12-01 · implementer · #324 · decisions/0010: pass records live under the git common dir (exception); no troubleshooting page affected
