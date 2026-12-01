@@ -448,6 +448,12 @@ check "--recent alone: usage error: exit 1" [ "$RC" -eq 1 ]
 check "--recent alone: usage error: no stdout" [ -z "$OUT" ]
 sj status --json --all --recent 999999999999
 check "--recent with 12 digits: accepted" jqt '(.recent | type) == "array"' <<<"$OUT"
+# #431: BSD `tail -n N` on a pipe allocates for N lines; a shim records the -n value instead of letting 10^12 through
+TS=$(mktemp -d); WORKS="$WORKS $TS"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/tail.args"\ncase "$2" in ?????*) exec /usr/bin/tail -n 1000 ;; esac\nexec /usr/bin/tail "$@"\n' "$TS" > "$TS/tail"; chmod +x "$TS/tail"
+PATH="$TS:$PATH" sj status --json --all --recent 999999999999
+check "--recent 12 digits: tail is handed the clamped count (1020), not 10^12" grep -qx -- '-n 1020' "$TS/tail.args"
+check "--recent 12 digits: tail never sees a huge count" [ -z "$(grep -E -- '-n [0-9]{5,}' "$TS/tail.args")" ]
 sj status --help
 check "usage lists --recent" grep -q 'harness status \[--json \[--all \[--recent N\]\]\]' <<<"$OUT"
 # golden: the recent document (paths normalised) is a second checked-in file; status-v1.json stays recent-free
