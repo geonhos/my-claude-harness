@@ -6,7 +6,7 @@ Claude Code의 메인 세션을 **conductor(지휘 세션)** 로 쓰는 사용�
 
 - **conductor**: 사용자와 대화하고 issue·PR을 다룹니다. 게이트(PreToolUse 훅)가 소스 읽기·수정을 막아서 워커 리포트만 읽을 수 있습니다.
 - **워커**: `analyst`(조사·계획, opus), `implementer`(구현·테스트·커밋, sonnet), `reviewer`(diff 검토, opus). 각각 detached headless 세션(`claude -p`)이고, `/analyze` `/implement` `/review` 스킬이 `harness ask`로 띄웁니다.
-- **검증**: implementer가 끝내려 하면 Stop 훅이 `harness-verify`(format, lint, test)를 돌리고, 실패하면 되돌려 보냅니다. `git push` 전에는 `harness-verify run`을 돌려야 하며, implementer의 PreToolUse 훅(push gate)이 통과 기록이 없는 트리의 push를 거부합니다. 같은 트리에서는 Stop 훅이 그 기록을 재사용합니다. reviewer는 리포트를 `VERDICT: PASS|FAIL`로 끝냅니다.
+- **검증**: implementer가 끝내려 하면 Stop 훅이 `harness-verify`(format, lint, test)를 돌리고, 실패하면 되돌려 보냅니다. `git push` 전에는 `harness-verify run`을 돌려야 하며, implementer의 PreToolUse 훅(push gate)이 통과 기록이 없는 트리의 push를 거부합니다. 같은 트리에서는 Stop 훅이 그 기록을 재사용합니다. reviewer는 리포트에 `reviewed: <sha>` 줄을 쓰고 `VERDICT: PASS|FAIL`로 끝냅니다. `harness`가 판정을 `<git-common-dir>/harness/review.verdicts`에 `<tree> PASS|FAIL <epoch> <ask-id>`로 남깁니다.
 - **이유**: conductor 컨텍스트에 소스가 올라가지 않아 긴 세션에서도 토큰과 맥락이 유지되고, 구현한 쪽과 검토하는 쪽이 다른 세션이라 리뷰가 독립적입니다.
 
 구조와 데이터 흐름은 [docs/architecture.md](docs/architecture.md), 설정·게이트 상세는 [docs/reference.md](docs/reference.md).
@@ -99,7 +99,7 @@ cd ~/workspace/my-claude-harness
 2. 큰 작업(동작·설계 변경, 보안·권한·훅 같은 위험 영역, 예상 비용 $5 이상)은 `/analyze`로 계획을 세워 issue에 올리고 사용자 승인을 기다립니다. 작은 작업은 승인 없이 진행합니다.
 3. `harness lane <issue#>`가 작업 폴더를 만듭니다. 저장소 옆 `../<repo>-<issue#>`의 git worktree이고 브랜치는 `feat|fix|docs/<issue#>-<slug>`입니다. 코드 변경은 항상 여기서 합니다. 기본 폴더에서 `harness ask implementer`는 거부됩니다.
 4. `harness -C <폴더> ask implementer '...'`로 구현합니다. lint·test를 통과해야 리포트가 나옵니다.
-5. 큰 작업(agent 프롬프트·스킬 변경인 `claude/agents/`, `claude/skills/`, `AGENTS.md` 포함)만 `/review`를 거칩니다. Critical/Major가 있으면 FAIL이고, Minor는 리뷰 한 번에 issue 하나로, `follow-up` 라벨을 붙여 남깁니다. Style 항목은 issue로 남기지 않고, conductor가 PR 전에 implementer에게 한 번 보내 고치게 합니다. 이때 다시 리뷰하지 않습니다. FAIL을 고친 뒤에는 `/review`를 다시 하고, 마지막 리뷰가 FAIL인 PR은 사용자가 달리 정하지 않는 한 열지 않습니다.
+5. 큰 작업(agent 프롬프트·스킬 변경인 `claude/agents/`, `claude/skills/`, `AGENTS.md` 포함)만 `/review`를 거칩니다. Critical/Major가 있으면 FAIL이고, Minor는 리뷰 한 번에 issue 하나로, `follow-up` 라벨을 붙여 남깁니다. Style 항목은 issue로 남기지 않고, conductor가 PR 전에 implementer에게 한 번 보내 고치게 합니다. 이때 다시 리뷰하지 않습니다. FAIL을 고친 뒤에는 `/review`를 다시 합니다. conductor gate는 `gh pr create --head <branch> ...` 형태만 받습니다. `--head <branch>`는 `create` 바로 뒤에 적어야 합니다. gate는 PR head 트리에 통과 기록이 없으면 거부합니다. 그 트리의 마지막 리뷰가 FAIL이어도 거부합니다. 거부된 PR은 사용자가 자기 터미널에서 엽니다.
 6. conductor가 PR을 만듭니다(본문에 `Fixes #N`, issue를 닫지 않는 PR은 `Refs #N`). merge는 사용자가 하거나, 사용자가 시킨 대로 conductor가 `gh pr merge <n> --squash`로 합니다. 이때 ask 규칙이 매번 사용자에게 확인을 받고, gate는 `--admin`을 거부합니다.
 7. merge 뒤 `harness lane rm <issue#>`가 폴더와 브랜치를 지웁니다. PR이 merge 또는 close되고 미푸시 커밋이 없을 때만 지워집니다. ignored 파일이 사라질 때도 거부합니다. PR이 merge됐으면 원격 브랜치도 지웁니다. 진행 기록은 주 폴더의 `progress.jsonl`에 이미 있으므로 지워지지 않습니다.
 

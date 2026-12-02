@@ -55,6 +55,7 @@ exactly this shape, then reply with one line:
 ```markdown
 # reviewer report — <base> vs working tree, <N> files
 status: done | partial | blocked
+reviewed: <full 40-char sha of the head commit you reviewed: the branch or range head named in the brief, e.g. git rev-parse origin/<branch>, not this checkout's HEAD; omit the line when you reviewed an uncommitted working tree>
 ## Findings / Decisions
 - [Critical] file:line — what is wrong and why
 - [Major] file:line — ...

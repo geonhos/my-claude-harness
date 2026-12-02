@@ -772,5 +772,36 @@ hv run
 check "failing run: rc 1" [ "$RC" -eq 1 ]
 check "failing run records nothing" [ -z "$(passes)" ]
 
+# --- has-pass: the gate's read-only record check (#324 stage 3) -----------------------
+pgrepo
+hv has-pass feat/x
+check "has-pass: no record -> 1" [ "$RC" -eq 1 ]
+hv run
+HP_N=$(count)
+hv has-pass feat/x
+check "has-pass: recorded tree -> 0" [ "$RC" -eq 0 ]
+hv has-pass
+check "has-pass: default ref is HEAD -> 0" [ "$RC" -eq 0 ]
+check "has-pass: silent" [ -z "$OUT" ]
+hv has-pass no-such-ref
+check "has-pass: unresolvable ref -> 2" [ "$RC" -eq 2 ]
+( cd "$R" && echo x > more.txt && git add more.txt && git -c core.hooksPath=/dev/null commit -q -m more )
+hv has-pass HEAD
+check "has-pass: unrecorded commit -> 1" [ "$RC" -eq 1 ]
+hv has-pass HEAD~1
+check "has-pass: older recorded tree -> 0" [ "$RC" -eq 0 ]
+lcfg '{"lint":"true","test":"echo changed >> .harness/count"}'
+hv has-pass HEAD~1
+check "has-pass: config change -> 1" [ "$RC" -eq 1 ]
+lcfg '{"test": false}'
+hv has-pass HEAD
+check "has-pass: test false -> 0" [ "$RC" -eq 0 ]
+rm -f "$R/.harness/verify.local.json"
+hv has-pass HEAD
+check "has-pass: unconfigured -> 0" [ "$RC" -eq 0 ]
+check "has-pass runs nothing" [ "$(count)" = "$HP_N" ]
+NOGIT=$(mktemp -d); OUT=$(cd "$NOGIT" && /bin/bash "$VERIFY" has-pass 2>/dev/null); RC=$?; rm -rf "$NOGIT"
+check "has-pass: not a git repo -> 2" [ "$RC" -eq 2 ]
+
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

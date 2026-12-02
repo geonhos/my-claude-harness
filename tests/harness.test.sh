@@ -61,7 +61,7 @@ setup
 mkdir -p .harness/reports && printf 'R1\nVERDICT: PASS\n' > .harness/reports/reviewer.md
 fin reviewer; run report reviewer
 check "report rc" [ "$RC" -eq 0 ]
-check "report prints file" [ "$OUT" = "$(printf 'R1\nVERDICT: PASS')" ]
+check "report prints file (the no-record stderr note aside)" [ "$(printf '%s\n' "$OUT" | grep -v '^harness: review verdict not recorded')" = "$(printf 'R1\nVERDICT: PASS')" ]
 
 setup
 run report reviewer
@@ -287,6 +287,39 @@ fin reviewer; ghrun report reviewer
 check "notes before VERDICT: rc 0" [ "$RC" -eq 0 ]
 check "notes reviewer posted" [ "$(lessons)" -eq 1 ]
 check "reviewer VERDICT still last line" [ "$(printf '%s\n' "$OUT" | tail -1)" = "VERDICT: PASS" ]
+
+# reviewer verdicts are recorded per tree (#324 stage 3): <tree-of-sha> PASS|FAIL <epoch> <ask-id>
+vsetup() { setup; git init -q . && git config user.email t@t && git config user.name t && echo a > a.txt && git add a.txt && git -c core.hooksPath=/dev/null commit -q -m a
+  VSHA=$(git rev-parse HEAD); VTREE=$(git rev-parse 'HEAD^{tree}'); VF=.git/harness/review.verdicts
+  mkdir -p .harness/reports .harness/asks docs/wiki; : > docs/wiki/index.md
+  printf '1700000001-1-2 1700000001\n' > .harness/asks/reviewer.current; fin reviewer; }
+vsetup
+printf '# reviewer report\nstatus: done\nreviewed: %s\nVERDICT: PASS\n' "$VSHA" > .harness/reports/reviewer.md
+run report reviewer
+check "verdict PASS: rc 0" [ "$RC" -eq 0 ]
+check "verdict PASS: one line <tree> PASS <epoch> <ask-id>" bash -c 'awk "NF==4 && \$1==\"$1\" && \$2==\"PASS\" && \$3 ~ /^[0-9]+\$/ && \$4==\"1700000001-1-2\"" "$2" | grep -q . && [ "$(wc -l < "$2" | tr -d " ")" = 1 ]' _ "$VTREE" "$VF"
+run report reviewer
+check "verdict: reading the report again adds no duplicate" [ "$(wc -l < "$VF" | tr -d ' ')" = 1 ]
+vsetup
+printf '# reviewer report\nstatus: done\nreviewed: %s\nVERDICT: FAIL\n' "$VSHA" > .harness/reports/reviewer.md
+run report reviewer
+check "verdict FAIL: rc 5 unchanged" [ "$RC" -eq 5 ]
+check "verdict FAIL: recorded" bash -c 'awk "\$1==\"$1\" && \$2==\"FAIL\"" "$2" | grep -q .' _ "$VTREE" "$VF"
+vsetup
+printf '# reviewer report\nstatus: done\nVERDICT: PASS\n' > .harness/reports/reviewer.md
+run report reviewer
+check "no reviewed line: rc 0 unchanged" [ "$RC" -eq 0 ]
+check "no reviewed line: no record" [ ! -s "$VF" ]
+check "no reviewed line: one stderr note" bash -c 'printf "%s\n" "$1" | grep -c "harness: review verdict not recorded" | grep -qx 1' _ "$OUT"
+vsetup
+printf '# reviewer report\nstatus: done\nreviewed: 0123456789012345678901234567890123456789\nVERDICT: FAIL\n' > .harness/reports/reviewer.md
+run report reviewer
+check "unresolvable sha: rc 5 unchanged" [ "$RC" -eq 5 ]
+check "unresolvable sha: no record and a note" bash -c '[ ! -s "$2" ] && printf "%s\n" "$1" | grep -q "harness: review verdict not recorded"' _ "$OUT" "$VF"
+vsetup
+printf '# reviewer report\nstatus: done\nreviewed: %s\n' "$VSHA" > .harness/reports/reviewer.md
+run report reviewer
+check "no VERDICT line: rc 3 and no record" bash -c '[ "$1" -eq 3 ] && [ ! -s "$2" ]' _ "$RC" "$VF"
 
 # continuation lines, evidence strictness, no ask-id
 notes_case '- wrapped lesson that\n  cites tests/x.sh:42 on the next line\n'
