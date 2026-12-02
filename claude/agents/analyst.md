@@ -42,6 +42,7 @@ status: done | partial | blocked
 - ≤ 8 bullets, one line each, file:line where useful
 ## Verification
 - how you confirmed each finding (command → result, or "read <file>")
+- If a tool call was denied, name what was denied and what you did instead (or that you did nothing).
 ## Open questions
 - ≤ 3 bullets, or "none"
 ## Notes

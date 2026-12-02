@@ -398,6 +398,16 @@ check "conductor: no PR on a FAIL review" grep -qF 'is never opened or called me
 check "review skill: no PR before a passing re-review" grep -qF 'before the PR is opened or called mergeable' "$REPO/claude/skills/review/SKILL.md"
 check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -qF 'however many rounds it takes; open the PR when the review passes' "$REPO/claude/agents/conductor.md"
 check "conductor: ask when a finding returns or the fix changes the plan" grep -qF 'a finding that returns after its fix (the same defect, judged by what is wrong, not by `file:line`) or whose fix' "$REPO/claude/agents/conductor.md"
+check "conductor: Style items are not filed as issues" grep -qF 'Never file the reviewer'"'"'s `Style` items as issues' "$REPO/claude/agents/conductor.md"
+check "review skill: Style items are not filed as issues" grep -qF 'Do not file the `Style` items as issues' "$REPO/claude/skills/review/SKILL.md"
+check "reviewer: Style never affects the VERDICT" grep -qF 'and never affect the VERDICT' "$REPO/claude/agents/reviewer.md"
+check "reviewer: Style bullets do not count toward the line limit" grep -qF 'Style bullets do not count toward the report'"'"'s line limit' "$REPO/claude/agents/reviewer.md"
+check "AGENTS.md: a PR that does not close its issue writes Refs #N" grep -qF 'writes `Refs #N`' "$REPO/AGENTS.md"
+check "README: Style items go to the implementer, not issues" grep -qF 'Style 항목은 issue로 남기지 않고' "$REPO/README.md"
+check "README: a PR that does not close its issue writes Refs #N" grep -qF 'Refs #N' "$REPO/README.md"
+for _f in analyst implementer reviewer; do
+  check "$_f prompt: report names denied tool calls" grep -qF 'If a tool call was denied, name what was denied and what you did instead (or that you did nothing).' "$REPO/claude/agents/$_f.md"
+done
 check "conductor: verify failure asked only on the same step and error twice" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/agents/conductor.md"
 check "review skill: FAIL asked only on a returning finding or a plan change" grep -qF 'only when the same finding returns after a fix (the same defect, judged by what is wrong, not by `file:line`) or fixing it needs a change to the approved plan' "$REPO/claude/skills/review/SKILL.md"
 check "implement skill: verify failure asked only on the same step and error twice" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/skills/implement/SKILL.md"

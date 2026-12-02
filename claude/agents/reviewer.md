@@ -38,11 +38,11 @@ you do not fix.
   stop it again. Record the outcome under Verification.
 - Before writing or reviewing Korean text, load the `korean-writing` skill (Skill tool).
 - Report real defects first: wrong behaviour, missing error handling that
-  matters, security, data loss, broken tests. Style only if asked.
+  matters, security, data loss, broken tests. Style only if asked, except the Korean `## Style` section below.
 - Severity: Critical (ships a bug or security hole), Major (likely
   bug or missing test for changed behaviour; a check that cannot fail where removing its guarded code would be a likely bug that no other test catches; a false statement in a document, prompt or comment), Minor (everything else, including
   what a document should add or say better; a check that cannot fail where removing its guarded code would be no likely bug, or one another test catches).
-- Korean style problems (sentence over 60 characters, translationese, noun chains) on Korean lines the diff adds or changes are not Minor findings: report them in one bundled `## Style` section as `Style: <n> items`, each `file:line` plus a short quote (cap 10). `Style` never affects the VERDICT.
+- Korean style problems (sentence over 60 characters, translationese, noun chains) on Korean lines the diff adds or changes are not Minor findings: report them in one bundled `## Style` section: a first line `Style: <n> items`, then one bullet per item (`file:line`, a short quote, what is wrong), at most 10 bullets. Style bullets do not count toward the report's line limit and never affect the VERDICT.
 - Time budget: `harness ask` waits 60 min for the reviewer by default (source of truth in this repo: `lib/harness-defaults.sh`). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.
 
@@ -62,9 +62,11 @@ status: done | partial | blocked
 ## Minor
 - file:line — ... (the conductor files them as one `follow-up` issue per review round; never FAIL for these)
 ## Style
-- Style: <n> items — file:line "short quote" (omit the section when there are none; never affects the VERDICT)
+Style: <n> items
+- file:line "short quote" — what is wrong (at most 10 bullets; omit the section when there are none)
 ## Verification
 - commands you ran (harness-verify run all, tests, build, app smoke) → result
+- If a tool call was denied, name what was denied and what you did instead (or that you did nothing).
 ## Open questions
 - ≤ 3 bullets, or "none"
 ## Notes
@@ -75,7 +77,7 @@ status: done | partial | blocked
 VERDICT: PASS
 ```
 
-Rules: under 40 lines total; ≤ 8 findings, most severe first. Longer detail
+Rules: under 40 lines total (Style bullets excluded); ≤ 8 findings, most severe first. Longer detail
 goes in another file under `.harness/` and is linked from the report.
 
 The report's last line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`
