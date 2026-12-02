@@ -47,7 +47,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌린다
   - 다음 중 하나면 `harness-run`은 implementer를 시작하지 않는다. `harness ask`는 `implementer's claude did not start` 아래에 사유 한 줄을 내고 exit 1로 끝난다.
     - `GIT_CONFIG_COUNT`가 숫자가 아니다.
     - `git-hooks/pre-push`가 없거나 실행할 수 없다.
-    - `git-hooks/`가 harness checkout의 HEAD와 다르다(수정, 삭제, untracked 파일, ignore된 파일). `harness-run`은 `git-hooks/` 바로 아래의 dotfile(이름이 `.`으로 시작하는 파일)을 이 비교에서 뺀다. git은 `.`으로 시작하는 훅을 실행하지 않고, Finder는 `.DS_Store`를 만든다. harness 디렉터리에 `.git`이 없으면 `harness-run`은 이 비교를 건너뛴다.
+    - `git-hooks/`가 harness checkout의 HEAD와 다르다(수정, 삭제, untracked 파일, ignore된 파일). `harness-run`은 `git-hooks/` 바로 아래의 dotfile(이름이 `.`으로 시작하는 파일)을 이 비교에서 뺀다. git은 이름이 `.`으로 시작하는 훅을 실행하지 않으므로 빼도 놓치는 훅이 없다. Finder는 연 폴더에 `.DS_Store`를 만드는데, 빼지 않으면 이 파일이 implementer 시작을 막는다. harness 디렉터리에 `.git`이 없으면 `harness-run`은 이 비교를 건너뛴다.
     - HEAD와 비교하는 git 명령이 실패한다.
   - git은 push할 때 `git-hooks/pre-push`를 실행한다. `harness-verify prepush`는 git이 stdin으로 준 ref마다 `<sha>^{tree}`에 현재 설정의 pass 기록이 있는지 본다. tag, `--all`, `--tags`도 기록이 있어야 한다.
   - 기록은 `run all`이나 `stop`이 통과할 때 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄로 남는다. worktree는 이 파일 하나를 함께 쓰고, 이 파일은 커밋하지 않는다.
