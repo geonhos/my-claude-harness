@@ -4,6 +4,8 @@
 # Run: /bin/bash tests/headless-implementer.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+# an implementer run exports these (bin/harness-run): the cases below set their own
+unset ${!GIT_CONFIG_@} HARNESS_VERIFY_ROOT
 
 # isetup — implementer (and analyst) headless; the fake claude writes an implementer report
 isetup() {
@@ -253,6 +255,39 @@ check "cap: 12-digit env cap is used" grep -qx 'max_s=999999999999' .harness/ask
 printf '{"headless_max_minutes": "9999999999999"}\n' > .harness/config.json
 hrun ask analyst "q"
 check "cap: 13-digit config cap falls back to the 3600 s default" grep -qx 'max_s=3600' .harness/asks/analyst.run
+
+# the implementer runs under the harness git hooks (#435): per-process core.hooksPath, other roles get nothing
+unset HARNESS_HL_MAX_S
+HOOKS="$(cd "$HERE/.." && pwd -P)/git-hooks"
+dumped() { grep -qxF -- "$1" "$WORK/env.dump"; }
+nodump() { ! grep -q -- "$1" "$WORK/env.dump"; }
+isetup
+FAKE_ENV_DUMP="$WORK/env.dump" hrun ask implementer "q"
+check "hooks env: implementer ask rc 0" [ "$RC" -eq 0 ]
+check "hooks env: implementer GIT_CONFIG_COUNT=1" dumped "GIT_CONFIG_COUNT=1"
+check "hooks env: implementer key" dumped "GIT_CONFIG_KEY_0=core.hooksPath"
+check "hooks env: implementer value is this checkout's git-hooks" dumped "GIT_CONFIG_VALUE_0=$HOOKS"
+check "hooks env: HARNESS_VERIFY_ROOT is the ask root" dumped "HARNESS_VERIFY_ROOT=$(pwd -P)"
+for role in analyst reviewer; do
+  isetup
+  export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# $role report\nstatus: done\nVERDICT: PASS\n' > $WORK/.harness/reports/$role.md"
+  FAKE_ENV_DUMP="$WORK/env.dump" hrun ask "$role" "q"
+  check "hooks env: $role dump written" [ -s "$WORK/env.dump" ]
+  check "hooks env: $role gets no git config entry" nodump "^GIT_CONFIG_"
+  check "hooks env: $role gets no HARNESS_VERIFY_ROOT" nodump "^HARNESS_VERIFY_ROOT="
+done
+isetup
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=probe.keep GIT_CONFIG_VALUE_0=yes FAKE_ENV_DUMP="$WORK/env.dump" hrun ask implementer "q"
+check "hooks env: an existing entry is kept" dumped "GIT_CONFIG_KEY_0=probe.keep"
+check "hooks env: an existing entry keeps its value" dumped "GIT_CONFIG_VALUE_0=yes"
+check "hooks env: ours is appended" dumped "GIT_CONFIG_KEY_1=core.hooksPath"
+check "hooks env: ours is appended: value" dumped "GIT_CONFIG_VALUE_1=$HOOKS"
+check "hooks env: count incremented" dumped "GIT_CONFIG_COUNT=2"
+# an inherited harness entry (a nested run, or another checkout) is switched off, not stacked
+isetup
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$HOOKS" FAKE_ENV_DUMP="$WORK/env.dump" hrun ask implementer "q"
+check "hooks env: inherited harness entry switched off" dumped "GIT_CONFIG_KEY_0=harness.offHooksPath"
+check "hooks env: ...and ours is the only live one" [ "$(grep -c '^GIT_CONFIG_KEY_[0-9]*=core.hooksPath$' "$WORK/env.dump")" = 1 ]
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

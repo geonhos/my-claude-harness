@@ -16,8 +16,43 @@ fi
 if [ -z "$role" ] || [ -z "$id" ] || [ -z "$root" ]; then
   echo "usage: harness-run <role> <ask-id> <root>" >&2; exit 1
 fi
+# this checkout's bin/, resolved before the cd below (PATH reaches this file through a symlink)
+self=${BASH_SOURCE[0]}
+while [ -L "$self" ]; do
+  d=$(CDPATH= cd -P "$(dirname "$self")" && pwd)
+  self=$(readlink "$self")
+  case $self in /*) ;; *) self=$d/$self ;; esac
+done
+self_dir=$(CDPATH= cd -P "$(dirname "$self")" && pwd -P)
 cd "$root" || { echo "harness-run: cannot cd to $root" >&2; exit 1; }
 export HARNESS_ROLE=worker
+
+# The implementer's pushes are checked by git itself (#435): a per-process core.hooksPath entry points its
+# git at this checkout's git-hooks/ (pre-push, plus a delegate to the repo's own hooks). Environment only:
+# nothing is written into the repo, and the other roles and the user's shell get nothing.
+if [ "$role" = implementer ]; then
+  hooks=$(CDPATH= cd -P "$self_dir/../git-hooks" 2>/dev/null && pwd -P)
+  n=${GIT_CONFIG_COUNT:-0}
+  case $n in *[!0-9]*) hooks="" ;; esac
+  if [ -n "$hooks" ] && [ -x "$hooks/pre-push" ]; then
+    # an inherited harness entry (a nested run, another checkout) is switched off, not stacked: two of
+    # them would hand each hook to each other
+    i=0
+    while [ "$i" -lt "$n" ]; do
+      eval "v=\${GIT_CONFIG_VALUE_$i-}"
+      if [ -n "$v" ] && [ -f "$v/_delegate" ] && [ -f "$v/../bin/harness-verify" ]; then
+        export "GIT_CONFIG_KEY_$i=harness.offHooksPath"
+      fi
+      i=$((i + 1))
+    done
+    export "GIT_CONFIG_KEY_$n=core.hooksPath" "GIT_CONFIG_VALUE_$n=$hooks" "GIT_CONFIG_COUNT=$((n + 1))"
+    HARNESS_VERIFY_ROOT=$(pwd -P)
+    export HARNESS_VERIFY_ROOT
+  else
+    echo "harness-run: the git pre-push check is NOT active (git-hooks/pre-push missing or not executable, or GIT_CONFIG_COUNT is not a number)" >&2
+  fi
+  unset hooks n i v
+fi
 
 A=.harness/asks
 prompt=$A/$role.prompt

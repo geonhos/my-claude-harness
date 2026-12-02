@@ -972,7 +972,7 @@ mkdir -p "$MSGC" "$MSGD/bin"; : > "$MSGC/branch"
 printf '#!/bin/sh\nexit 0\n' > "$MSGD/bin/gh"; chmod +x "$MSGD/bin/gh"
 for c in 'git status' 'make build'; do
   printf '%s' "$(bcmd "$c")" | (cd "$CHK" && PATH="$MSGD/bin:$PRPATH" HARNESS_ROLE=conductor /bin/bash "$GATE" >/dev/null 2>"$MSGD/err")
-  if grep -qE 'No such file|command not found' "$MSGD/err"; then fail=$((fail + 1)); echo "FAIL [stderr: $c]: $(cat "$MSGD/err")"; else pass=$((pass + 1)); fi
+  if [ -s "$MSGD/err" ]; then fail=$((fail + 1)); echo "FAIL [stderr: $c]: $(cat "$MSGD/err")"; else pass=$((pass + 1)); fi
 done
 prreason_has 'gh pr create --head <branch>' 'make build' "$CHK" "$MSGD/bin:$PRPATH" "help text: keeps the literal PR command"
 prdec 'make build' "$MSGC" "$MSGD/bin:$PRPATH" >/dev/null

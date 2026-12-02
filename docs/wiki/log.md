@@ -147,3 +147,4 @@
 - 2026-12-01 · implementer · #324 · how-to/work-folders: Create sentence lists steps in code order (copy before init); no troubleshooting page affected
 - 2026-12-01 · implementer · #324 · decisions/0010: pass records live under the git common dir (exception); no troubleshooting page affected
 - 2026-12-02 · implementer · #324 · decisions/0010: review.verdicts joins the common-dir exception (stage 3); no troubleshooting page affected
+- 2026-12-02 · implementer · #435 · decisions/0022: push check moved from command-text pushgate to a git pre-push hook; no troubleshooting page affected
