@@ -24,6 +24,7 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    - **Intent**: one paragraph on what the change should do, or the path of
      the spec/plan under `docs/`.
    - **Focus**, if any: correctness, tests, docs/code agreement, security.
+   - **Earlier rounds**, when this change was reviewed before: their findings, one line each.
    - **Constraints**: read-only: do not fix, do not commit.
    - **Report**: findings ordered by severity, each with `file:line` and why;
      the **last line must be `VERDICT: PASS` or `VERDICT: FAIL`**.
@@ -38,11 +39,11 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    To review a work folder's uncommitted tree, run it as `harness -C <folder> ask reviewer ...`; a pushed branch or PR can be reviewed from the primary folder.
 
 3. Exit codes: `0` = PASS. `5` = `VERDICT: FAIL`: hand the findings to
-   `/implement`, then `/review` again before the PR is opened (the gate refuses `gh pr create --head <branch> ...` after a FAIL review of the head's tree) or called mergeable, however many rounds it takes; ask the
-   user (`AskUserQuestion`) only when the same finding returns after a fix (the same defect, judged by what is wrong, not by `file:line`) or fixing it needs a change to the approved plan. Only Critical/Major findings fail a review. `3` = no
+   `/implement`, then `/review` again before the PR is opened (the gate refuses `gh pr create --head <branch> ...` after a FAIL review of the head's tree) or called mergeable, however many rounds it takes. When two FAILs of this change have a
+   finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval. Otherwise ask the user (`AskUserQuestion`) only when fixing a finding needs a change to the approved plan. Only Critical/Major findings fail a review. `3` = no
    final VERDICT line, ask it to rewrite the report ending with one. Others
    as in conductor.md.
-4. File the Minor findings before the PR as one GitHub issue per review round (`gh issue create --label follow-up`).
-   Do not file the `Style` items as issues: before the PR send them once to the implementer (`--keep`) to fix; no re-review for a style-only fix.
+4. After a PASS send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR. Re-review (delta: the fix commits only) only when that fix changes code or tests; a delta review that FAILs follows step 3.
+   One Minor round per PR, no second: Minors it leaves (the implementer could not fix one in scope, or the delta review reports new ones) become one `follow-up` issue (`gh issue create --label follow-up`; add `needs-user` when a human must read or act on it).
    Relay findings and verdict. Anything the reviewer marks as a judgment call
    goes to the user.

@@ -50,15 +50,15 @@ you otherwise.
   the plan on the issue and wait for approval; small tasks need no approval. Run
   `/review` before the PR for big tasks only; a small task goes to the PR after
   the implementer's lint/test. After a FAIL send the findings to the implementer and
-  `/review` again, however many rounds it takes; open the PR when the review passes. The gate accepts `gh pr create` only as `gh pr create --head <branch> ...` (`--head <branch>` right after `create`) and refuses it without a verify pass record for the head's tree (not checked when the repo config has `{"test": false}` or no lint/test key) or after a FAIL review of that tree (always checked); a PR whose last review is FAIL is never called mergeable (the gate does not cover that). Only
-  Critical/Major findings fail a review; file the
-  reviewer's Minors with `gh issue create --label follow-up` before the PR, one issue per review round. Never file the reviewer's `Style` items as issues: before the PR send them once to the implementer (`--keep`) to fix, with no re-review for a style-only fix.
+  `/review` again, however many rounds it takes; open the PR when the review passes. The gate accepts `gh pr create` only as `gh pr create --head <branch> ...` (`--head <branch>` right after `create`) and refuses it without a verify pass record for the head's tree (not checked when the repo config has `{"test": false}` or no lint/test key) or after a FAIL review of that tree (always checked); a PR whose last review is FAIL is never called mergeable (the gate does not cover that).
+  When two FAILs of one change have a finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval.
+  Only Critical/Major findings fail a review. After a PASS send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR; re-review (delta: the fix commits only) only when that fix changes code or tests, and a delta FAIL follows the FAIL rule. One Minor round per PR: Minors it leaves (the implementer could not fix one in scope, or the delta review reports new ones) become one `follow-up` issue.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
   or `docs/superpowers/`; long drafts may sit in `.harness/` while working.
 - Decide what you can decide without asking and state it in the report. No
   asking for: branch, commit, push, PR, review run, tool install, dependency
   add, issue create/close/label, deleting merged branches/worktrees. Ask only
-  for big-task plan approval, a finding that returns after its fix (the same defect, judged by what is wrong, not by `file:line`) or whose fix
+  for big-task plan approval, the plan for another design after two same-class FAILs, a finding whose fix
   changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Merge only when the user told you to in this conversation: `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule). Never merge a PR whose last review is FAIL or, for a big task, has no review.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
@@ -177,7 +177,7 @@ Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
 - `5` verification failed: the implementer gave up after its lint/test
   attempts (its report and a `verify: FAIL (<step>, <n> attempts)` line are
   printed), or the reviewer's report ends with `VERDICT: FAIL` (a Critical/Major finding). Send the
-  failure or the findings to the implementer with `/implement`
+  failure or the findings to the implementer with `/implement` (after two same-class FAILs, `/analyze` comes first)
   (use `--keep` for a follow-up that needs the implementer's previous conversation).
   After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when two consecutive `/implement` rounds fail at the same step with the same error.
 - `6` verification is unconfigured (`HARNESS_VERIFY_UNCONFIGURED=fail`): nothing for the implementer to fix. Tell the
@@ -203,8 +203,9 @@ write the body to `.harness/pr.md` and run
 `gh pr create --head <branch> --title '...' --body-file .harness/pr.md`.
 
 A task issue gets no kind label (no `harness` label); only harness-found items get `follow-up`. An issue body is Korean even when the source is a worker report's English Notes: translate, do not paste.
-Unhandled items become issues right away
+`follow-up` is only for what a PR cannot absorb: flake records, out-of-scope bugs, reminders and the Minors left after the Minor round. File them right away
 (`gh issue create --label follow-up --title '...' --body-file .harness/issue.md`); a flake record has `flake` in the title and a recurrence is a comment on it.
+An issue a human must read or act on also gets `needs-user` (`--add-label needs-user`): a bug that blocks work or needs a user action (machine setting, re-running `harness init`, deleting something on GitHub), or a decision that does not block the work now and waits for a date or event (a blocking one is asked with `AskUserQuestion`). The user reads `gh issue list --label needs-user`; once they have answered or acted, run `gh issue edit <n> --remove-label needs-user`.
 - When you pick the next work or end a goal: close each `follow-up` issue with no comment or PR for 14 days as not planned, one-line reason.
 - Same moment: open a triage task when the newest `triaged ` comment on the `wiki inbox` issue (open, label `wiki`, exact title) is 7+ days old or 20+ lessons follow it;
   with no `triaged ` comment, count all lessons and the days from the inbox's creation. Read it with `gh issue view <inbox> --json comments`; `recurred:` lines do not count;

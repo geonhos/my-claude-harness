@@ -99,9 +99,11 @@ cd ~/workspace/my-claude-harness
 2. 큰 작업(동작·설계 변경, 보안·권한·훅 같은 위험 영역, 예상 비용 $5 이상)은 `/analyze`로 계획을 세워 issue에 올리고 사용자 승인을 기다립니다. 작은 작업은 승인 없이 진행합니다.
 3. `harness lane <issue#>`가 작업 폴더를 만듭니다. 저장소 옆 `../<repo>-<issue#>`의 git worktree이고 브랜치는 `feat|fix|docs/<issue#>-<slug>`입니다. 코드 변경은 항상 여기서 합니다. 기본 폴더에서 `harness ask implementer`는 거부됩니다.
 4. `harness -C <폴더> ask implementer '...'`로 구현합니다. lint·test를 통과해야 리포트가 나옵니다.
-5. 큰 작업(agent 프롬프트·스킬 변경인 `claude/agents/`, `claude/skills/`, `AGENTS.md` 포함)만 `/review`를 거칩니다. Critical/Major가 있으면 FAIL이고, Minor는 리뷰 한 번에 issue 하나로, `follow-up` 라벨을 붙여 남깁니다. Style 항목은 issue로 남기지 않고, conductor가 PR 전에 implementer에게 한 번 보내 고치게 합니다. 이때 다시 리뷰하지 않습니다. FAIL을 고친 뒤에는 `/review`를 다시 합니다. conductor gate는 `gh pr create --head <branch> ...` 형태만 받습니다. `--head <branch>`는 `create` 바로 뒤에 적어야 합니다. gate는 PR head 트리에 통과 기록이 없으면 거부합니다. 그 트리의 마지막 리뷰가 FAIL이어도 거부합니다. 거부된 PR은 사용자가 자기 터미널에서 엽니다.
+5. 큰 작업(agent 프롬프트·스킬 변경인 `claude/agents/`, `claude/skills/`, `AGENTS.md` 포함)만 `/review`를 거칩니다. Critical/Major가 있으면 FAIL입니다. FAIL을 고친 뒤에는 `/review`를 다시 합니다. 한 변경의 리뷰가 같은 종류의 결함으로 두 번 FAIL하면, conductor는 같은 설계 안의 수정을 더 보내지 않습니다. 먼저 `/analyze`로 그 종류의 결함이 생기지 않는 설계를 찾습니다. 그 결과를 계획으로 보여 주고 승인을 기다립니다. PASS 뒤에는 conductor가 reviewer의 Minor와 Style 항목을 implementer에게 한 번 함께 보내 고치게 합니다. 이 수정은 같은 PR에 담습니다. 그 수정이 코드나 테스트를 바꿀 때만 수정 commit을 다시 리뷰합니다. 이 round는 PR마다 한 번입니다. implementer가 범위 안에서 고치지 못한 Minor와 다시 한 리뷰에서 새로 나온 Minor는 `follow-up` issue 하나로 남깁니다. conductor gate는 `gh pr create --head <branch> ...` 형태만 받습니다. `--head <branch>`는 `create` 바로 뒤에 적어야 합니다. gate는 PR head 트리에 통과 기록이 없으면 거부합니다. 그 트리의 마지막 리뷰가 FAIL이어도 거부합니다. 거부된 PR은 사용자가 자기 터미널에서 엽니다.
 6. conductor가 PR을 만듭니다(본문에 `Fixes #N`, issue를 닫지 않는 PR은 `Refs #N`). merge는 사용자가 하거나, 사용자가 시킨 대로 conductor가 `gh pr merge <n> --squash`로 합니다. 이때 ask 규칙이 매번 사용자에게 확인을 받고, gate는 `--admin`을 거부합니다.
 7. merge 뒤 `harness lane rm <issue#>`가 폴더와 브랜치를 지웁니다. PR이 merge 또는 close되고 미푸시 커밋이 없을 때만 지워집니다. ignored 파일이 사라질 때도 거부합니다. PR이 merge됐으면 원격 브랜치도 지웁니다. 진행 기록은 주 폴더의 `progress.jsonl`에 이미 있으므로 지워지지 않습니다.
+
+`follow-up` 라벨은 PR에 담을 수 없는 항목에만 붙입니다. flake 기록, 범위 밖의 버그, reminder, 위 5번에서 남은 Minor가 해당합니다. 사람이 읽거나 조치해야 하는 issue에는 `needs-user` 라벨을 붙입니다. 작업을 막거나 사용자의 조치가 필요한 버그, 지금은 작업을 막지 않고 날짜나 사건을 기다리는 결정이 대상입니다. 작업을 막는 결정은 conductor가 바로 묻습니다. 사용자는 `gh issue list --label needs-user`로 확인합니다. 사용자가 답하거나 조치하면 conductor가 라벨을 뗍니다.
 
 겹치지 않는 파일을 건드리는 작업은 폴더를 나눠 병렬로 돌립니다. 상태(`.harness/`)가 폴더마다 따로라 implementer 여럿이 동시에 돕니다. 자세한 규칙은 [docs/wiki/how-to/work-folders.md](docs/wiki/how-to/work-folders.md).
 

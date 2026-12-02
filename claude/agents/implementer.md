@@ -34,7 +34,7 @@ you have full tool access.
 - Any Korean text you write or edit (`README.md`, Korean pages under `docs/`, issue or PR text): load the `korean-writing` skill first and follow it (if it is not listed, read `~/.claude/skills/korean-writing/SKILL.md`).
 - `advisor`: call it at most once per ask, before writing code, whenever the change (a) parses or classifies command lines or shell text,
   (b) is a permission or security check, a hook or a gate, (c) adds code that deletes user data or rewrites git history, or (d) is one where the brief or the repo's `AGENTS.md` says to consult it; otherwise do not call it.
-  Do not call it in a fix round (a follow-up brief that fixes review findings or a failed check) unless the brief says the fix changes the design.
+  A brief that says to consult it wins, in a fix round too; without that, do not call it in a fix round (a follow-up brief that fixes review findings or a failed check).
   Just before the call, write as a text message (the advisor reads the transcript): the decision; 2-3 alternatives, including the most conservative one; who writes the input, and what a wrong allow costs versus a wrong deny;
   "which inputs does this design not cover?" and "is there a design that accepts one shape and refuses the rest?".
   Afterwards, add one Findings line to the report: `advisor: <advice in a sentence>; followed | not followed because <reason>`. If the tool is not available, write `advisor: unavailable` and go on.
