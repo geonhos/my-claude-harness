@@ -27,33 +27,6 @@ self_dir=$(CDPATH= cd -P "$(dirname "$self")" && pwd -P)
 cd "$root" || { echo "harness-run: cannot cd to $root" >&2; exit 1; }
 export HARNESS_ROLE=worker
 
-# The implementer's pushes are checked by git itself (#435): a per-process core.hooksPath entry points its
-# git at this checkout's git-hooks/ (pre-push, plus a delegate to the repo's own hooks). Environment only:
-# nothing is written into the repo, and the other roles and the user's shell get nothing.
-if [ "$role" = implementer ]; then
-  hooks=$(CDPATH= cd -P "$self_dir/../git-hooks" 2>/dev/null && pwd -P)
-  n=${GIT_CONFIG_COUNT:-0}
-  case $n in *[!0-9]*) hooks="" ;; esac
-  if [ -n "$hooks" ] && [ -x "$hooks/pre-push" ]; then
-    # an inherited harness entry (a nested run, another checkout) is switched off, not stacked: two of
-    # them would hand each hook to each other
-    i=0
-    while [ "$i" -lt "$n" ]; do
-      eval "v=\${GIT_CONFIG_VALUE_$i-}"
-      if [ -n "$v" ] && [ -f "$v/_delegate" ] && [ -f "$v/../bin/harness-verify" ]; then
-        export "GIT_CONFIG_KEY_$i=harness.offHooksPath"
-      fi
-      i=$((i + 1))
-    done
-    export "GIT_CONFIG_KEY_$n=core.hooksPath" "GIT_CONFIG_VALUE_$n=$hooks" "GIT_CONFIG_COUNT=$((n + 1))"
-    HARNESS_VERIFY_ROOT=$(pwd -P)
-    export HARNESS_VERIFY_ROOT
-  else
-    echo "harness-run: the git pre-push check is NOT active (git-hooks/pre-push missing or not executable, or GIT_CONFIG_COUNT is not a number)" >&2
-  fi
-  unset hooks n i v
-fi
-
 A=.harness/asks
 prompt=$A/$role.prompt
 pidf=$A/$role.pid
@@ -88,6 +61,57 @@ rm -f "$rcf" "$tinit" "$wdflag" "$sigflag" "$exitf" "$sessf" "$pidf"
 # where this run's raw stream is: `harness status` and `harness report` read it
 printf '%s %s\n' "$id" "$raw" > "$A/$role.stream.tmp.$$" && mv "$A/$role.stream.tmp.$$" "$A/$role.stream"
 printf '=== %s ask %s %s ===\n' "$role" "$id" "$(date '+%H:%M:%S')"
+
+# a start failure: claude is not run; the reason goes to .err (and, through stdout, to the runner log) and
+# exit.json carries rc 1 and no start time, so `harness ask` prints it under "<role>'s claude did not start"
+refuse_start() {
+  printf 'harness-run: %s not started: %s\n' "$role" "$1" | tee "$errf"
+  printf '{"ask_id":"%s","rc":1,"killed":null,"stream_log":"%s"}\n' "$id" "$raw" > "$exitf.tmp.$$" && mv "$exitf.tmp.$$" "$exitf"
+  exit 1
+}
+
+# git in this checkout, whatever repository the inherited environment names
+git_here() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$repo" "$@" 2>/dev/null; }
+
+# The implementer's pushes are checked by git itself (#435): a per-process core.hooksPath entry points its
+# git at this checkout's git-hooks/ (pre-push, plus a delegate to the repo's own hooks). Environment only:
+# nothing is written into the repo, and the other roles and the user's shell get nothing. When the entry
+# cannot be set up, the implementer is not started.
+if [ "$role" = implementer ]; then
+  n=${GIT_CONFIG_COUNT:-0}
+  case $n in *[!0-9]*) refuse_start "GIT_CONFIG_COUNT is not a number, so the git pre-push check cannot be added" ;; esac
+  repo=$(CDPATH= cd -P "$self_dir/.." && pwd -P)
+  hooks=$repo/git-hooks
+  [ -x "$hooks/pre-push" ] || refuse_start "$hooks/pre-push is missing or not executable"
+  # A tool an earlier worker ran (a hook installer such as lefthook or husky) can rename or rewrite files
+  # in git-hooks/ and leave pre-push executable, so the directory must equal this checkout's HEAD, ignored
+  # files included. A harness directory that is not a git checkout (no .git) has nothing to compare with:
+  # the check is skipped there.
+  if [ -e "$repo/.git" ]; then
+    changed=$(git_here diff --name-only HEAD -- git-hooks) && new=$(git_here ls-files --others -- git-hooks) \
+      || refuse_start "cannot compare git-hooks/ in $repo with its HEAD"
+    changed=$(printf '%s\n%s\n' "$changed" "$new" | sed '/^$/d')
+    if [ -n "$changed" ]; then
+      more=$(($(printf '%s\n' "$changed" | wc -l) - 1))
+      [ "$more" = 0 ] && more="" || more=" and $more more"
+      refuse_start "$repo differs from HEAD at ${changed%%$'\n'*}$more (restore or commit it)"
+    fi
+  fi
+  # an inherited harness entry (a nested run, another checkout) is switched off, not stacked: two of
+  # them would hand each hook to each other
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    eval "v=\${GIT_CONFIG_VALUE_$i-}"
+    if [ -n "$v" ] && [ -f "$v/_delegate" ] && [ -f "$v/../bin/harness-verify" ]; then
+      export "GIT_CONFIG_KEY_$i=harness.offHooksPath"
+    fi
+    i=$((i + 1))
+  done
+  export "GIT_CONFIG_KEY_$n=core.hooksPath" "GIT_CONFIG_VALUE_$n=$hooks" "GIT_CONFIG_COUNT=$((n + 1))"
+  HARNESS_VERIFY_ROOT=$(pwd -P)
+  export HARNESS_VERIFY_ROOT
+  unset hooks repo n i v changed new more
+fi
 
 pipe=""; wd=""
 on_signal() {
