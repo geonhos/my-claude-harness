@@ -907,6 +907,17 @@ done
 prreason_has '--head <branch>' "gh pr create $TAIL" "" "" "reason: names the accepted shape (no head)"
 prreason_has 'right after' "gh pr create --head=$REC $TAIL" "" "" "reason: right after create"
 prreason_has 'once' "gh pr create --head $REC --head $UNREC $TAIL" "" "" "reason: head named once"
+# repo overrides: gh would open the PR in another repo than the tree checked here (head is recorded, so only the override denies)
+for c in "gh -R other/repo pr create --head $REC $TAIL" "gh --repo o/r pr create --head $REC $TAIL" "gh --repo=o/r pr create --head $REC $TAIL" \
+         "gh --hostname x pr create --head $REC $TAIL" "gh pr create --head $REC -R o/r $TAIL" "gh pr create --head $REC $TAIL --repo=o/r" \
+         "gh pr create --head $REC -Ro/r $TAIL" "gh pr create --head $REC -dR o/r $TAIL" "gh pr create --head $REC --repo o/r $TAIL" \
+         "gh pr create --head $REC --hostname x $TAIL" "gh pr create --head $REC --hostname=x $TAIL" "gh pr create --head $REC '-R' o/r $TAIL"; do
+  prexp deny "$c" "" "" "repo override: $c"
+done
+prreason_has '-R/--repo/--hostname' "gh pr create --head $REC -R o/r $TAIL" "" "" "reason: names the repo overrides"
+prexp allow "gh pr create --head $REC --title 'about -R and --repo=x' --body-file .harness/pr.md" "" "" "repo override: inside a quoted title"
+prexp allow "gh -R o/r pr view 1" "" "" "repo override: pr view unchanged"
+prexp allow "gh pr list -R o/r" "" "" "repo override: pr list unchanged"
 # a plain ref name only: no leading -, no owner:, nothing but [A-Za-z0-9._/-]
 git_chk update-ref refs/heads/-x "$C0"
 prexp deny "gh pr create --head -x $TAIL" "" "" "branch: leading dash (refs/heads/-x exists and is recorded)"

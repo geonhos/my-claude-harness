@@ -64,7 +64,7 @@ MSG_READ="Conductor does not read source. Delegate with the /analyze skill (anal
 MSG_PR_NOREC='gh pr create refused: the head tree of this PR has no recorded verify pass. The implementer must run `harness-verify run` on that tree and push it, or the user opens the PR in their own terminal.'
 MSG_PR_FAIL='gh pr create refused: the last review of the head tree of this PR is FAIL. Send the findings to the implementer and run /review again, or the user opens the PR in their own terminal.'
 MSG_PR_HEAD='gh pr create refused: the PR head does not resolve to a commit here (<branch> in `--head <branch>` must be a plain ref name, written without owner: and found as refs/remotes/origin/<branch> or refs/heads/<branch>). Push the branch first, or the user opens the PR in their own terminal.'
-MSG_PR_HEADFORM='gh pr create refused: write it as `gh pr create --head <branch> ...`, with `--head <branch>` right after `create`, and name the head only once (no --head=, -H or short-flag cluster with H). Or the user opens the PR in their own terminal.'
+MSG_PR_HEADFORM='gh pr create refused: write it as `gh pr create --head <branch> ...`, with `--head <branch>` right after `create`, and name the head only once (no --head=, -H or short-flag cluster with H) and without -R/--repo/--hostname. Or the user opens the PR in their own terminal.'
 MSG_PR_NOHV='gh pr create refused: harness-verify is not on PATH, so the verify pass record cannot be checked. Run ./install.sh, or the user opens the PR in their own terminal.'
 MSG_PR_GIT='gh pr create refused: git failed or the records of the repo (verify.passes, review.verdicts) cannot be read. Fix the repo state, or the user opens the PR in their own terminal.'
 MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin; pr create is written `gh pr create --head <branch> ...`); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
@@ -346,9 +346,10 @@ bodyfile_ok() {
 
 # pr_create_check RAW -> returns 0 when `gh pr create` may run, else denies (exits) with a specific reason.
 # RAW is the segment as written. One function, one place for the whole PR-time check:
-#  1. head: the two words right after `pr create` must be `--head <branch>` (words as the shell hands them to gh, quotes
+#  1. head: the command must start `gh pr create --head <branch>` (words as the shell hands them to gh, quotes
 #     removed), <branch> a plain ref name; no later word may be `--head`, `--head=*` or a short-flag word
-#     holding H (-H, -Hx, -dH). Nothing else names the head and gh's flag grammar is not emulated: a lookalike value is a false deny.
+#     holding H (-H, -Hx, -dH). No global flag before `pr`, and no later -R, cluster holding R, --repo(=) or --hostname*:
+#     gh would open the PR in a repo whose tree is not the one checked here. Nothing else names the head and gh's flag grammar is not emulated: a lookalike value is a false deny.
 #     Resolve it to refs/remotes/origin/<branch>, else refs/heads/<branch>;
 #  2. `harness-verify has-pass <head>` (read only; exit 0 also when test is disabled or nothing is configured);
 #  3. the LAST review verdict for the head's tree in <git-common-dir>/harness/review.verdicts must not be FAIL
@@ -369,10 +370,10 @@ pr_create_check() {
       if (iw) W[++nw] = w }
     END {
       for (k = 2; k <= nw; k++) if (W[k - 1] == "pr" && W[k] == "create") break
-      if (W[k + 1] != "--head") { print "FORM"; exit }
+      if (W[2] != "pr" || W[k + 1] != "--head") { print "FORM"; exit }
       for (i = k + 3; i <= nw; i++) {
         x = W[i]
-        if (x == "--head" || x ~ /^--head=/ || (x ~ /^-[^-]/ && index(x, "H"))) { print "FORM"; exit }
+        if (x == "--head" || x ~ /^--head=/ || x ~ /^--(repo$|repo=|hostname)/ || (x ~ /^-[^-]/ && x ~ /[HR]/)) { print "FORM"; exit }
       }
       b = W[k + 2]
       if (b == "" || b ~ /^-/ || b ~ "[^A-Za-z0-9._/-]") print "NAME"; else print "HEAD " b
@@ -411,7 +412,7 @@ pr_create_check() {
 # gh_segment_ok MASKED RAW -> 0 only for "gh pr|issue <sub>" with <sub> in GH_ALLOW
 # (merge without -d and --admin, close without -d). `pr create` also needs a verify pass record and no FAIL review
 # for the head's tree (pr_create_check, last: a command denied for any other reason gets the generic reason). Global flags -R/--repo/--hostname (and --x=y) may precede
-# the group. Everything up to and including the subcommand is read from the
+# the group (`pr create` refuses them in pr_create_check). Everything up to and including the subcommand is read from the
 # MASKED segment and must be plain unquoted tokens, so quoting cannot make this
 # parser disagree with gh. --body-file/-F values must be plain paths under
 # .harness/ or docs/. Flag checks on the rest of the segment use the raw text
