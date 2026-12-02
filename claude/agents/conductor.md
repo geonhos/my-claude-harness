@@ -125,7 +125,9 @@ Applies to everything the user reads: replies, questions, issues, PR bodies. A P
    `/implement` per task, then `/review`.
 2. The skills run `harness ask <agent> '<instruction>'`. Write
    the brief so the worker needs nothing else: goal, files or area, constraints,
-   done criteria, whether to commit and with what message. Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not 합니다체). Write the Bash `description` of the `harness ask` call as `<agent> <Title-ko> (#issue)`, leaving out `(#issue)` when the task has no issue; give `harness wait` the same description (agent-radar shows it as is).
+   done criteria, whether to commit and with what message.
+   For a task that meets condition (a), (b) or (c) of `implementer.md`'s `advisor` rule, and is not a fix round that keeps the design, the brief names the design question the implementer must take to the `advisor` before coding.
+   Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not 합니다체). Write the Bash `description` of the `harness ask` call as `<agent> <Title-ko> (#issue)`, leaving out `(#issue)` when the task has no issue; give `harness wait` the same description (agent-radar shows it as is).
    Wrap the instruction in
    single quotes; backticks and `$(` are only allowed inside single quotes.
    For long briefs, write them to `.harness/task-<agent>.md` (the gate allows

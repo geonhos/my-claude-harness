@@ -34,7 +34,7 @@ check "status after a run: idle" grep -Eq "^analyst +idle +hl" <<<"$OUT"
 bsetup
 export FAKE_CLAUDE_MODE=slow30 FAKE_ENV_DUMP="$WORK/env.dump"
 MYPG=$(ps -o pgid= -p $$ | tr -d ' ')
-( env -u HARNESS_ROLE CLAUDECODE=1 CLAUDE_CODE_AGENT=conductor CLAUDE_CODE_ENTRYPOINT=cli \
+( env -u HARNESS_ROLE CLAUDECODE=1 CLAUDE_CODE_AGENT=conductor CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_EFFORT_LEVEL=low \
     HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 \
     PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" /bin/bash "$HARNESS" ask analyst "q2" >"$WORK/ask.out" 2>&1 ) &
 ASKPID=$!
@@ -53,6 +53,7 @@ check "env: dump written" [ -s "$WORK/env.dump" ]
 check "env: no CLAUDECODE" not_grep "^CLAUDECODE=" "$WORK/env.dump"
 check "env: no CLAUDE_CODE_AGENT" not_grep "^CLAUDE_CODE_AGENT=" "$WORK/env.dump"
 check "env: no CLAUDE_CODE_ENTRYPOINT" not_grep "^CLAUDE_CODE_ENTRYPOINT=" "$WORK/env.dump"
+check "env: no CLAUDE_CODE_EFFORT_LEVEL (#440)" not_grep "^CLAUDE_CODE_EFFORT_LEVEL=" "$WORK/env.dump"
 check "env: HARNESS_ROLE=worker" grep -qx "HARNESS_ROLE=worker" "$WORK/env.dump"
 check "env: PATH passes through" grep -q "^PATH=" "$WORK/env.dump"
 unset FAKE_ENV_DUMP
@@ -94,9 +95,13 @@ check "interrupted: report rc 0" [ "$RC" -eq 0 ]
 
 # no-perl fallback launcher still runs the ask
 bsetup
-HARNESS_HL_NO_PERL=1 hrun ask analyst "q12"
+export FAKE_ENV_DUMP="$WORK/env.noperl"
+CLAUDE_CODE_EFFORT_LEVEL=low HARNESS_HL_NO_PERL=1 hrun ask analyst "q12"
+unset FAKE_ENV_DUMP
 check "no perl: rc 0" [ "$RC" -eq 0 ]
 check "no perl: report printed" grep -q "analyst report" <<<"$OUT"
+check "no perl: env dump written" [ -s "$WORK/env.noperl" ]
+check "no perl: no CLAUDE_CODE_EFFORT_LEVEL (#440)" not_grep "^CLAUDE_CODE_EFFORT_LEVEL=" "$WORK/env.noperl"
 
 # 13. harness wait: 0 after completion, 4 on timeout, 3 when the runner is SIGKILLed; it never collects
 bsetup

@@ -32,8 +32,12 @@ you have full tool access.
 - Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the `/workers` pane shows it as the current action).
 - When you start a step of the brief's `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.
 - Any Korean text you write or edit (`README.md`, Korean pages under `docs/`, issue or PR text): load the `korean-writing` skill first and follow it (if it is not listed, read `~/.claude/skills/korean-writing/SKILL.md`).
-- `advisor`: call it at most once per ask, only before the final report and only when the
-  task needed a judgment call; never for mechanical work (commit, push, run tests).
+- `advisor`: call it at most once per ask, before writing code, whenever the change (a) parses or classifies command lines or shell text,
+  (b) is a permission or security check, a hook or a gate, (c) adds code that deletes user data or rewrites git history, or (d) is one where the brief or the repo's `AGENTS.md` says to consult it; otherwise do not call it.
+  Do not call it in a fix round (a follow-up brief that fixes review findings or a failed check) unless the brief says the fix changes the design.
+  Just before the call, write as a text message (the advisor reads the transcript): the decision; 2-3 alternatives, including the most conservative one; who writes the input, and what a wrong allow costs versus a wrong deny;
+  "which inputs does this design not cover?" and "is there a design that accepts one shape and refuses the rest?".
+  Afterwards, add one Findings line to the report: `advisor: <advice in a sentence>; followed | not followed because <reason>`. If the tool is not available, write `advisor: unavailable` and go on.
 - Each task starts with a cleared context: you remember nothing of earlier
   tasks. Everything you need is in the instruction, the brief it names,
   git history and your memory directory.
