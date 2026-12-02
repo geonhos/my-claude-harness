@@ -8,9 +8,10 @@
 # ask-id. A human follows a run in the harness-workers band or with `harness status`.
 
 # env a background run must not inherit: the conductor's Claude identity (a denylist, not
-# env -i: API keys, CLAUDE_CONFIG_DIR, proxies, PATH, HOME and TMPDIR pass through)
+# env -i: API keys, CLAUDE_CONFIG_DIR, proxies, PATH, HOME and TMPDIR pass through).
+# CLAUDE_CODE_EFFORT_LEVEL would override harness-run's role default --effort (#440)
 HL_ENV_STRIP="-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_AGENT -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_CHILD_SESSION"
-HL_ENV_STRIP="$HL_ENV_STRIP -u CLAUDE_CODE_SESSION_ATTENDED -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_PID -u CLAUDE_EFFORT -u CLAUDE_CODE_EXECPATH"
+HL_ENV_STRIP="$HL_ENV_STRIP -u CLAUDE_CODE_SESSION_ATTENDED -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_PID -u CLAUDE_EFFORT -u CLAUDE_CODE_EXECPATH -u CLAUDE_CODE_EFFORT_LEVEL"
 
 # hl_alive <role> — a harness-run for the role is running (pid file, live harness-run process). The pid
 # file must name the current ask (.current): a pid left by an earlier ask may be reused by another harness-run.

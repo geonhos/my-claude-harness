@@ -28,7 +28,7 @@ flowchart LR
 
 ## 2. harness ask 수명
 
-`harness ask`는 지시 파일과 `.current`, `.run`을 쓰고 `harness-run`을 `perl setsid + nohup`으로 띄운 뒤 `asks/<role>.exit.json`을 기다려 리포트와 검증 상태를 수집한다(그림 1의 흐름).
+`harness ask`는 지시 파일과 `.current`, `.run`을 쓰고 `harness-run`을 `perl setsid + nohup`으로 띄운 뒤 `asks/<role>.exit.json`을 기다려 리포트와 검증 상태를 수집한다(그림 1의 흐름). `harness-run`은 reviewer와 implementer를 `--effort high`로 띄우고, analyst에는 effort를 지정하지 않는다. 워커 환경에서는 `CLAUDE_CODE_EFFORT_LEVEL`을 제거한다. 이 변수가 `--effort`보다 우선하기 때문이다.
 
 마감 시간이 지나도 run을 죽이지 않는다(`--timeout`은 대기 시간이다). 대기가 끝났는데 run이 살아 있으면 exit 4이고, 나중에 `harness report <role>`로 수집한다. conductor가 재시작되면 `harness wait <role>`이 이어서 기다린다. 원본 스트림 `.harness/log/*.jsonl`은 게이트가 conductor의 읽기를 막는다.
 

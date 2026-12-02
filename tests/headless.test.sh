@@ -102,6 +102,22 @@ hrun ask analyst "a" --keep
 check "keep w/o session: note" grep -q "no previous session" <<<"$OUT"
 check "keep w/o session: fresh" not_logged "--resume"
 
+# 7b. role default effort (#440): reviewer and implementer run at high, analyst at the model default
+for r in reviewer implementer; do
+  hsetup
+  export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# r\nstatus: done\nVERDICT: PASS\n' > $WORK/.harness/reports/$r.md"
+  hrun ask "$r" "a"
+  check "effort: $r run carries --effort high" logged "--effort high"
+  : > "$FAKE_LOG"
+  hrun ask "$r" "b" --keep
+  check "effort: $r --keep resumes" logged "--resume "
+  check "effort: $r --keep carries --effort high" logged "--effort high"
+done
+hsetup
+hrun ask analyst "a"
+check "effort: analyst ran" logged "--agent analyst"
+check "effort: analyst carries no --effort" not_logged "--effort"
+
 # 9. watchdog
 hsetup; export FAKE_CLAUDE_MODE=hang HARNESS_HL_MAX_S=1
 hrun ask analyst "q" --timeout 30000

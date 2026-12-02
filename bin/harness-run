@@ -69,10 +69,14 @@ trap on_signal TERM INT HUP
 # nested asks or lane/close operations: a deny beats the allow rule `harness init` writes to the same
 # settings.local.json the worker loads. `harness status/report/metrics/wiki-lint` stay allowed.
 disallowed='AskUserQuestion,Bash(harness ask *),Bash(harness -C *),Bash(harness lane *),Bash(harness close *)'
+# role default effort (#440): reviewer and implementer run at high, other roles at the model default.
+# A flag, not agent frontmatter: `effort:` there is ignored under `claude -p --agent`.
+effort=""
+case "$role" in reviewer|implementer) effort=high ;; esac
 (
   trap '' TTOU TTIN
   { claude -p --agent "$role" --output-format stream-json --verbose --include-hook-events \
-      --disallowedTools="$disallowed" --permission-mode auto --permission-prompts none ${resume:+--resume "$resume"} < "$prompt" 2> "$errf"
+      --disallowedTools="$disallowed" --permission-mode auto --permission-prompts none ${effort:+--effort "$effort"} ${resume:+--resume "$resume"} < "$prompt" 2> "$errf"
     echo $? > "$rcf"; } \
   | awk -v raw="$raw" -v ti="$tinit" -v sf="$sessf" -v hrid="$role:$id" '
       { print > raw; fflush(raw) }
