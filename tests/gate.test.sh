@@ -965,6 +965,22 @@ for c in 'gh pr view 1' 'gh pr list' 'gh pr checks 1' 'gh pr comment 1 --body-fi
   prexp allow "$c" "" "" "unaffected: $c"
 done
 rm -f "$VF"
+# no gate run may execute text from its own messages (a backtick in a double-quoted MSG_* did): stderr, help text,
+# no stray file when cwd holds a file named `branch`, and a static check. A stub gh keeps a regression harmless.
+MSGD=$GATE_HOME/msg; MSGC=$CHK/msgcwd   # inside the fixture repo: outside a harness root the gate exits before it reads MSG_*
+mkdir -p "$MSGC" "$MSGD/bin"; : > "$MSGC/branch"
+printf '#!/bin/sh\nexit 0\n' > "$MSGD/bin/gh"; chmod +x "$MSGD/bin/gh"
+for c in 'git status' 'make build'; do
+  printf '%s' "$(bcmd "$c")" | (cd "$CHK" && PATH="$MSGD/bin:$PRPATH" HARNESS_ROLE=conductor /bin/bash "$GATE" >/dev/null 2>"$MSGD/err")
+  if grep -qE 'No such file|command not found' "$MSGD/err"; then fail=$((fail + 1)); echo "FAIL [stderr: $c]: $(cat "$MSGD/err")"; else pass=$((pass + 1)); fi
+done
+prreason_has 'gh pr create --head <branch>' 'make build' "$CHK" "$MSGD/bin:$PRPATH" "help text: keeps the literal PR command"
+prdec 'make build' "$MSGC" "$MSGD/bin:$PRPATH" >/dev/null
+if [ -e "$MSGC/..." ]; then fail=$((fail + 1)); echo "FAIL [stray file]: the gate created '...' in cwd"; else pass=$((pass + 1)); fi
+# static: no unescaped backtick or $( inside a double-quoted MSG_*= assignment
+if grep -E '^MSG_[A-Z_]*="' "$GATE" | sed 's/\\.//g' | grep -qE '`|\$\('; then fail=$((fail + 1)); echo "FAIL [static]: command substitution in a double-quoted MSG_*"; else pass=$((pass + 1)); fi
+rm -rf "$MSGC"
+
 # broken records: deny pr create only
 mkdir -p "$CHK/.git/harness/verify.passes.d"; mv "$CHK/.git/harness/verify.passes" "$CHK/.git/harness/verify.passes.bak"; mkdir "$CHK/.git/harness/verify.passes"
 prexp deny "$PRC" "" "" "broken: verify.passes is a directory"
