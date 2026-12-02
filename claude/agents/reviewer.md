@@ -62,7 +62,7 @@ reviewed: <full 40-char sha of the head commit you reviewed: the branch or range
 - [Major] file:line — ...
 - (or "no findings")
 ## Minor
-- file:line — ... (the conductor has them fixed in the same PR; never FAIL for these)
+- file:line — ... (the conductor has them fixed in the same PR, or files them after the Minor round; never FAIL for these)
 ## Style
 Style: <n> items
 - file:line "short quote" — what is wrong (at most 10 bullets; omit the section when there are none)

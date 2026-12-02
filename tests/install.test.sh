@@ -403,7 +403,9 @@ says() { grep -qF -- "$2" <<<"$(joined "$1")"; }
 C=claude/agents/conductor.md R=claude/skills/review/SKILL.md
 for f in "$C" "$R"; do
   check "$f: Minor and Style fixed once in the same PR (#441)" says "$f" 'send the reviewer'"'"'s Minor and `Style` items together, once, to the implementer (`--keep`)'
-  check "$f: delta re-review only on code or test changes (#441)" says "$f" 'e-review (delta: the fix commits only) only when that fix changes code or tests'
+  check "$f: delta re-review on code, test, prompt or skill changes (#441)" says "$f" 'e-review (delta: the fix commits only) only when that fix changes code, tests, or an agent prompt or skill (`claude/agents/`, `claude/skills/`, `AGENTS.md`)'
+  check "$f: FAIL round carries Minor and Style (#441)" says "$f" 'Minor and `Style` items in the same fix brief'
+  check "$f: later passing review's Style sent once, no review (#441)" says "$f" '`Style` items go once more to the implementer, with no further review'
   check "$f: one Minor round per PR (#441)" says "$f" 'One Minor round per PR'
   check "$f: left-over Minors become one follow-up issue (#441)" says "$f" 'become one `follow-up` issue'
   check "$f: same class twice, /analyze another design (#441)" says "$f" 'finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval'
@@ -415,14 +417,25 @@ for f in "$C" "$R" claude/agents/reviewer.md; do
   check "$f: no per-review-round issue (#441)" bash -c '! grep -qF "per review round" "$1"' _ "$REPO/$f"
 done
 check "AGENTS.md: Minor and Style fixed in the same PR (#441)" says AGENTS.md 'Review Minor and Style items are fixed in the same PR'
-check "conductor: follow-up only for what a PR cannot absorb (#441)" says "$C" '`follow-up` is only for what a PR cannot absorb: flake records, out-of-scope bugs, reminders and the Minors left after the Minor round'
+check "conductor: follow-up list includes items waiting for the user (#441)" says "$C" '`follow-up` is for a harness-found item the PR cannot absorb: flake records, out-of-scope bugs, reminders, the Minors left after the Minor round, and items that wait for the user (a deferred decision, a needed user action)'
+for f in AGENTS.md claude/templates/agents-rules.md; do
+  check "$f: follow-up list (#441)" says "$f" 'becomes an issue labelled `follow-up`, at once: flake records, out-of-scope bugs, reminders, Minors left after that round, and items that wait for the user (a deferred decision, a needed user action)'
+done
+check "conductor: needs-user set on create with --label (#441)" says "$C" 'on create: `--label follow-up --label needs-user`'
+check "conductor: needs-user added to an existing issue with edit (#441)" says "$C" '`gh issue edit <n> --add-label needs-user`'
+check "review skill: needs-user set on create with --label (#441)" says "$R" 'plus `--label needs-user`'
+check "conductor: 14-day close skips needs-user (#441)" says "$C" 'for 14 days as not planned, one-line reason; never one that carries `needs-user`'
+check "conductor: exit 5 names /analyze after two same-class FAILs (#441)" says "$C" '(after two same-class FAILs, `/analyze` comes first)'
 check "conductor: user reads needs-user issues (#441)" says "$C" 'The user reads `gh issue list --label needs-user`'
 check "conductor: needs-user removed after the user acted (#441)" says "$C" '`gh issue edit <n> --remove-label needs-user`'
 check "conductor: ask list names the other design's plan and a plan change (#441)" says "$C" 'the plan for another design after two same-class FAILs, a finding whose fix changes the approved plan'
 check "review skill: otherwise ask only on a plan change (#441)" says "$R" 'Otherwise ask the user (`AskUserQuestion`) only when fixing a finding needs a change to the approved plan'
 check "review skill: brief lists earlier rounds' findings (#441)" says "$R" '**Earlier rounds**'
 check "reviewer: same class as an earlier round is reported (#441)" says claude/agents/reviewer.md 'is of the same class as one of them (what is wrong, not `file:line`), say so in the report, and say whether a design exists in which that class cannot occur'
-check "README: Minor and Style fixed in the same PR (#441)" grep -qF 'Minor와 Style 항목을 implementer에게 한 번 함께 보내' "$REPO/README.md"
+check "README: Minor and Style fixed in the same PR (#441)" grep -qF 'conductor가 두 항목을 implementer에게 한 번 함께 보냅니다' "$REPO/README.md"
+check "README: same class twice, another design (#441)" grep -qF '두 번 FAIL할 수 있습니다. 그러면 conductor는 같은 설계 안의 수정을 더 보내지 않습니다. 먼저 `/analyze`로 그 종류의 결함이 생기지 않는 설계를 찾습니다.' "$REPO/README.md"
+check "README: re-review on prompt or skill changes too (#441)" grep -qF 'agent 프롬프트나 스킬(`claude/agents/`, `claude/skills/`, `AGENTS.md`)을 바꿀 때만' "$REPO/README.md"
+check "0023: re-review on prompt or skill changes too (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'only when that fix changes code, tests, or an agent prompt or skill'
 check "README: needs-user label (#441)" grep -qF 'gh issue list --label needs-user' "$REPO/README.md"
 check "reviewer: Style never affects the VERDICT" grep -qF 'and never affect the VERDICT' "$REPO/claude/agents/reviewer.md"
 check "reviewer: Style bullets do not count toward the line limit" grep -qF 'Style bullets do not count toward the report'"'"'s line limit' "$REPO/claude/agents/reviewer.md"
