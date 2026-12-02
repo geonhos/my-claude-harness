@@ -47,7 +47,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌린다
   - 다음 중 하나면 `harness-run`은 implementer를 시작하지 않는다. `harness ask`는 `implementer's claude did not start` 아래에 사유 한 줄을 내고 exit 1로 끝난다.
     - `GIT_CONFIG_COUNT`가 숫자가 아니다.
     - `git-hooks/pre-push`가 없거나 실행할 수 없다.
-    - `git-hooks/`가 harness checkout의 HEAD와 다르다(수정, 삭제, untracked 파일, ignore된 파일). harness 디렉터리에 `.git`이 없으면 이 비교는 건너뛴다.
+    - `git-hooks/`가 harness checkout의 HEAD와 다르다(수정, 삭제, untracked 파일, ignore된 파일). `harness-run`은 `git-hooks/` 바로 아래의 dotfile(이름이 `.`으로 시작하는 파일)을 이 비교에서 뺀다. git은 `.`으로 시작하는 훅을 실행하지 않고, Finder는 `.DS_Store`를 만든다. harness 디렉터리에 `.git`이 없으면 `harness-run`은 이 비교를 건너뛴다.
     - HEAD와 비교하는 git 명령이 실패한다.
   - git은 push할 때 `git-hooks/pre-push`를 실행한다. `harness-verify prepush`는 git이 stdin으로 준 ref마다 `<sha>^{tree}`에 현재 설정의 pass 기록이 있는지 본다. tag, `--all`, `--tags`도 기록이 있어야 한다.
   - 기록은 `run all`이나 `stop`이 통과할 때 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄로 남는다. worktree는 이 파일 하나를 함께 쓰고, 이 파일은 커밋하지 않는다.
@@ -59,10 +59,10 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌린다
   - 다음은 훅을 거치지 않는다. `git -c core.hooksPath=…`, `GIT_CONFIG_COUNT=0`, `env -u`나 `env -i`, `GIT_CONFIG_PARAMETERS`, `git send-pack`, GitHub API 쓰기, git이 아닌 push 도구, git 2.31 미만.
   - 스크립트나 alias 파일에 적은 `--no-verify`는 `pushguard`가 보지 못한다.
   - Bash 명령 하나 안에서 조립한 `--no-verify`(`f=--no; git push $f-verify`, `"--no-""verify"`)는 `pushguard`가 거부하지 않는다.
-  - verify 설정이 gitignore된 `.harness/verify.local.json`에만 있는 저장소를 clone하면, clone에는 설정이 없다. 미설정 저장소로 보고 clone의 push를 허용한다.
-  - `git-hooks/`에 링크가 없는 훅 이름(git이 나중에 추가하는 이름, git-p4의 `p4-*` 훅)은 implementer 환경에서 저장소의 훅으로 넘어가지 않는다.
+  - verify 설정이 gitignore된 `.harness/verify.local.json`에만 있는 저장소를 clone하면, clone에는 설정이 없다. `harness-verify prepush`는 clone을 미설정 저장소로 보고 push를 허용한다.
+  - `git-hooks/`에 링크가 없는 훅 이름은 implementer 환경에서 저장소의 훅으로 넘어가지 않는다. git이 나중에 추가하는 이름과 git-p4의 `p4-*` 훅이 여기에 든다.
   - `jq`가 없으면 두 검사 모두 허용한다.
-  - implementer 환경에서 `git rev-parse --git-path hooks`는 harness의 `git-hooks`를 가리킨다. 이 경로에 훅을 설치하는 도구는 저장소가 아니라 harness checkout의 파일을 덮어쓸 수 있다. 이미 도는 run은 이 변경을 알아채지 못하고, 다음 implementer 시작이 거부된다.
+  - implementer 환경에서 `git rev-parse --git-path hooks`는 harness의 `git-hooks`를 가리킨다. 이 경로에 훅을 설치하는 도구는 저장소가 아니라 harness checkout의 파일을 덮어쓸 수 있다. 이미 도는 run은 이 변경을 알아채지 못하고, `harness-run`이 다음 implementer 시작을 거부한다.
 - reviewer는 `harness-verify run all --base <ref>`를 돌린다(`<ref>`는 merge-base main, 없으면 master). 리포트에는 `reviewed: <전체 sha>` 줄을 적고, 마지막 줄에 `VERDICT: PASS|FAIL`을 적는다.
   - 두 줄이 모두 있으면 `finish_report`가 `review.verdicts`에 한 줄을 붙인다. 파일은 `<git-common-dir>/harness/review.verdicts`이고 커밋하지 않는다.
   - 줄의 형식은 `<sha의 tree> PASS|FAIL <epoch> <ask-id>`다.

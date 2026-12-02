@@ -149,3 +149,4 @@
 - 2026-12-02 · implementer · #324 · decisions/0010: review.verdicts joins the common-dir exception (stage 3); no troubleshooting page affected
 - 2026-12-02 · implementer · #435 · decisions/0022: push check moved from command-text pushgate to a git pre-push hook; no troubleshooting page affected
 - 2026-12-02 · implementer · #435 · decisions/0022: implementer start refused when git-hooks/ is missing or differs from HEAD; three limits added; no troubleshooting page affected
+- 2026-12-02 · implementer · #435 · decisions/0022: the HEAD comparison skips dotfiles directly in git-hooks/ and a failing comparison also refuses the start; no troubleshooting page affected

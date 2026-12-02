@@ -85,12 +85,13 @@ if [ "$role" = implementer ]; then
   [ -x "$hooks/pre-push" ] || refuse_start "$hooks/pre-push is missing or not executable"
   # A tool an earlier worker ran (a hook installer such as lefthook or husky) can rename or rewrite files
   # in git-hooks/ and leave pre-push executable, so the directory must equal this checkout's HEAD, ignored
-  # files included. A harness directory that is not a git checkout (no .git) has nothing to compare with:
-  # the check is skipped there.
+  # files included. Dotfiles directly in git-hooks/ are left out (git runs no hook named .*, and Finder
+  # writes .DS_Store). A harness directory that is not a git checkout (no .git) has nothing to compare
+  # with: the check is skipped there.
   if [ -e "$repo/.git" ]; then
     changed=$(git_here diff --name-only HEAD -- git-hooks) && new=$(git_here ls-files --others -- git-hooks) \
       || refuse_start "cannot compare git-hooks/ in $repo with its HEAD"
-    changed=$(printf '%s\n%s\n' "$changed" "$new" | sed '/^$/d')
+    changed=$(printf '%s\n%s\n' "$changed" "$new" | sed -e '/^$/d' -e '\#^git-hooks/\.[^/]*$#d')
     if [ -n "$changed" ]; then
       more=$(($(printf '%s\n' "$changed" | wc -l) - 1))
       [ "$more" = 0 ] && more="" || more=" and $more more"

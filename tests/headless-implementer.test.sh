@@ -333,6 +333,19 @@ isetup; hcopy; mkdir -p "$HC/.git/info"; echo 'git-hooks/p4-changelist' >> "$HC/
 refused "start check: ignored untracked file" "differs from HEAD at git-hooks/p4-changelist "
 isetup; hcopy; rm "$HC/git-hooks/pre-commit"; : > "$HC/git-hooks/extra"; crun
 refused "start check: removed link and a new file" "differs from HEAD at git-hooks/pre-commit and 1 more "
+# only git-hooks/ is compared: the installed checkout has ignored files elsewhere at all times (.harness/)
+isetup; hcopy; mkdir -p "$HC/.git/info" "$HC/docs" "$HC/.harness"; echo '.harness/' >> "$HC/.git/info/exclude"
+: > "$HC/docs/x"; : > "$HC/.harness/x"; echo '# changed' >> "$HC/lib/harness-headless.sh"; crun
+started "start check: untracked, ignored and modified files outside git-hooks/"
+# dotfiles directly in git-hooks/ are left out: git runs no hook named .*, and Finder writes .DS_Store
+isetup; hcopy; : > "$HC/git-hooks/.DS_Store"; crun
+started "start check: untracked .DS_Store"
+isetup; hcopy; mkdir -p "$HC/.git/info"; echo '.DS_Store' >> "$HC/.git/info/exclude"; : > "$HC/git-hooks/.DS_Store"; crun
+started "start check: ignored .DS_Store"
+isetup; hcopy; : > "$HC/git-hooks/.DS_Store"; : > "$HC/git-hooks/extra"; crun
+refused "start check: .DS_Store beside a new file" "differs from HEAD at git-hooks/extra ("
+isetup; hcopy; mkdir "$HC/git-hooks/.d"; : > "$HC/git-hooks/.d/x"; crun
+refused "start check: a file in a dot directory" "differs from HEAD at git-hooks/.d/x ("
 isetup; hcopy nocommit; crun
 refused "start check: HEAD cannot be compared" "cannot compare git-hooks/"
 isetup; hcopy nogit; : > "$HC/git-hooks/extra"; crun
