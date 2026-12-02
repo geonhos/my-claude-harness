@@ -4,6 +4,8 @@ set -u
 . "$(dirname "$0")/harness-lib.sh"
 VERIFY="$HERE/../bin/harness-verify"
 ROOT=$(mktemp -d)
+# an implementer run exports the git hooks and the ask root (bin/harness-run): this suite sets its own
+unset ${!GIT_CONFIG_@} HARNESS_VERIFY_ROOT
 trap 'rm -rf "$ROOT"' EXIT
 N=0
 
@@ -661,92 +663,331 @@ rg_setup; printf 'do it, do not use [no-report] here\n[no-report]x is not it\nsa
 hvin "$(stopjson)" stop
 check "report gate: instruction mentioning [no-report] mid-sentence blocks" reason_grep -q 'reports/implementer.md'
 
-# --- pass records, push gate, Stop reuse (#324 stage 2) -----------------------------
-pgjson() { jq -n -c --arg c "$R" --arg cmd "$1" '{hook_event_name:"PreToolUse",agent_type:"implementer",cwd:$c,tool_name:"Bash",tool_input:{command:$cmd}}'; }
-pg() { hvin "$(pgjson "$1")" pushgate; }
-denied() { printf '%s' "$OUT" | grep -q '"permissionDecision":"deny"'; }
-not_denied() { ! denied; }
+# --- pass records, pre-push hook, Stop reuse (#324 stage 2, #435) --------------------
 pgrepo() { newrepo; lcfg '{"lint":"true","test":"echo t >> .harness/count"}'; ( cd "$R" && git checkout -q -b feat/x ); }
 passes() { cat "$R/.git/harness/verify.passes" 2>/dev/null; }
 count() { wc -l < "$R/.harness/count" 2>/dev/null | tr -d ' '; }
 
 pgrepo
-pg 'git push origin feat/x'
-check "pushgate: no record denies" denied
-check "pushgate: deny reason names harness-verify run" bash -c 'printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -qF "run \`harness-verify run\` first (records a pass for this tree)"' _ "$OUT"
-check "pushgate: deny is exit 0 JSON" [ "$RC" -eq 0 ]
 hv run
 check "run all passes" [ "$RC" -eq 0 ]
 check "run records one line: tree cfg epoch ask-id" bash -c '[ "$(wc -l < "$1" | tr -d " ")" = 1 ] && awk "NF==4 && \$1 ~ /^[0-9a-f]{40}\$/ && \$2 ~ /^[0-9]+\$/ && \$3 ~ /^[0-9]+\$/ && \$4 == \"-\"" "$1" | grep -q .' _ "$R/.git/harness/verify.passes"
 check "records file is not in the work tree" bash -c '[ -z "$(cd "$1" && git status --porcelain --ignored | grep -F harness/verify.passes)" ]' _ "$R"
-pg 'git push origin feat/x'
-check "pushgate: recorded tree allowed" not_denied
-check "pushgate: recorded tree allowed silently" [ -z "$OUT" ]
-pg 'git push'
-check "pushgate: default HEAD allowed after run" not_denied
-pg 'git status'
-check "pushgate: non-push command ignored" not_denied
-pg 'cd sub && git -c push.default=simple push origin feat/x'
-check "pushgate: -c option and chained command parsed" not_denied
-# dirty tree but HEAD tree recorded: the pushed tree is HEAD's
-echo dirty > "$R/dirty.txt"
-pg 'git push origin feat/x'
-check "pushgate: dirty tree, HEAD tree recorded: allowed" not_denied
-# an edit committed after the run
-( cd "$R" && echo more > more.txt && git add more.txt && git -c core.hooksPath=/dev/null commit -q -m more )
-pg 'git push origin feat/x'
-check "pushgate: edit + commit after the run denied" denied
-pg 'git push'
-check "pushgate: HEAD after the commit denied" denied
-# another branch: feat/x still recorded? no: feat/x moved. A branch that stayed on the recorded tree resolves by name
-( cd "$R" && git branch -q old HEAD~1 && mkdir -p sub )
-pg 'git push origin old'
-check "pushgate: branch on the recorded tree allowed though HEAD is not" not_denied
-pg 'git -C sub push origin old'
-check "pushgate: git -C sub push origin old resolves old" not_denied
-pg 'git -C sub push origin feat/x'
-check "pushgate: git -C sub push origin feat/x denied (HEAD tree unrecorded)" denied
-pg 'git push origin old:refs/heads/other'
-check "pushgate: src:dst resolves src" not_denied
-pg 'git push origin feat/x:refs/heads/other'
-check "pushgate: src:dst with unrecorded src denied" denied
-pg 'git push origin --delete old'
-check "pushgate: --delete allowed" not_denied
-pg 'git push origin :old'
-check "pushgate: :dst allowed" not_denied
-pg 'git push origin --tags'
-check "pushgate: --tags alone allowed" not_denied
-# config change invalidates records
+
+# The git hooks of this checkout, reached the way bin/harness-run reaches them for the implementer.
+HREPO=$(cd "$HERE/.." && pwd -P)
+HOOKS="$HREPO/git-hooks"
+# pprepo -> pgrepo plus a bare remote "$R.git" as origin
+pprepo() { pgrepo; git init -q --bare "$R.git"; ( cd "$R" && git remote add origin "$R.git" ); }
+# capped SECS CMD... -> CMD in its own process group, all of it killed after SECS (exit 124): a hook that
+# execs itself for ever fails instead of hanging the suite (bash cancels a plain `alarm`)
+capped() {
+  perl -e '$s = shift; $p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+    $SIG{ALRM} = sub { kill "KILL", -$p; exit 124 }; alarm $s; waitpid $p, 0;
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
+}
+# sh_in CMD -> runs CMD in $R (or $D) under the implementer env; sets OUT (stdout+stderr), RC.
+sh_in() {
+  OUT=$(cd "${D:-$R}" && capped 60 env PATH="$HERE/../bin:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$HOOKS" \
+    HARNESS_VERIFY_ROOT="${VROOT-$R}" /bin/bash -c "$1" 2>&1 </dev/null)
+  RC=$?
+}
+# plain CMD -> the same without the env (the user's own shell)
+plain() { OUT=$(cd "$R" && /bin/bash -c "$1" 2>&1 </dev/null); RC=$?; }
+rref() { git -C "$R.git" rev-parse -q --verify "$1" 2>/dev/null; }
+lref() { git -C "$R" rev-parse -q --verify "$1" 2>/dev/null; }
+absent() { ! rref "$1" >/dev/null; }
+said() { printf '%s' "$OUT" | grep -qF -- "$1"; }
+unsaid() { ! said "$1"; }
+refused() { [ "$RC" -ne 0 ] && said "harness: push refused:"; }
+commit_file() { ( cd "$R" && echo "$1" > "$1" && git add "$1" && git -c core.hooksPath=/dev/null commit -q -m "$1" ); }
+# repohook FILE EXIT -> a repo hook that appends its argv and stdin to "$R/.git/hook.log"
+repohook() {
+  mkdir -p "${1%/*}"
+  printf '#!/bin/sh\necho "argv: $*" >> "%s/.git/hook.log"\ncat >> "%s/.git/hook.log"\nexit %s\n' "$R" "$R" "$2" > "$1"
+  chmod +x "$1"
+}
+hooklog() { cat "$R/.git/hook.log" 2>/dev/null; }
+# loglines PATTERN -> number of matching lines in the repo hook's log
+loglines() { hooklog | grep -c -- "$1"; }
+
+RUNFIRST='has no recorded pass for the current lint/test config. Run `harness-verify run` in this folder, then push again.'
+DIFFERS='the working tree differs from HEAD (uncommitted or untracked files), so `harness-verify run` records another tree. Commit them, or `git stash -u`, run `harness-verify run`, push, then `git stash pop`.'
+OTHERREF='is not the checked-out tree and has no recorded pass. Check it out and run `harness-verify run` there, or push only the current branch.'
+INTERNAL='harness: push refused: the pre-push check failed'
+
+pprepo
+sh_in 'git push -u origin feat/x'
+check "pre-push: no record refused" refused
+check "pre-push: no record leaves the remote unchanged" absent refs/heads/feat/x
+check "pre-push: run-first reason" said "$RUNFIRST"
+check "pre-push: reason names the ref and tree" said "refs/heads/feat/x (tree $(lref 'HEAD^{tree}' | cut -c1-7))"
+hv run
+sh_in 'git push -u origin feat/x'
+check "pre-push: recorded tree accepted" [ "$RC" -eq 0 ]
+check "pre-push: recorded tree reaches the remote" [ "$(rref refs/heads/feat/x)" = "$(lref HEAD)" ]
+check "pre-push: accepted push says nothing from the harness" unsaid 'harness:'
+sh_in 'git push origin feat/x'
+check "pre-push: no-op push allowed" [ "$RC" -eq 0 ]
+commit_file more
+sh_in 'git push origin feat/x'
+check "pre-push: commit after the run refused" refused
+check "pre-push: commit after the run: run-first reason" said "$RUNFIRST"
+check "pre-push: commit after the run: remote unchanged" [ "$(rref refs/heads/feat/x)" = "$(lref HEAD~1)" ]
+sh_in 'git push'
+check "pre-push: bare git push of the unrecorded commit refused" refused
+
+# a ref that is not the checked-out tree
+( cd "$R" && git branch -q old HEAD~1 && git branch -q side )
+( cd "$R" && git checkout -q old )
+sh_in 'git push origin side'
+check "pre-push: another branch without a record refused" refused
+check "pre-push: other-ref reason" said "$OTHERREF"
+check "pre-push: other-ref reason has no run-first text" unsaid "$RUNFIRST"
+check "pre-push: other branch not on the remote" absent refs/heads/side
+sh_in "git push origin $(lref side):refs/heads/bysha"
+check "pre-push: unrecorded commit by sha refused, other-ref reason" said "$OTHERREF"
+check "pre-push: unrecorded commit by sha not on the remote" absent refs/heads/bysha
+( cd "$R" && git checkout -q feat/x )
+sh_in 'git push origin old'
+check "pre-push: recorded branch that is not checked out accepted" [ "$RC" -eq 0 ]
+sh_in 'git push origin old:refs/heads/renamed'
+check "pre-push: src:dst checks the source" [ "$RC" -eq 0 ]
+# several unrecorded refs: one message
+sh_in 'git push origin feat/x side'
+check "pre-push: several unrecorded refs: one message" [ "$(printf '%s' "$OUT" | grep -c 'harness:')" = 1 ]
+check "pre-push: several unrecorded refs: counts the rest" said "(+1 more)"
+# a ref spelled with a space and a zero sha inside it is not a delete
+sh_in 'git push origin "HEAD^{/x 0000000000000000000000000000000000000000 |more}:refs/heads/spaced"'
+check "pre-push: a source with spaces and zeros in its spelling is still checked" refused
+check "pre-push: ...and is not on the remote" absent refs/heads/spaced
+# delete lines pass
+sh_in 'git push origin :renamed'
+check "pre-push: delete (:dst) allowed" [ "$RC" -eq 0 ]
+check "pre-push: delete removed the ref" absent refs/heads/renamed
+sh_in 'git push origin --delete old'
+check "pre-push: delete (--delete) allowed" [ "$RC" -eq 0 ]
+
+# tags, --all, --tags need records too
+( cd "$R" && git tag light && git tag -a -m a annotated && git tag oldtag HEAD~1 )
+sh_in 'git push origin light'
+check "pre-push: lightweight tag of an unrecorded tree refused" refused
+sh_in 'git push origin annotated'
+check "pre-push: annotated tag of an unrecorded tree refused" refused
+sh_in 'git push origin --tags'
+check "pre-push: --tags with an unrecorded tag refused" refused
+check "pre-push: --tags: nothing on the remote" absent refs/tags/oldtag
+sh_in 'git push origin --all'
+check "pre-push: --all with an unrecorded branch refused" refused
+check "pre-push: --all: nothing on the remote" absent refs/heads/side
+hv run
+sh_in 'git push origin annotated light'
+check "pre-push: recorded tags accepted" [ "$RC" -eq 0 ]
+sh_in 'git push origin --tags'
+check "pre-push: --tags with every tag recorded accepted" [ "$RC" -eq 0 ]
+sh_in 'git push origin --all'
+check "pre-push: --all with every branch recorded accepted" [ "$RC" -eq 0 ]
+
+# a config change invalidates records
 lcfg '{"lint":"true","test":"echo changed >> .harness/count"}'
-pg 'git push origin old'
-check "pushgate: config change denies a recorded tree" denied
-# test disabled / unconfigured: allowed
-pgrepo; lcfg '{"test": false}'
-pg 'git push origin feat/x'
-check "pushgate: test false allowed" not_denied
-pgrepo; rm -f "$R/.harness/verify.local.json"
-pg 'git push origin feat/x'
-check "pushgate: unconfigured allowed" not_denied
-# a stray untracked file: the record would cover the working tree, not the pushed ref
-pgrepo; echo stray > "$R/stray.txt"
-pg 'git push origin feat/x'
-check "pushgate: untracked file denies" denied
-check "pushgate: dirty deny names the difference and the way out" bash -c 'r=$(printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason); printf %s "$r" | grep -qF "the working tree differs from feat/x (uncommitted or untracked files): commit them, or \`git stash -u\`, run \`harness-verify run\`, push, then \`git stash pop\`"' _ "$OUT"
+sh_in 'git push origin feat/x:refs/heads/aftercfg'
+check "pre-push: config change refuses a recorded tree" refused
+
+# dirty tree
+pprepo; echo stray > "$R/stray.txt"
+sh_in 'git push origin feat/x'
+check "pre-push: untracked file refused" refused
+check "pre-push: untracked file: differs reason" said "$DIFFERS"
 hv run
-pg 'git push origin feat/x'
-check "pushgate: run on the dirty tree still denies (record is for the working tree)" denied
-( cd "$R" && git stash -u -q -m pgtest )
+sh_in 'git push origin feat/x'
+check "pre-push: run on the dirty tree still refuses (record is for the working tree)" said "$DIFFERS"
+( cd "$R" && git stash -u -q -m pptest )
 hv run
-pg 'git push origin feat/x'
-check "pushgate: after stash -u and run: allowed" not_denied
+sh_in 'git push origin feat/x'
+check "pre-push: after stash -u and run accepted" [ "$RC" -eq 0 ]
 ( cd "$R" && git stash pop -q )
-pgrepo; echo edit >> "$R/seed.txt"
-pg 'git push'
-check "pushgate: uncommitted edit: differs reason" bash -c 'printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -qF "the working tree differs from HEAD"' _ "$OUT"
-pgrepo
+echo stray2 >> "$R/stray.txt"
+sh_in 'git push origin feat/x:refs/heads/dirtyok'
+check "pre-push: dirty tree with the HEAD tree recorded accepted" [ "$RC" -eq 0 ]
+
+# not gated: as before
+pprepo; lcfg '{"test": false}'
+sh_in 'git push origin feat/x'
+check "pre-push: test false accepted" [ "$RC" -eq 0 ]
+pprepo; rm -f "$R/.harness/verify.local.json"
+sh_in 'git push origin feat/x'
+check "pre-push: unconfigured accepted" [ "$RC" -eq 0 ]
+check "pre-push: unconfigured accepted silently" unsaid 'harness'
+sh_in 'HARNESS_VERIFY_UNCONFIGURED=fail git push origin feat/x:refs/heads/uf'
+check "pre-push: unconfigured under =fail accepted (that setting is about the ask's exit status)" [ "$RC" -eq 0 ]
+pprepo; lcfg '{"lint":"true"}'
+sh_in 'git push origin feat/x'
+check "pre-push: lint-only config is gated" refused
+
+# the spelling does not matter
+pprepo
+sh_in "git 'push' origin feat/x"
+check "spelling: quoted subcommand refused" refused
+sh_in 'sh -c "git push origin feat/x"'
+check "spelling: sh -c refused" refused
+printf '#!/bin/sh\ngit push origin feat/x\n' > "$R/.harness/p.sh"
+sh_in 'sh .harness/p.sh'
+check "spelling: push inside a script refused" refused
+sh_in 'git -c alias.ship="push origin" ship feat/x'
+check "spelling: alias refused" refused
+lcfg '{"lint":"true","test":"false"}'
+sh_in 'git commit -q --allow-empty -m e; harness-verify run; git push origin feat/x'
+check "spelling: commit; failing run; push in one line refused" refused
+check "spelling: none of them reached the remote" absent refs/heads/feat/x
+# the user's own push (no env) is not checked
+plain 'git push origin feat/x'
+check "pre-push: without the env the hook is not involved" [ "$RC" -eq 0 ]
+check "pre-push: without the env: reaches the remote" [ "$(rref refs/heads/feat/x)" = "$(lref HEAD)" ]
+
+# the repo's own pre-push hook runs after ours, with the same arguments and stdin
+pprepo; repohook "$R/.git/hooks/pre-push" 0
+sh_in 'git push origin feat/x'
+check "repo hook: not run when ours refuses" [ -z "$(hooklog)" ]
+hv run
+( cd "$R" && git branch -q second )
+sh_in 'git push origin feat/x second'
+check "repo hook: accepted push" [ "$RC" -eq 0 ]
+check "repo hook: got remote name and url" [ "$(loglines "^argv: origin $R.git\$")" = 1 ]
+check "repo hook: got both stdin lines, the last one included" [ "$(hooklog | grep -cE '^refs/heads/(feat/x|second) [0-9a-f]{40} refs/heads/(feat/x|second) 0{40}$')" = 2 ]
+check "repo hook: its log ends with a newline" bash -c '[ "$(tail -c 1 "$1" | wc -l | tr -d " ")" = 1 ]' _ "$R/.git/hook.log"
+repohook "$R/.git/hooks/pre-push" 1
+sh_in 'git push origin feat/x:refs/heads/third'
+check "repo hook: can still refuse" [ "$RC" -ne 0 ]
+check "repo hook: refusal leaves the remote unchanged" absent refs/heads/third
+# a relative core.hooksPath (.husky), pushed from a subdirectory
+pprepo; repohook "$R/.husky/pre-push" 1; ( cd "$R" && git config core.hooksPath .husky && mkdir -p sub )
+mkdir -p "$R/.git/info"; printf '.husky/\n' > "$R/.git/info/exclude"
+hv run
+D="$R/sub"; sh_in 'git push origin feat/x'; D=""
+check ".husky: the repo hook runs from a subdirectory and refuses" [ "$RC" -ne 0 ]
+check ".husky: it ran once" [ "$(loglines '^argv: origin')" = 1 ]
+check ".husky: remote unchanged" absent refs/heads/feat/x
+repohook "$R/.husky/pre-push" 0
+D="$R/sub"; sh_in 'git push origin feat/x'; D=""
+check ".husky: accepted when the repo hook allows" [ "$RC" -eq 0 ]
+# a linked worktree: its records are its own tree, the hooks are the common dir's
+pprepo; repohook "$R/.git/hooks/pre-push" 0
+( cd "$R" && git worktree add -q -b wt "$R.wt" )
+mkdir -p "$R.wt/.harness"; cp "$R/.harness/verify.local.json" "$R.wt/.harness/"
+( cd "$R.wt" && echo wt > wt.txt && git add wt.txt && git -c core.hooksPath=/dev/null commit -q -m wt )
+D="$R.wt"; sh_in 'git push origin wt'; D=""
+check "worktree: unrecorded push refused" refused
+( cd "$R.wt" && /bin/bash "$VERIFY" run >/dev/null 2>&1 </dev/null )
+D="$R.wt"; sh_in 'git push origin wt'; D=""
+check "worktree: recorded push accepted" [ "$RC" -eq 0 ]
+check "worktree: the common dir's repo hook ran" [ "$(loglines '^argv: origin')" = 1 ]
+# a worktree with no config of its own falls back to the ask's root (HARNESS_VERIFY_ROOT)
+rm -rf "$R.wt/.harness"
+( cd "$R.wt" && echo wt2 > wt2.txt && git add wt2.txt && git -c core.hooksPath=/dev/null commit -q -m wt2 )
+D="$R.wt"; sh_in 'git push origin wt'; D=""
+check "worktree without config: gated by the ask root's config" refused
+# the ask root is a subdirectory of the repo
+pprepo; mkdir -p "$R/pkg/.harness/asks"; mv "$R/.harness/verify.local.json" "$R/pkg/.harness/"; rm -rf "$R/.harness"
+echo p > "$R/pkg/p.txt"; mkdir -p "$R/.git/info"; printf '.harness/\n' > "$R/.git/info/exclude"
+( cd "$R" && git add pkg/p.txt && git -c core.hooksPath=/dev/null commit -q -m pkg )
+VROOT="$R/pkg"; sh_in 'git push origin feat/x'
+check "subdir root: gated through HARNESS_VERIFY_ROOT" refused
+( cd "$R/pkg" && /bin/bash "$VERIFY" run >/dev/null 2>&1 </dev/null )
+sh_in 'git push origin feat/x'; unset VROOT
+check "subdir root: a run in the ask root is accepted" [ "$RC" -eq 0 ]
+# another repository than the ask's is judged by its own config
+pprepo; OTHER=$R; pprepo; rm -f "$R/.harness/verify.local.json"
+VROOT="$OTHER"; sh_in 'git push origin feat/x'; unset VROOT
+check "other repository: the ask root's config does not apply" [ "$RC" -eq 0 ]
+
+# every other hook name is handed to the repo's hook
+pprepo
+sh_in 'git commit -q --allow-empty -m nohook'
+check "delegate: commit with no repo hook works" [ "$RC" -eq 0 ]
+repohook "$R/.git/hooks/pre-commit" 1
+sh_in 'git commit -q --allow-empty -m blocked'
+check "delegate: the repo's pre-commit runs and can refuse" [ "$RC" -ne 0 ]
+check "delegate: pre-commit ran" [ "$(loglines '^argv:')" = 1 ]
+rm -f "$R/.git/hooks/pre-commit"; repohook "$R/.git/hooks/commit-msg" 0
+sh_in 'git commit -q --allow-empty -m msg'
+check "delegate: commit-msg gets its argument" [ "$(loglines '^argv: .*COMMIT_EDITMSG$')" = 1 ]
+chmod -x "$R/.git/hooks/commit-msg"; : > "$R/.git/hook.log"
+sh_in 'git commit -q --allow-empty -m noexec'
+check "delegate: a hook that is not executable is skipped" [ "$RC" -eq 0 -a -z "$(hooklog)" ]
+D="$ROOT"; sh_in "git init -q fresh$N && git -C fresh$N -c user.email=t@t -c user.name=t commit -q --allow-empty -m i && git clone -q fresh$N clone$N && git -C clone$N worktree add -q ../cwt$N -b w"; D=""
+check "delegate: init, clone and worktree add work under the env" [ "$RC" -eq 0 ]
+# entries added after ours survive into the repo hook, and a push made inside a hook is still checked
+pprepo
+printf '#!/bin/sh\ngit config --get probe.later > "%s/.git/later"\ngit push -q origin HEAD:refs/heads/nested 2> "%s/.git/nested.err"\nexit 0\n' "$R" "$R" > "$R/.git/hooks/post-commit"
+chmod +x "$R/.git/hooks/post-commit"
+sh_in 'GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=probe.later GIT_CONFIG_VALUE_1=kept git commit -q --allow-empty -m nest'
+check "delegate: later env entries reach the repo hook" [ "$(cat "$R/.git/later" 2>/dev/null)" = kept ]
+check "delegate: a push from inside a repo hook is still checked" grep -qF 'harness: push refused:' "$R/.git/nested.err"
+check "delegate: the nested push did not reach the remote" absent refs/heads/nested
+# two harness checkouts in the env do not call each other for ever
+pprepo; repohook "$R/.git/hooks/pre-push" 0
+SECOND="$ROOT/second$N"; mkdir -p "$SECOND"; cp -R "$HREPO/git-hooks" "$HREPO/bin" "$HREPO/lib" "$SECOND/" 2>/dev/null
+hv run
+sh_in "GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1='$SECOND/git-hooks' git push origin feat/x"
+check "two checkouts: push accepted without recursion" [ "$RC" -eq 0 ]
+check "two checkouts: the repo hook ran once" [ "$(loglines '^argv: origin')" = 1 ]
+# a repo whose own hooksPath is a harness hooks dir
+pprepo; ( cd "$R" && git config core.hooksPath "$HOOKS" )
+# bounded DIR -> DIR's delegate, run in $R, returns by itself
+bounded() { ( cd "$R" && capped 10 env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$1" "$1/post-commit" >/dev/null 2>&1 </dev/null ); }
+# every git command in this repo now runs these hooks: go on only if the delegate returns
+if bounded "$HOOKS"; then hv run; sh_in 'git push origin feat/x'; else RC=124; fi
+check "repo hooksPath = our dir: no recursion" [ "$RC" -eq 0 ]
+
+# internal errors refuse
+pprepo; hv run; chmod 000 "$R/.git/harness/verify.passes"
+sh_in 'git push origin feat/x'
+check "internal: unreadable records refused" refused
+check "internal: unreadable records: reason" said "$INTERNAL (the pass records are unreadable)"
+check "internal: remote unchanged" absent refs/heads/feat/x
+chmod 644 "$R/.git/harness/verify.passes"
+NOBIN="$ROOT/nobin$N"; mkdir -p "$NOBIN"; cp -R "$HREPO/git-hooks" "$NOBIN/" 2>/dev/null
+HOOKS_SAVE=$HOOKS; HOOKS="$NOBIN/git-hooks"
+sh_in 'git push origin feat/x'
+HOOKS=$HOOKS_SAVE
+check "internal: harness-verify missing refused" refused
+check "internal: harness-verify missing: reason" said "$INTERNAL (harness-verify did not run)"
+check "delegate: a checkout without bin/harness-verify does not exec itself" bounded "$NOBIN/git-hooks"
+hvin "$(printf 'refs/heads/x nothex refs/heads/x nothex\n')" prepush origin url
+check "internal: a line that is not a ref update refused" [ "$RC" -eq 1 ]
+Z=0000000000000000000000000000000000000000
+hvin "refs/heads/x 1111111111111111111111111111111111111111 refs/heads/x $Z" prepush origin url
+check "internal: a sha git cannot resolve refused" [ "$RC" -eq 1 ]
+hvin "(delete) $Z refs/heads/x 1111111111111111111111111111111111111111" prepush origin url
+check "prepush: delete line on stdin allowed" [ "$RC" -eq 0 ]
+
+# git runs only an executable file: the committed modes matter
+check "git-hooks: the two scripts are committed 100755" [ "$(cd "$HREPO" && git ls-files -s git-hooks/pre-push git-hooks/_delegate | awk '$1 == "100755"' | wc -l | tr -d ' ')" = 2 ]
+check "git-hooks: every other name is a committed symlink to _delegate" bash -c 'cd "$1" || exit 1
+for n in applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit prepare-commit-msg commit-msg post-commit pre-rebase post-checkout post-merge post-rewrite pre-auto-gc reference-transaction sendemail-validate post-index-change push-to-checkout pre-receive update proc-receive post-receive post-update; do
+  [ "$(git ls-files -s "git-hooks/$n" | cut -c1-6)" = 120000 ] && [ "$(readlink "git-hooks/$n")" = _delegate ] || { echo "$n" >&2; exit 1; }
+done' _ "$HREPO"
+
+# --- pushguard: the one text check, --no-verify (#435) -------------------------------
+pgjson() { jq -n -c --arg c "$R" --arg cmd "$1" '{hook_event_name:"PreToolUse",agent_type:"implementer",cwd:$c,tool_name:"Bash",tool_input:{command:$cmd}}'; }
+pg() { hvin "$(pgjson "$1")" pushguard; }
+denied() { printf '%s' "$OUT" | grep -q '"permissionDecision":"deny"'; }
+allowed() { [ "$RC" -eq 0 ] && [ -z "$OUT" ]; }
+newrepo
+pg 'git push --no-verify origin feat/x'
+check "pushguard: --no-verify denied" denied
+check "pushguard: the reason" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.permissionDecisionReason)" = '--no-verify skips the harness pre-push check; push without it after `harness-verify run`.' ]
+pg 'git push --no-veri origin feat/x'
+check "pushguard: the abbreviation --no-veri denied" denied
+pg 'git commit --no-verify -m x && git push'
+check "pushguard: commit --no-verify and a push in one command denied (plain substring test, on purpose)" denied
 pg 'git push origin feat/x'
-check "pushgate: clean tree without a record keeps the run-first reason" bash -c 'printf %s "$1" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -qF "run \`harness-verify run\` first (records a pass for this tree)"' _ "$OUT"
-check "pushgate: clean tree reason has no differs text" bash -c '! printf %s "$1" | grep -qF differs' _ "$OUT"
+check "pushguard: plain push allowed" allowed
+pg 'git commit --no-verify -m x'
+check "pushguard: --no-verify without push allowed" allowed
+hvin '{"tool_name":"Write","tool_input":{"command":"git push --no-verify"}}' pushguard
+check "pushguard: other tools ignored" allowed
+
 # Stop reuses a record
 pgrepo
 hvin "$(stopjson)" stop

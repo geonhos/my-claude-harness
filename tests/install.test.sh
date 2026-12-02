@@ -609,7 +609,7 @@ check "reviewer prompt: severity list rates guard checks" grep -qF 'would be a l
 check "reviewer prompt: covered guard check is Minor" grep -qF 'would be no likely bug, or one another test catches' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: false statement in document, prompt or comment" grep -qF 'a false statement in a document, prompt or comment' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: added statements checked against code wherever worded" grep -qF 'wherever its wording came from' "$REPO/claude/agents/reviewer.md"
-check "implementer frontmatter: PreToolUse Bash matcher runs harness-verify pushgate (#324)" bash -c 'sed -n "2,/^---\$/p" "$1" | awk "/PreToolUse:/{p=1} p&&/matcher: \"Bash\"/{m=1} m&&/command: harness-verify pushgate/{f=1} END{exit !f}"' _ "$REPO/claude/agents/implementer.md"
+check "implementer frontmatter: PreToolUse Bash matcher runs harness-verify pushguard (#435)" bash -c 'sed -n "2,/^---\$/p" "$1" | awk "/PreToolUse:/{p=1} p&&/matcher: \"Bash\"/{m=1} m&&/command: harness-verify pushguard/{f=1} END{exit !f}"' _ "$REPO/claude/agents/implementer.md"
 # advisor rule (#440): before code, rule-based conditions, report line; analyst and reviewer keep theirs
 AR=$(sed -n '/^- `advisor`:/,/^- Each task/p' "$REPO/claude/agents/implementer.md" | tr '\n' ' ' | tr -s ' ')
 ar() { grep -qF -- "$1" <<<"$AR"; }

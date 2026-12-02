@@ -42,7 +42,27 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌린다
 
 - `PostToolUse`(Edit/Write): 파일 포맷과 그 파일 lint. 실패하면 출력과 함께 block한다(편집은 이미 끝난 뒤의 피드백).
 - `Stop`: 리포트가 없으면 먼저 막아 쓰게 한다(ask당 2번까지). git 저장소가 아니거나 state id가 baseline과 같으면 건너뛴다. 작업 트리와 설정에 맞는 pass 기록이 이미 있으면(`harness-verify run`이나 앞선 Stop이 남긴 것) 아래 분류보다 먼저 `pass`/`reused`로 끝낸다. 이때 lint와 test 명령은 돌리지 않으며, `docs/`만 바꾼 ask도 기록이 있으면 같다. 변경이 `docs/`나 `.harness/`뿐이면 건너뛰고, `docs/wiki`면 `wiki-lint`만 돈다. 그 밖에는 리포트를 `.pending`으로 숨기고 바뀐 파일에 lint, test를 돌린다. 통과하면 리포트를 복원하고, 실패하면 시도 횟수를 올려 끝 40줄과 함께 block한다. 상한에 닿으면 리포트를 복원하고 `result: fail`로 stop을 허용한다.
-- `PreToolUse`(Bash): `harness-verify pushgate`가 `git push`를 찾아 밀어 올릴 ref의 트리(`<ref>^{tree}`)에 현재 설정의 pass 기록이 없으면 deny한다("`harness-verify run` first"). 기록은 `run all`이나 `stop`이 통과할 때 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄로 남기며, worktree가 한 파일을 공유하고 커밋하지 않는다. `--delete`, `:dst`, `--tags`만 있는 push, `test`를 끈 설정, lint/test 키가 없는 설정은 허용한다. `sh -c`, git alias, 스크립트 안의 push, `(git push)`, `if …; then git push; fi`, `command git push`, `env git push`, `sudo git push`는 보지 못하고, `cd <다른 곳> && git push`는 HEAD를 훅의 cwd에서 풀이한다. 기록은 작업 트리 기준이다. 작업 트리가 밀어 올릴 ref와 다르면(커밋하지 않은 파일, untracked 파일) deny 사유가 커밋하거나 `git stash -u` 뒤 `run`을 돌리라고 안내한다.
+- `PreToolUse`(Bash): `harness-verify pushguard`는 명령 원문에 `push`와 `--no-veri`가 함께 있으면 deny한다. 명령을 해석하지 않는 문자열 검사다. 그래서 `git commit --no-verify -m x && git push`도 deny한다.
+- push 검사(git `pre-push` 훅): `harness-run`은 implementer에게만 환경 변수를 내보낸다. `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_n`, `GIT_CONFIG_VALUE_n`으로 `core.hooksPath=<harness 저장소>/git-hooks`를 더하고, ask root를 `HARNESS_VERIFY_ROOT`에 담는다. 저장소의 파일과 설정은 바꾸지 않는다.
+  - 다음 중 하나면 `harness-run`은 implementer를 시작하지 않는다. `harness ask`는 `implementer's claude did not start` 아래에 사유 한 줄을 내고 exit 1로 끝난다.
+    - `GIT_CONFIG_COUNT`가 숫자가 아니다.
+    - `git-hooks/pre-push`가 없거나 실행할 수 없다.
+    - `git-hooks/`가 harness checkout의 HEAD와 다르다(수정, 삭제, untracked 파일, ignore된 파일). `harness-run`은 `git-hooks/` 바로 아래의 dotfile(이름이 `.`으로 시작하는 파일)을 이 비교에서 뺀다. git은 이름이 `.`으로 시작하는 훅을 실행하지 않으므로 빼도 놓치는 훅이 없다. Finder는 연 폴더에 `.DS_Store`를 만드는데, 빼지 않으면 이 파일이 implementer 시작을 막는다. harness 디렉터리에 `.git`이 없으면 `harness-run`은 이 비교를 건너뛴다.
+    - HEAD와 비교하는 git 명령이 실패한다.
+  - git은 push할 때 `git-hooks/pre-push`를 실행한다. `harness-verify prepush`는 git이 stdin으로 준 ref마다 `<sha>^{tree}`에 현재 설정의 pass 기록이 있는지 본다. tag, `--all`, `--tags`도 기록이 있어야 한다.
+  - 기록은 `run all`이나 `stop`이 통과할 때 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄로 남는다. worktree는 이 파일 하나를 함께 쓰고, 이 파일은 커밋하지 않는다.
+  - ref 삭제, 보낼 ref가 없는 push, `test`를 끈 설정, lint/test 키가 없는 설정은 허용한다.
+  - 거부 사유는 셋이다. ref가 체크아웃한 트리가 아니다. 작업 트리가 HEAD와 다르다. `harness-verify run`을 아직 돌리지 않았다. 기록을 읽지 못하는 것 같은 내부 오류도 거부한다(fail closed).
+  - 설정은 push하는 폴더의 것을 쓴다. ask root가 같은 저장소이면 두 경우에 ask root의 설정을 대신 쓴다. 같은 작업 트리 안일 때(하위 디렉터리의 `.harness`)와 push하는 폴더에 설정이 없을 때다.
+  - `git-hooks/`의 다른 훅 이름은 `_delegate`의 symlink다. 저장소의 훅 디렉터리(`.git/hooks`, 또는 `.husky` 같은 `core.hooksPath`)에 같은 이름의 실행 파일이 있으면 `_delegate`가 실행한다. `pre-push`는 harness 검사를 통과한 뒤 같은 stdin을 저장소의 훅에 넘긴다.
+- push 검사의 한계: 테스트하지 않은 작업을 push하는 실수를 막는 장치이고, 보안 경계는 아니다.
+  - 다음은 훅을 거치지 않는다. `git -c core.hooksPath=…`, `GIT_CONFIG_COUNT=0`, `env -u`나 `env -i`, `GIT_CONFIG_PARAMETERS`, `git send-pack`, GitHub API 쓰기, git이 아닌 push 도구, git 2.31 미만.
+  - 스크립트나 alias 파일에 적은 `--no-verify`는 `pushguard`가 보지 못한다.
+  - Bash 명령 하나 안에서 조립한 `--no-verify`(`f=--no; git push $f-verify`, `"--no-""verify"`)는 `pushguard`가 거부하지 않는다.
+  - verify 설정이 gitignore된 `.harness/verify.local.json`에만 있는 저장소를 clone하면, clone에는 설정이 없다. `harness-verify prepush`는 clone을 미설정 저장소로 보고 push를 허용한다.
+  - `git-hooks/`에 링크가 없는 훅 이름은 implementer 환경에서 저장소의 훅으로 넘어가지 않는다. git이 나중에 추가하는 이름과 git-p4의 `p4-*` 훅이 여기에 든다.
+  - `jq`가 없으면 두 검사 모두 허용한다.
+  - implementer 환경에서 `git rev-parse --git-path hooks`는 harness의 `git-hooks`를 가리킨다. 이 경로에 훅을 설치하는 도구는 저장소가 아니라 harness checkout의 파일을 덮어쓸 수 있다. 이미 도는 run은 이 변경을 알아채지 못하고, `harness-run`이 다음 implementer 시작을 거부한다.
 - reviewer는 `harness-verify run all --base <ref>`를 돌린다(`<ref>`는 merge-base main, 없으면 master). 리포트에는 `reviewed: <전체 sha>` 줄을 적고, 마지막 줄에 `VERDICT: PASS|FAIL`을 적는다.
   - 두 줄이 모두 있으면 `finish_report`가 `review.verdicts`에 한 줄을 붙인다. 파일은 `<git-common-dir>/harness/review.verdicts`이고 커밋하지 않는다.
   - 줄의 형식은 `<sha의 tree> PASS|FAIL <epoch> <ask-id>`다.

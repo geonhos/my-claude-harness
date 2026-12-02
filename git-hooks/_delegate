@@ -1,0 +1,39 @@
+#!/bin/sh
+# harness hook delegate (#435). bin/harness-run points the implementer's git at this directory with
+# a per-process core.hooksPath entry (GIT_CONFIG_KEY_n); that replaces the repo's hooks directory, so
+# every hook name is linked here and handed on to the repo's own hook. Nothing is written into the repo.
+# Called through a symlink (the hook name is the link's name) or as `_delegate <name> args...`.
+{
+name=${0##*/}
+if [ "$name" = _delegate ]; then name=$1; shift; fi
+
+# a harness hooks directory: this file's own (by identity, so a checkout that lost bin/ cannot exec
+# itself for ever) or another checkout's
+here=${0%/*}
+harness_hooks() {
+  [ -n "$1" ] && { [ "$1" -ef "$here" ] || { [ -f "$1/_delegate" ] && [ -f "$1/../bin/harness-verify" ]; }; }
+}
+
+# The repo's hooks directory as git resolves it without our entries: their keys are renamed for this
+# one call only (the count and every other entry stay). The repo hook below gets the environment
+# unchanged, so a push made from inside a hook is still checked.
+dir=$(
+  i=0
+  while [ "$i" -lt "${GIT_CONFIG_COUNT:-0}" ]; do
+    eval "v=\${GIT_CONFIG_VALUE_$i-}"
+    if harness_hooks "$v"; then eval "GIT_CONFIG_KEY_$i=harness.offHooksPath"; fi
+    i=$((i + 1))
+  done
+  git rev-parse --git-path hooks 2>/dev/null
+) || {
+  # `git init` runs reference-transaction before the new directory is a repository: nothing to find yet
+  [ "$name" = reference-transaction ] && exit 0
+  echo "harness: cannot find the repository's hooks directory for the $name hook" >&2
+  exit 1
+}
+# the repo's own setting names a harness hooks directory: handing on would call this file for ever
+harness_hooks "$dir" && exit 0
+[ -x "$dir/$name" ] || exit 0
+exec "$dir/$name" "$@"
+exit
+}

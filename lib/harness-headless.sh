@@ -119,7 +119,7 @@ hl_collect() {
   fi
   if [ "$rc" = 127 ] || [ -z "$tinit" ]; then
     echo "harness: $role's claude did not start (rc ${rc:-?}):" >&2
-    tail -n 20 "$ASK_DIR/$role.err" 2>/dev/null >&2
+    tail -n 20 "$ASK_DIR/$role.err" >&2 2>/dev/null
     exit 1
   fi
   if [ "$iserr" = true ] || [ -n "$res" -a "$res" != success ] || { [ -n "$rc" ] && [ "$rc" != 0 ]; }; then

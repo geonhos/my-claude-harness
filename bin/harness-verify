@@ -9,21 +9,22 @@
 #   harness-verify stop                   Stop hook (reads hook JSON on stdin)
 #   harness-verify done ROLE              Stop hook, no checks: only the report gate
 #   harness-verify run [lint|test|all]    manual / reviewer: exit 0 pass, 1 fail; `all` records the pass (below)
-#   harness-verify pushgate               PreToolUse hook on Bash (implementer): deny `git push` of a tree with no pass record
+#   harness-verify prepush [remote url]   git pre-push check (git-hooks/pre-push; ref lines on stdin): exit 1 for a tree with no pass record
+#   harness-verify pushguard              PreToolUse hook on Bash (implementer): deny `--no-verify` next to `push`
 #   harness-verify has-pass [REF]         read-only: exit 0 when REF's tree (default HEAD) has a pass record for the current cfg,
 #                                         or when nothing is gated (test disabled, no lint/test key); 1 no record; 2 REF/git unusable
 #   harness-verify baseline [agent]       record the start state (harness ask calls it)
 #
 # Never blocks a worker because of its own prerequisites: jq missing, not a git
-# repo, or no config all exit 0 (with at most one stderr line). The push gate follows the same rule:
-# jq or git missing, or anything it cannot parse or resolve, allows.
+# repo, or no config all exit 0 (with at most one stderr line). `prepush` also allows when jq is missing or
+# nothing is gated; once gated, anything it cannot read or resolve refuses the push.
 #
 # Pass records (#324): a full pass of `run all` or `stop` appends `<tree> <cfg> <epoch> <ask-id>` to
 # <git-common-dir>/harness/verify.passes (one file per repo, shared by every worktree, never committed).
 # <tree> is `git write-tree` of the working tree through a temporary index (HEAD + `add -A`, .harness
 # excluded), so it is independent of HEAD and of the real index; <cfg> is the cksum of the resolved lint
 # and test command strings. `stop` reuses a record for the current tree and cfg instead of running again;
-# `pushgate` denies a push whose `<ref>^{tree}` has no record for the current cfg.
+# `prepush` refuses a push when a pushed `<sha>^{tree}` has no record for the current cfg.
 set -u
 
 # Shared role list from lib/harness-defaults.sh, sourced eagerly (see bin/harness). This is a
@@ -262,106 +263,111 @@ record_pass() {
   return 0
 }
 
-# --- push gate ------------------------------------------------------------------
+# --- pre-push check -------------------------------------------------------------
 #
-# Accepted gaps (a guard against forgetting, not a security boundary): `sh -c '...'`, git aliases,
-# pushes inside scripts, quoted arguments with spaces and refspec globs are not seen or not resolved. Also not
-# seen: `(git push)`, `if ...; then git push; fi`, `command git push`, `env git push`, `sudo git push`; and
-# `cd <other> && git push` resolves HEAD in the hook cwd, not in <other>.
+# git itself says what is pushed (git-hooks/pre-push, reached through the core.hooksPath entry that
+# bin/harness-run exports for the implementer), so no command line is read. A guard against pushing
+# untested work, not a security boundary: the ways past the hook are listed in git-hooks/pre-push.
 
-# push_refs WORDS... -> prints "<dir>" on line 1 and one ref per line after it, for the first `git push`
-# in WORDS; prints nothing when it is not a push or nothing needs checking (--delete, :dst, --tags alone).
-push_refs() {
-  local dir="" seen=0 w skip=0 delete=0 tags=0 remote=0 refs="" r
-  set -- "$@"
-  # skip leading VAR=value words, then expect `git`
-  while [ $# -gt 0 ]; do case "$1" in *=*) shift ;; *) break ;; esac; done
-  [ "${1:-}" = git ] || [ "${1##*/}" = git ] || return 0
-  shift
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      -C) [ $# -ge 2 ] || return 0; case "$2" in /*) dir=$2 ;; *) dir="${dir:+$dir/}$2" ;; esac; shift 2 ;;
-      -c|--exec-path|--namespace|--git-dir|--work-tree) shift; [ $# -eq 0 ] || shift ;;
-      -*) shift ;;
-      push) seen=1; shift; break ;;
-      *) return 0 ;;
-    esac
-  done
-  [ "$seen" = 1 ] || return 0
-  while [ $# -gt 0 ]; do
-    w=$1; shift
-    if [ "$skip" = 1 ]; then skip=0; continue; fi
-    case "$w" in
-      -d|--delete) delete=1 ;;
-      --tags) tags=1 ;;
-      -o|--push-option|--repo|--receive-pack|--exec) skip=1 ;;
-      -*) ;;
-      *) if [ "$remote" = 0 ]; then remote=1; else refs="$refs $w"; fi ;;
-    esac
-  done
-  [ "$delete" = 0 ] || return 0
-  if [ -z "$refs" ]; then
-    [ "$tags" = 0 ] || return 0
-    refs=" HEAD"
-  fi
-  printf '%s\n' "$dir"
-  for r in $refs; do
-    r=${r#+}
-    case "$r" in
-      :*) continue ;;
-      *:*) r=${r%%:*} ;;
-    esac
-    r=${r#\"}; r=${r%\"}; r=${r#\'}; r=${r%\'}
-    [ -n "$r" ] && printf '%s\n' "$r"
-  done
+# gated -> is there anything to check? test disabled (false/null) or no lint/test key at all (stage 1
+# reports that one): no.
+gated() {
+  if cfg_get test >/dev/null 2>&1 && [ -z "$(resolve_step test)" ]; then return 1; fi
+  gate_configured
 }
 
-cmd_pushgate() {
-  local input cmd cwd cfgid seg words line dir="" first ref t tree_dir wt msg
-  command -v git >/dev/null 2>&1 || exit 0
+refuse() { printf 'harness: push refused: %s\n' "$1" >&2; exit 1; }
+refuse_internal() { refuse "the pre-push check failed ($1). Report it; do not push with --no-verify."; }
+
+is_sha() {
+  case "$1" in ''|*[!0-9a-f]*) return 1 ;; esac
+  [ ${#1} -eq 40 ] || [ ${#1} -eq 64 ]
+}
+
+# repo_paths DIR -> two lines: the physical git common dir and the work tree top of DIR, as git sees DIR
+# without the GIT_DIR a hook inherits
+repo_paths() {
+  ( unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR
+    cd "$1" 2>/dev/null || exit 1
+    c=$(git rev-parse --git-common-dir 2>/dev/null) && c=$(cd "$c" && pwd -P) || exit 1
+    printf '%s\n%s\n' "$c" "$(git rev-parse --show-toplevel 2>/dev/null)" )
+}
+
+# cmd_prepush — stdin: git's `<local ref> <local sha> <remote ref> <remote sha>` lines; the cwd is the
+# pushing work tree. Exit 0 allows; exit 1 refuses with one reason on stderr.
+cmd_prepush() {
+  local input line lref lsha rsha t gitdir top common r rp cfgid records first="" first_t="" more=0 head wt name
+  input=$(cat)
+  [ -n "$input" ] || exit 0
+  command -v git >/dev/null 2>&1 || refuse_internal 'git not found'
+  # pin the pushing repository with absolute paths: git exports GIT_DIR to hooks in a linked worktree,
+  # and the cd to the harness root below must not change which repository or work tree git means
+  gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null) || refuse_internal 'not a git repository'
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
+  common=$(git rev-parse --git-common-dir 2>/dev/null) && common=$(cd "$common" && pwd -P) || refuse_internal 'no git common dir'
+  export GIT_DIR="$gitdir"
+  [ -z "$top" ] || export GIT_WORK_TREE="$top"
+  # the config is the pushing folder's; the ask root (HARNESS_VERIFY_ROOT, same repository only) stands in
+  # when it is in the same work tree (.harness in a subdir) or the pushing folder has no config
+  enter_root
+  r=${HARNESS_VERIFY_ROOT:-}
+  if [ -n "$r" ] && rp=$(repo_paths "$r") && [ "${rp%%$'\n'*}" = "$common" ]; then
+    if [ "${rp#*$'\n'}" = "$top" ] || ! gated; then
+      cd "$r" 2>/dev/null || refuse_internal 'cannot enter the ask root'
+    fi
+  fi
+  gated || exit 0
+
+  cfgid=$(cfg_id)
+  records=$(passes_file) || refuse_internal 'cannot locate the pass records'
+  if [ -e "$records" ] && { [ ! -f "$records" ] || [ ! -r "$records" ]; }; then
+    refuse_internal 'the pass records are unreadable'
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue
+    # taken from the right: the local ref is the push source as spelled, and may contain spaces
+    rsha=${line##* }; line=${line% *}
+    line=${line% *}                    # the remote ref
+    lsha=${line##* }; lref=${line% *}
+    is_sha "$lsha" && is_sha "$rsha" && [ "$lref" != "$line" ] || refuse_internal 'git sent a line that is not a ref update'
+    case "$lsha" in *[!0]*) ;; *) continue ;; esac   # a delete
+    t=$(git rev-parse --verify -q "$lsha^{tree}" 2>/dev/null) || refuse_internal "cannot resolve the tree of $lref"
+    has_pass "$t" "$cfgid"
+    case $? in
+      0) ;;
+      1) if [ -z "$first" ]; then first=$lref; first_t=$t; else more=$((more + 1)); fi ;;
+      *) refuse_internal 'the pass records are unreadable' ;;
+    esac
+  done <<EOF_LINES
+$input
+EOF_LINES
+  [ -n "$first" ] || exit 0
+
+  name=$first
+  [ "$more" = 0 ] || name="$first (+$more more)"
+  head=$(git rev-parse --verify -q 'HEAD^{tree}' 2>/dev/null) || head=""
+  if [ "$first_t" != "$head" ]; then
+    refuse "$name"' is not the checked-out tree and has no recorded pass. Check it out and run `harness-verify run` there, or push only the current branch.'
+  fi
+  # a record covers the tested working tree: running again cannot make HEAD match a tree that differs
+  wt=$(IS_GIT=1; wt_tree) || wt=$first_t
+  if [ "$wt" != "$first_t" ]; then
+    refuse 'the working tree differs from HEAD (uncommitted or untracked files), so `harness-verify run` records another tree. Commit them, or `git stash -u`, run `harness-verify run`, push, then `git stash pop`.'
+  fi
+  refuse "$name (tree ${first_t:0:7})"' has no recorded pass for the current lint/test config. Run `harness-verify run` in this folder, then push again.'
+}
+
+# cmd_pushguard — the one check on command text: `--no-verify` skips the pre-push hook. A plain substring
+# test on the raw command, no dequoting and no tokenizing (`git commit --no-verify && git push` is denied too).
+cmd_pushguard() {
+  local input cmd
   input=$(cat)
   [ "$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null)" = Bash ] || exit 0
   cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
   case "$cmd" in *push*) ;; *) exit 0 ;; esac
-  cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
-  set_agent "$(printf '%s' "$input" | jq -r '.agent_type // empty' 2>/dev/null)"
-  enter_root "$cwd"
-  [ "$IS_GIT" = 1 ] || exit 0
-  # test disabled (false/null) or no lint/test key at all (stage 1 reports it): nothing to gate on
-  if cfg_get test >/dev/null 2>&1 && [ -z "$(resolve_step test)" ]; then exit 0; fi
-  gate_configured || exit 0
-  cfgid=$(cfg_id)
-  # split on ; & | and newlines, one simple command per line
-  while IFS= read -r seg; do
-    # shellcheck disable=SC2206
-    words=($seg)
-    [ ${#words[@]} -gt 0 ] || continue
-    line=$(push_refs "${words[@]}")
-    [ -n "$line" ] || continue
-    first=1
-    while IFS= read -r ref; do
-      if [ "$first" = 1 ]; then dir=$ref; first=0; continue; fi
-      tree_dir=$HOOK_CWD${dir:+/$dir}
-      case "$dir" in /*) tree_dir=$dir ;; esac
-      t=$(git -C "$tree_dir" rev-parse --verify -q "$ref^{tree}" 2>/dev/null) || continue
-      if ! has_pass "$t" "$cfgid" "$tree_dir"; then
-        wt=$(cd "$tree_dir" 2>/dev/null && IS_GIT=1 wt_tree) || wt=$t
-        if [ "$wt" != "$t" ]; then
-          # a record covers the tested working tree: running again cannot make the pushed ref match it
-          msg="the working tree differs from $ref (uncommitted or untracked files): commit them, or \`git stash -u\`, run \`harness-verify run\`, push, then \`git stash pop\`"
-        else
-          msg="run \`harness-verify run\` first (records a pass for this tree): '$ref' has no recorded pass"
-        fi
-        jq -n -c --arg r "$msg" \
-          '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
-        exit 0
-      fi
-    done <<EOF_REFS
-$line
-EOF_REFS
-  done <<EOF_SEGS
-$(printf '%s\n' "$cmd" | sed -e 's/&&/\n/g' -e 's/||/\n/g' -e 's/[;|&]/\n/g')
-EOF_SEGS
+  case "$cmd" in *--no-veri*) ;; *) exit 0 ;; esac
+  jq -n -c --arg r '--no-verify skips the harness pre-push check; push without it after `harness-verify run`.' \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
   exit 0
 }
 
@@ -372,9 +378,7 @@ cmd_has_pass() {
   enter_root
   [ "$IS_GIT" = 1 ] || exit 2
   t=$(git rev-parse --verify -q "$ref^{tree}" 2>/dev/null) || exit 2
-  # test disabled (false/null) or no lint/test key at all (stage 1 reports it): nothing to gate on
-  if cfg_get test >/dev/null 2>&1 && [ -z "$(resolve_step test)" ]; then exit 0; fi
-  gate_configured || exit 0
+  gated || exit 0
   has_pass "$t" "$(cfg_id)" && exit 0
   exit 1
 }
@@ -658,11 +662,12 @@ case "${1:-}" in
   stop)     cmd_stop ;;
   done)     shift; cmd_done "$@" ;;
   run)      shift; cmd_run "$@" ;;
-  pushgate) cmd_pushgate ;;
+  prepush)  cmd_prepush ;;
+  pushguard) cmd_pushguard ;;
   has-pass) shift; cmd_has_pass "$@" ;;
   baseline) shift; cmd_baseline "$@" ;;
   *)
-    echo "usage: harness-verify detect [--quiet] | format [file] | stop | done ROLE | run [lint|test|all] | pushgate | has-pass [REF] | baseline [agent]" >&2
+    echo "usage: harness-verify detect [--quiet] | format [file] | stop | done ROLE | run [lint|test|all] | prepush | pushguard | has-pass [REF] | baseline [agent]" >&2
     exit 1 ;;
 esac
 exit $?

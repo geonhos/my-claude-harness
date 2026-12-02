@@ -12,6 +12,14 @@ hinit() { env -u HARNESS_ROLE /bin/bash "$HARNESS" init --no-agent >/dev/null 2>
 # fresh WORK FAKE_DIR per case; every case starts as an initialised checkout (hinit); all of them removed on exit
 WORKS=""
 trap 'cd / && for d in $WORKS; do rm -rf "$d"; done' EXIT
+
+# harness-run does not start the implementer while its checkout's git-hooks/ differs from HEAD (#435), the
+# normal state while a hook is being edited. Suites therefore run it from RUN_ROOT, a copy that is not a git
+# checkout; the check itself is tested on copies that are one (headless-implementer.test.sh, hcopy).
+RUN_ROOT=$(mktemp -d)
+WORKS="$WORKS $RUN_ROOT"
+RUN_ROOT=$(cd "$RUN_ROOT" && pwd -P)
+cp -R "$HERE/../bin" "$HERE/../lib" "$HERE/../git-hooks" "$RUN_ROOT/"
 setup() {
   WORK=$(mktemp -d)
   WORKS="$WORKS $WORK"
@@ -32,7 +40,7 @@ setup() {
 FAKE_HOME="${FAKE_HOME:-/nonexistent-harness-test-home}"
 GUARD="perl -e alarm(10);exec(@ARGV)"
 run() {
-  OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 PATH="$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
+  OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 PATH="$RUN_ROOT/bin:$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
   RC=$?
 }
 
@@ -41,7 +49,7 @@ run() {
 FAKE_CLAUDE="$HERE/fake-claude"
 hrun() {
   OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=${HRUN_START_S:-5} \
-    PATH="${EXTRA_PATH:+$EXTRA_PATH:}$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm($ENV{HRUN_ALARM_S} || 60);exec(@ARGV)' \
+    PATH="${EXTRA_PATH:+$EXTRA_PATH:}$FAKE_CLAUDE:$RUN_ROOT/bin:$HERE/../bin:$PATH" perl -e 'alarm($ENV{HRUN_ALARM_S} || 60);exec(@ARGV)' \
     env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
   RC=$?
 }
