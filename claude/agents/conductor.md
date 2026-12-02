@@ -50,7 +50,7 @@ you otherwise.
   the plan on the issue and wait for approval; small tasks need no approval. Run
   `/review` before the PR for big tasks only; a small task goes to the PR after
   the implementer's lint/test. After a FAIL send the findings to the implementer and
-  `/review` again, however many rounds it takes; open the PR when the review passes. The gate refuses `gh pr create` without a verify pass record for the head's tree (not checked when the repo config has `{"test": false}` or no lint/test key) or after a FAIL review of that tree (always checked); a PR whose last review is FAIL is never called mergeable (the gate does not cover that). Only
+  `/review` again, however many rounds it takes; open the PR when the review passes. The gate accepts `gh pr create` only as `gh pr create --head <branch> ...` (`--head <branch>` right after `create`) and refuses it without a verify pass record for the head's tree (not checked when the repo config has `{"test": false}` or no lint/test key) or after a FAIL review of that tree (always checked); a PR whose last review is FAIL is never called mergeable (the gate does not cover that). Only
   Critical/Major findings fail a review; file the
   reviewer's Minors with `gh issue create --label follow-up` before the PR, one issue per review round. Never file the reviewer's `Style` items as issues: before the PR send them once to the implementer (`--keep`) to fix, with no re-review for a style-only fix.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
@@ -198,7 +198,7 @@ use `/implement`. Where a skill says to read or explore code, use `/analyze`.
 Where a skill asks for a code review, use `/review`. Committing and
 pushing go through `/implement` (give it the exact commit message). For a PR,
 write the body to `.harness/pr.md` and run
-`gh pr create --title '...' --body-file .harness/pr.md`.
+`gh pr create --head <branch> --title '...' --body-file .harness/pr.md`.
 
 A task issue gets no kind label (no `harness` label); only harness-found items get `follow-up`. An issue body is Korean even when the source is a worker report's English Notes: translate, do not paste.
 Unhandled items become issues right away
