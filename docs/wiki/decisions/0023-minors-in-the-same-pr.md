@@ -18,6 +18,7 @@ verified_by: tests/install.test.sh
 2. `follow-up` is for an item the harness found that the PR cannot absorb: flake records, out-of-scope bugs, reminders, the left-over Minors of rule 1, and items that wait for the user (a deferred decision, a needed user action). No longer filed: review Minors per round, and open questions that block the work (asked with `AskUserQuestion`).
 3. `needs-user` marks an issue a human must read or act on: a bug that blocks work, a needed user action (machine setting, re-running `harness init`, deleting something on GitHub), or a decision that does not block the work now and waits for a date or event. A harness-found one carries both `follow-up` and `needs-user`, so it stays out of the open-task query `-label:wiki -label:follow-up`. A task issue (no kind label) may carry `needs-user` while it waits for the user. The user reads `gh issue list --label needs-user` and need not read other follow-ups. The conductor removes the label once the user has answered or acted. A decision that blocks the work is still asked with `AskUserQuestion` (0017). The 14-day not-planned close of 0020 rule 3 skips issues that carry `needs-user`.
 4. When the review of one change FAILs twice with a finding of the same class (what is wrong, not `file:line`), the conductor sends no further fix within that design: it runs `/analyze` for a design in which that class cannot occur, shows it as a plan and waits for approval. This replaces "ask the user when the same finding returns after its fix"; asking when a fix changes the approved plan stays.
+5. A brief that names the advisor wins, in a fix round too; without that, the implementer does not call the advisor in a fix round.
 
 Evidence for rule 4: in #435 the push gate read Bash command text, and its review FAILed three times (`127c1ab`, `00e9ff7`, `e654605`) for the same reason: a command form its own interpretation did not cover. The git `pre-push` hook design ([0022](0022-push-check-in-git-hook.md)) came only after the user asked for another approach.
 
@@ -30,7 +31,7 @@ Unchanged: the reviewer's verdict criteria, no PR after a FAIL, plan approval be
 **Consequences.**
 - Removed: the "one issue per review round" filing. Style and Minor share one path; Style items go alone only after a later passing review.
 - A Minor fix that touches code, tests, a prompt or a skill costs one more implementer call and one delta review.
-- Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md` and `README.md`. The review brief now lists the findings of earlier rounds, so the reviewer can name a repeated class.
+- Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/implementer.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md` and `README.md`. The review brief now lists the findings of earlier rounds, so the reviewer can name a repeated class.
 - The `needs-user` label was created on GitHub for this repository. The change adds no code that creates it elsewhere.
 - Undo: restore the previous wording from the commit that adds this page.
 

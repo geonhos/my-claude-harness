@@ -437,6 +437,11 @@ check "README: same class twice, another design (#441)" grep -qF '두 번 FAIL�
 check "README: re-review on prompt or skill changes too (#441)" grep -qF 'agent 프롬프트나 스킬(`claude/agents/`, `claude/skills/`, `AGENTS.md`)을 바꿀 때만' "$REPO/README.md"
 check "0023: re-review on prompt or skill changes too (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'only when that fix changes code, tests, or an agent prompt or skill'
 check "README: needs-user label (#441)" grep -qF 'gh issue list --label needs-user' "$REPO/README.md"
+check "README: items waiting for the user are follow-ups (#441)" grep -qF '사용자를 기다리는 항목(미룬 결정, 필요한 사용자 조치)도 해당합니다.' "$REPO/README.md"
+check "README: a harness-found item for the user gets both labels (#441)" grep -qF 'harness가 찾은 항목이면 `follow-up`과 `needs-user`를 모두 붙입니다.' "$REPO/README.md"
+check "0020: follow-up list marked narrowed by 0023 (#441)" says docs/wiki/decisions/0020-issue-kinds.md 'list narrowed by [0023](0023-minors-in-the-same-pr.md) to what a PR cannot absorb: flake records, out-of-scope bugs, reminders, left-over Minors, items that wait for the user'
+check "0023: follow-up list (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md '`follow-up` is for an item the harness found that the PR cannot absorb: flake records, out-of-scope bugs, reminders, the left-over Minors of rule 1, and items that wait for the user (a deferred decision, a needed user action)'
+check "0023: a harness-found item for the user gets both labels (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'A harness-found one carries both `follow-up` and `needs-user`'
 check "reviewer: Style never affects the VERDICT" grep -qF 'and never affect the VERDICT' "$REPO/claude/agents/reviewer.md"
 check "reviewer: Style bullets do not count toward the line limit" grep -qF 'Style bullets do not count toward the report'"'"'s line limit' "$REPO/claude/agents/reviewer.md"
 check "AGENTS.md: a PR that does not close its issue writes Refs #N" grep -qF 'writes `Refs #N`' "$REPO/AGENTS.md"
