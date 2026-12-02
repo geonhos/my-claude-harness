@@ -55,6 +55,7 @@ exactly this shape, then reply with one line:
 ```markdown
 # reviewer report — <base> vs working tree, <N> files
 status: done | partial | blocked
+reviewed: <full 40-char sha of the commit you reviewed (git rev-parse HEAD)>
 ## Findings / Decisions
 - [Critical] file:line — what is wrong and why
 - [Major] file:line — ...

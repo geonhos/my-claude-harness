@@ -60,6 +60,12 @@ CWD=${CWD%/}
 # Fixed strings: never interpolate per-call data (keeps the prompt cache stable).
 MSG_WRITE="Conductor cannot edit source. Delegate with the /implement skill (implementer worker). Direct writes are allowed only under docs/**/*.md, .harness/, and the .harness/ of a registered work folder (git worktree)."
 MSG_READ="Conductor does not read source. Delegate with the /analyze skill (analyst worker) and read its report. Direct reads are allowed only under .harness/, docs/, and *.md files."
+# gh pr create refusals (#324 stage 3). Fixed strings too: the reason says what to do, the call says which head.
+MSG_PR_NOREC='gh pr create refused: the head tree of this PR has no recorded verify pass. The implementer must run `harness-verify run` on that tree and push it, or the user opens the PR in their own terminal.'
+MSG_PR_FAIL='gh pr create refused: the last review of the head tree of this PR is FAIL. Send the findings to the implementer and run /review again, or the user opens the PR in their own terminal.'
+MSG_PR_HEAD='gh pr create refused: the PR head does not resolve to a commit here (--head X needs refs/remotes/origin/X or refs/heads/X, written as a plain word). Push the branch first, or the user opens the PR in their own terminal.'
+MSG_PR_NOHV='gh pr create refused: harness-verify is not on PATH, so the verify pass record cannot be checked. Run ./install.sh, or the user opens the PR in their own terminal.'
+MSG_PR_GIT='gh pr create refused: git failed or the records of the repo (verify.passes, review.verdicts) cannot be read. Fix the repo state, or the user opens the PR in their own terminal.'
 MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
 
 # --- Bash allow/deny lists ---------------------------------------------------
@@ -337,15 +343,72 @@ bodyfile_ok() {
   canon "$v" && doc_rel_ok "$CANON_PHYS"
 }
 
+# pr_create_check TAILWORDS -> returns 0 when `gh pr create` may run, else denies (exits) with a specific reason.
+# TAILWORDS is the masked text after "pr create" (plain words only: quoted values are blanked, so a quoted
+# --head value is refused as unresolvable). One function, one place for the whole PR-time check:
+#  1. head = --head/-H X (-> refs/remotes/origin/X, else refs/heads/X) or the cwd's HEAD;
+#  2. `harness-verify has-pass <head>` (read only; exit 0 also when test is disabled or nothing is configured);
+#  3. the LAST review verdict for the head's tree in <git-common-dir>/harness/review.verdicts must not be FAIL
+#     (no file or no line for the tree: allowed, small tasks have no review).
+# Any git or tool error denies, for `pr create` only; nothing here is reached by another command.
+pr_create_check() {
+  local head="" ref="" tok next=0 r t g f last rc
+  set -f
+  set -- $1
+  set +f
+  for tok in "$@"; do
+    if [ "$next" -eq 1 ]; then next=0; head=$tok; continue; fi
+    case "$tok" in
+      --head|-H) next=1 ;;
+      --head=*) head=${tok#--head=} ;;
+      --*) ;;
+      -H?*) head=${tok#-H} ;;
+    esac
+  done
+  [ "$next" -eq 0 ] || deny "$MSG_PR_HEAD"
+  command -v harness-verify >/dev/null 2>&1 || deny "$MSG_PR_NOHV"
+  command -v git >/dev/null 2>&1 || deny "$MSG_PR_GIT"
+  git -C "$DIR" rev-parse --git-dir >/dev/null 2>&1 || deny "$MSG_PR_GIT"
+  if [ -n "$head" ]; then
+    case "$head" in *:*) head=${head#*:} ;; esac   # owner:branch
+    case "$head" in ''|*[\"\'\\]*|-*) deny "$MSG_PR_HEAD" ;; esac
+    for r in "refs/remotes/origin/$head" "refs/heads/$head"; do
+      if git -C "$DIR" rev-parse --verify -q "$r^{commit}" >/dev/null 2>&1; then ref=$r; break; fi
+    done
+    [ -n "$ref" ] || deny "$MSG_PR_HEAD"
+  else
+    ref=HEAD
+    git -C "$DIR" rev-parse --verify -q "HEAD^{commit}" >/dev/null 2>&1 || deny "$MSG_PR_HEAD"
+  fi
+  (cd "$DIR" 2>/dev/null && harness-verify has-pass "$ref" >/dev/null 2>&1)
+  rc=$?
+  case "$rc" in
+    0) ;;
+    1) deny "$MSG_PR_NOREC" ;;
+    *) deny "$MSG_PR_GIT" ;;
+  esac
+  t=$(git -C "$DIR" rev-parse --verify -q "$ref^{tree}" 2>/dev/null) || deny "$MSG_PR_GIT"
+  g=$(git -C "$DIR" rev-parse --git-common-dir 2>/dev/null) || deny "$MSG_PR_GIT"
+  case "$g" in /*) ;; *) g=$(cd "$DIR" && cd "$g" 2>/dev/null && pwd -P) || deny "$MSG_PR_GIT" ;; esac
+  f=$g/harness/review.verdicts
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    { [ -f "$f" ] && [ -r "$f" ]; } || deny "$MSG_PR_GIT"
+    last=$(awk -v t="$t" '$1 == t { v = $2 } END { print v }' "$f" 2>/dev/null) || deny "$MSG_PR_GIT"
+    [ "$last" != FAIL ] || deny "$MSG_PR_FAIL"
+  fi
+  return 0
+}
+
 # gh_segment_ok MASKED RAW -> 0 only for "gh pr|issue <sub>" with <sub> in GH_ALLOW
-# (merge without -d and --admin, close without -d). Global flags -R/--repo/--hostname (and --x=y) may precede
+# (merge without -d and --admin, close without -d). `pr create` also needs a verify pass record and no FAIL review
+# for the head's tree (pr_create_check, last: a command denied for any other reason gets the generic reason). Global flags -R/--repo/--hostname (and --x=y) may precede
 # the group. Everything up to and including the subcommand is read from the
 # MASKED segment and must be plain unquoted tokens, so quoting cannot make this
 # parser disagree with gh. --body-file/-F values must be plain paths under
 # .harness/ or docs/. Flag checks on the rest of the segment use the raw text
 # with quoting removed, so "--delete-branch" == --delete-branch.
 gh_segment_ok() {
-  local norm tok group sub nflag=0 mflag=0 want=0 v
+  local norm tok group sub nflag=0 mflag=0 want=0 v tail_words
   norm=$(printf '%s ' "$2" | tr -d "\"'\\\\" | tr -s ' ')
   set -f
   set -- $1
@@ -368,6 +431,7 @@ gh_segment_ok() {
   shift
   plain_tok "$sub" || return 1
   printf '%s' "$group $sub" | grep -Eq "^($GH_ALLOW)\$" || return 1
+  tail_words="$*"
   # --body-file / -F values (also --body-file=x, -Fx, clusters like -dF): read
   # from the masked tail, must be plain paths under .harness/ or docs/
   for tok in "$@"; do
@@ -401,6 +465,7 @@ gh_segment_ok() {
     esac
   done
   [ "$nflag" -le "$mflag" ] || return 1
+  if [ "$group $sub" = 'pr create' ]; then pr_create_check "$tail_words" || return 1; fi
   return 0
 }
 

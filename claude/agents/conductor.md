@@ -50,7 +50,7 @@ you otherwise.
   the plan on the issue and wait for approval; small tasks need no approval. Run
   `/review` before the PR for big tasks only; a small task goes to the PR after
   the implementer's lint/test. After a FAIL send the findings to the implementer and
-  `/review` again, however many rounds it takes; open the PR when the review passes. A PR whose last review is FAIL is never opened or called mergeable unless the user decides otherwise. Only
+  `/review` again, however many rounds it takes; open the PR when the review passes. The gate refuses `gh pr create` without a verify pass record for the head's tree or after a FAIL review of that tree; a PR whose last review is FAIL is never called mergeable (the gate does not cover that). Only
   Critical/Major findings fail a review; file the
   reviewer's Minors with `gh issue create --label follow-up` before the PR, one issue per review round. Never file the reviewer's `Style` items as issues: before the PR send them once to the implementer (`--keep`) to fix, with no re-review for a style-only fix.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files

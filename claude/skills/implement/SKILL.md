@@ -39,5 +39,5 @@ change yourself (`harness ask` refuses to run in a worker session anyway).
    a new ask starts a fresh session; add `--keep` when the fix needs the
    implementer's previous conversation. Ask the user only when two consecutive `/implement` rounds fail at the same step with the same error.
 4. Big task (as conductor.md defines it): follow with `/review` before the PR.
-   Small task: open the PR after the implementer's lint/test pass.
+   Small task: open the PR after the implementer's lint/test pass (the gate refuses `gh pr create` for a head tree with no recorded pass).
 5. Relay the substance of the report, not the report verbatim.

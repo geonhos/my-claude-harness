@@ -10,6 +10,8 @@
 #   harness-verify done ROLE              Stop hook, no checks: only the report gate
 #   harness-verify run [lint|test|all]    manual / reviewer: exit 0 pass, 1 fail; `all` records the pass (below)
 #   harness-verify pushgate               PreToolUse hook on Bash (implementer): deny `git push` of a tree with no pass record
+#   harness-verify has-pass [REF]         read-only: exit 0 when REF's tree (default HEAD) has a pass record for the current cfg,
+#                                         or when nothing is gated (test disabled, no lint/test key); 1 no record; 2 REF/git unusable
 #   harness-verify baseline [agent]       record the start state (harness ask calls it)
 #
 # Never blocks a worker because of its own prerequisites: jq missing, not a git
@@ -363,6 +365,20 @@ EOF_SEGS
   exit 0
 }
 
+# cmd_has_pass [REF] — the conductor gate's `gh pr create` check (#324 stage 3). Read only: never runs a step.
+cmd_has_pass() {
+  local ref=${1:-HEAD} t
+  command -v git >/dev/null 2>&1 || exit 2
+  enter_root
+  [ "$IS_GIT" = 1 ] || exit 2
+  t=$(git rev-parse --verify -q "$ref^{tree}" 2>/dev/null) || exit 2
+  # test disabled (false/null) or no lint/test key at all (stage 1 reports it): nothing to gate on
+  if cfg_get test >/dev/null 2>&1 && [ -z "$(resolve_step test)" ]; then exit 0; fi
+  gate_configured || exit 0
+  has_pass "$t" "$(cfg_id)" && exit 0
+  exit 1
+}
+
 # --- running steps -------------------------------------------------------------
 
 # run_step STEP FILES — STEP is lint|test, FILES newline-separated. Sets
@@ -643,9 +659,10 @@ case "${1:-}" in
   done)     shift; cmd_done "$@" ;;
   run)      shift; cmd_run "$@" ;;
   pushgate) cmd_pushgate ;;
+  has-pass) shift; cmd_has_pass "$@" ;;
   baseline) shift; cmd_baseline "$@" ;;
   *)
-    echo "usage: harness-verify detect [--quiet] | format [file] | stop | done ROLE | run [lint|test|all] | pushgate | baseline [agent]" >&2
+    echo "usage: harness-verify detect [--quiet] | format [file] | stop | done ROLE | run [lint|test|all] | pushgate | has-pass [REF] | baseline [agent]" >&2
     exit 1 ;;
 esac
 exit $?

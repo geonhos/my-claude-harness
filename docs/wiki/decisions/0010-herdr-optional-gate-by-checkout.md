@@ -1,7 +1,7 @@
 ---
 type: decision
 status: active
-updated: 2026-12-01
+updated: 2026-12-02
 sources: [bin/harness-verify, .harness/herdr-optional-design.md, .harness/pr2-gate-design.md, PR #36, claude/hooks/conductor-gate.sh, bin/harness]
 verified_by: tests/gate.test.sh, tests/harness.test.sh, tests/install.test.sh
 ---
@@ -40,3 +40,5 @@ harness must never interfere with repos that do not use it.
 Prune step 4 (2026-11-02): `harness doctor` and `--worktree` were removed; the route hook went with the routing log.
 
 Exception (2026-12-01, #324 stage 2): the pass records of `harness-verify` live under the git common dir (`<git-common-dir>/harness/verify.passes`), not in `.harness/`. Lanes (work folders) and the conductor gate must share one file, and a lane has its own `.harness/`. The file is never committed; it is not a harness-checkout marker and no hook is gated on it.
+
+Same exception for `<git-common-dir>/harness/review.verdicts` (2026-12-02, #324 stage 3): `finish_report` appends reviewer verdicts there (`<tree> PASS|FAIL <epoch> <ask-id>`) and the conductor gate reads it at `gh pr create`, so lanes and the primary checkout share one file. Never committed, not a checkout marker.
