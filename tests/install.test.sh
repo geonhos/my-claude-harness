@@ -616,14 +616,21 @@ ar() { grep -qF -- "$1" <<<"$AR"; }
 check "implementer advisor: at most once per ask, before writing code" ar 'at most once per ask, before writing code'
 check "implementer advisor: (a) command lines or shell text" ar '(a) parses or classifies command lines or shell text'
 check "implementer advisor: (b) permission or security check, hook, gate" ar '(b) is a permission or security check, a hook or a gate'
-check "implementer advisor: (c) deletes data or rewrites history" ar '(c) deletes data or rewrites history'
+check "implementer advisor: (c) code deleting user data or rewriting git history" ar '(c) adds code that deletes user data or rewrites git history'
 check "implementer advisor: (d) brief or AGENTS.md asks" ar '(d) is one where the brief or the repo'"'"'s `AGENTS.md` says to consult it'
 check "implementer advisor: otherwise no call" ar 'otherwise do not call it'
+check "implementer advisor: no call in a fix round" ar 'Do not call it in a fix round (a follow-up brief that fixes review findings or a failed check) unless the brief says the fix changes the design'
+check "implementer advisor: written as a text message" ar 'Just before the call, write as a text message (the advisor reads the transcript):'
+check "implementer advisor: puts the decision and alternatives" ar 'the decision; 2-3 alternatives, including the most conservative one;'
+check "implementer advisor: puts the input writer and allow/deny cost" ar 'who writes the input, and what a wrong allow costs versus a wrong deny;'
 check "implementer advisor: uncovered inputs question" ar '"which inputs does this design not cover?"'
 check "implementer advisor: one-shape question" ar '"is there a design that accepts one shape and refuses the rest?"'
 check "implementer advisor: report line" ar '`advisor: <advice in a sentence>; followed | not followed because <reason>`'
 check "implementer advisor: unavailable" ar '`advisor: unavailable` and go on'
-check "conductor: brief names the advisor design question (#440)" grep -qF 'the brief names the design question the implementer must take to the `advisor` before coding' "$REPO/claude/agents/conductor.md"
+check "conductor: brief names the advisor design question (#440)" grep -qF 'For a task that meets condition (a), (b) or (c) of `implementer.md`'"'"'s `advisor` rule, and is not a fix round that keeps the design, the brief names the design question the implementer must take to the `advisor` before coding.' "$REPO/claude/agents/conductor.md"
+for f in analyst reviewer; do
+  check "$f prompt: advisor rule unchanged (#440)" bash -c 'sed -n "/^- \`advisor\`:/,+1p" "$1" | tr "\n" " " | tr -s " " | grep -qF "call it at most once per ask, only before the final report and only when the task needed a judgment call; never for mechanical work (commit, push, run tests)."' _ "$REPO/claude/agents/$f.md"
+done
 check "implementer prompt: see each new test fail" grep -qF 'see each new test fail' "$REPO/claude/agents/implementer.md"
 check "implementer prompt: brief wording checked against code" grep -qF 'against the code or the decision log before writing it into a document' "$REPO/claude/agents/implementer.md"
 
