@@ -64,6 +64,8 @@ MSG_READ="Conductor does not read source. Delegate with the /analyze skill (anal
 MSG_PR_NOREC='gh pr create refused: the head tree of this PR has no recorded verify pass. The implementer must run `harness-verify run` on that tree and push it, or the user opens the PR in their own terminal.'
 MSG_PR_FAIL='gh pr create refused: the last review of the head tree of this PR is FAIL. Send the findings to the implementer and run /review again, or the user opens the PR in their own terminal.'
 MSG_PR_HEAD='gh pr create refused: the PR head does not resolve to a commit here (--head X needs refs/remotes/origin/X or refs/heads/X, written as a plain word). Push the branch first, or the user opens the PR in their own terminal.'
+MSG_PR_HEADFORM='gh pr create refused: write the PR head once and as its own flag word, `--head <branch>` (not twice, not inside a cluster of short flags such as -dH, and no quotes in a flag word). Or the user opens the PR in their own terminal.'
+MSG_PR_DEFBR='gh pr create refused: no --head was given and this checkout is on the default branch. Name the PR head with `--head <branch>`, or the user opens the PR in their own terminal.'
 MSG_PR_NOHV='gh pr create refused: harness-verify is not on PATH, so the verify pass record cannot be checked. Run ./install.sh, or the user opens the PR in their own terminal.'
 MSG_PR_GIT='gh pr create refused: git failed or the records of the repo (verify.passes, review.verdicts) cannot be read. Fix the repo state, or the user opens the PR in their own terminal.'
 MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
@@ -344,28 +346,47 @@ bodyfile_ok() {
 }
 
 # pr_create_check TAILWORDS -> returns 0 when `gh pr create` may run, else denies (exits) with a specific reason.
-# TAILWORDS is the masked text after "pr create" (plain words only: quoted values are blanked, so a quoted
-# --head value is refused as unresolvable). One function, one place for the whole PR-time check:
-#  1. head = --head/-H X (-> refs/remotes/origin/X, else refs/heads/X) or the cwd's HEAD;
+# TAILWORDS is the masked text after "pr create" (quote chars kept, contents blanked, so word positions hold).
+# One function, one place for the whole PR-time check:
+#  1. head = the first of --head X, --head=X, -H X, -HX (the flag is its own word; X plain) -> refs/remotes/origin/X,
+#     else refs/heads/X; or, without a head flag, the cwd's HEAD unless that is the default branch. Strict on purpose:
+#     the value of a value-taking flag is never read as a flag, a second head flag or a short-flag cluster holding H
+#     (-dH) is refused, and so is a flag word with quotes in it. The gate never has to agree with gh on odd forms.
 #  2. `harness-verify has-pass <head>` (read only; exit 0 also when test is disabled or nothing is configured);
 #  3. the LAST review verdict for the head's tree in <git-common-dir>/harness/review.verdicts must not be FAIL
 #     (no file or no line for the tree: allowed, small tasks have no review).
 # Any git or tool error denies, for `pr create` only; nothing here is reached by another command.
 pr_create_check() {
-  local head="" ref="" tok next=0 r t g f last rc
+  local head="" ref="" tok next=0 nh=0 r t g f last rc rest c cur def
   set -f
   set -- $1
   set +f
   for tok in "$@"; do
-    if [ "$next" -eq 1 ]; then next=0; head=$tok; continue; fi
+    if [ "$next" -eq 1 ]; then next=0; continue; fi
+    if [ "$next" -eq 2 ]; then next=0; head=$tok; continue; fi
+    case "${tok%%=*}" in *[\"\']*) deny "$MSG_PR_HEADFORM" ;; esac
     case "$tok" in
-      --head|-H) next=1 ;;
-      --head=*) head=${tok#--head=} ;;
+      --) break ;;
+      --head) nh=$((nh + 1)); next=2 ;;
+      --head=*) nh=$((nh + 1)); head=${tok#--head=} ;;
+      --title|--body|--body-file|--base|--assignee|--label|--milestone|--project|--reviewer|--template|--repo|--recover) next=1 ;;
       --*) ;;
-      -H?*) head=${tok#-H} ;;
+      -H) nh=$((nh + 1)); next=2 ;;
+      -H?*) nh=$((nh + 1)); head=${tok#-H} ;;
+      -?*)
+        rest=${tok#-}
+        while [ -n "$rest" ]; do
+          c=${rest%"${rest#?}"}
+          rest=${rest#?}
+          case "$c" in
+            H) deny "$MSG_PR_HEADFORM" ;;
+            [tbFBalmprTR]) [ -n "$rest" ] || next=1; break ;;
+          esac
+        done ;;
     esac
   done
-  [ "$next" -eq 0 ] || deny "$MSG_PR_HEAD"
+  [ "$nh" -le 1 ] || deny "$MSG_PR_HEADFORM"
+  [ "$next" -ne 2 ] || deny "$MSG_PR_HEAD"
   command -v harness-verify >/dev/null 2>&1 || deny "$MSG_PR_NOHV"
   command -v git >/dev/null 2>&1 || deny "$MSG_PR_GIT"
   git -C "$DIR" rev-parse --git-dir >/dev/null 2>&1 || deny "$MSG_PR_GIT"
@@ -379,6 +400,13 @@ pr_create_check() {
   else
     ref=HEAD
     git -C "$DIR" rev-parse --verify -q "HEAD^{commit}" >/dev/null 2>&1 || deny "$MSG_PR_HEAD"
+    cur=$(git -C "$DIR" symbolic-ref -q --short HEAD 2>/dev/null) || cur=""
+    if [ -n "$cur" ]; then
+      def=$(git -C "$DIR" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null) || def=""
+      def=${def#origin/}
+      case "$cur" in main|master) deny "$MSG_PR_DEFBR" ;; esac
+      [ -z "$def" ] || [ "$cur" != "$def" ] || deny "$MSG_PR_DEFBR"
+    fi
   fi
   (cd "$DIR" 2>/dev/null && harness-verify has-pass "$ref" >/dev/null 2>&1)
   rc=$?

@@ -89,6 +89,7 @@ W=worker
 # One helper for every pr create case: the record comes from the real `harness-verify run all`, not a copy of its format.
 pr_fixture() {
   ( cd "$GATE_HOME/chk" && git init -q && git config user.email t@t && git config user.name t \
+      && git checkout -q -b feat-fixture \
       && mkdir -p .claude && echo '{"lint":"true","test":"true"}' > .claude/harness.json \
       && git add .claude && git -c core.hooksPath=/dev/null commit -q -m base \
       && PATH="$HERE/../bin:$PATH" harness-verify run all --base HEAD >/dev/null 2>&1 )
@@ -954,6 +955,47 @@ prexp deny "$PRC" "" "$NOHV" "pr create: harness-verify missing from PATH"
 prreason_has 'harness-verify' "$PRC" "" "$NOHV" "reason: names harness-verify"
 prexp allow "gh pr view 1" "" "$NOHV" "harness-verify missing: pr view unaffected"
 rm -rf "$NOHV"
+
+# --- strict --head grammar and the default-branch rule (#324 stage 3, review round 1) --
+# cwd HEAD is the UNRECORDED commit, so any parse that falls back to cwd HEAD denies; an allow proves the head was read.
+git_chk checkout -q "$B0" 2>/dev/null
+prexp allow "$PRC --head rec-local" "" "" "head: --head X (cwd unrecorded)"
+prexp allow "$PRC -Hrec-local" "" "" "head: -HX"
+prexp allow "$PRC --head rec-local --title -Hmain" "" "" "head: -Hmain is the value of --title, not a head"
+prexp allow "$PRC --title -Hmain --head rec-local" "" "" "head: value-taking flag first"
+prexp allow "$PRC --head rec-local -t -Hmain -b x" "" "" "head: short value flags skip their value"
+prexp allow "$PRC -dt -Hmain --head rec-local" "" "" "head: -dt takes the next token as value"
+prexp deny "$PRC -dH rec-local" "" "" "head: -dH cluster"
+prreason_has '--head <branch>' "$PRC -dH rec-local" "" "" "reason: cluster names --head <branch>"
+prexp deny "$PRC -dHrec-local" "" "" "head: -dHX cluster"
+prreason_has '--head <branch>' "$PRC -dHrec-local" "" "" "reason: cluster X names --head <branch>"
+prexp deny "$PRC --head rec-local --head rec-local" "" "" "head: two --head"
+prexp deny "$PRC -H rec-local --head=rec-local" "" "" "head: -H and --head="
+prreason_has 'once' "$PRC --head rec-local --head rec-local" "" "" "reason: ambiguous head"
+prexp deny "$PRC --head rec-local -dHx" "" "" "head: cluster after a head flag"
+prexp deny "$PRC --head" "" "" "head: --head without a value"
+prexp deny "$PRC --head=" "" "" "head: --head= empty"
+prexp deny "$PRC --title ''" "" "" "head: quoted title, cwd HEAD unrecorded"
+prexp allow "$PRC --title='-H x' --head rec-local" "" "" "head: --title= quoted value"
+prexp deny "gh pr create --title x --body-file .harness/pr.md '--head' rec-local" "" "" "head: quoted flag name is refused"
+# no head flag: cwd HEAD, except on the default branch
+git_chk checkout -q -b feat-rec "$C0" 2>/dev/null
+prexp allow "$PRC" "" "" "no head: feature branch with a record"
+prexp allow "gh pr create --title --head --body-file .harness/pr.md" "" "" "head: --head as the value of --title is not a flag"
+git_chk checkout -q -B main "$C0" 2>/dev/null
+prexp deny "$PRC" "" "" "no head: on main denies"
+prreason_has 'default branch' "$PRC" "" "" "reason: default branch"
+prreason_has '--head <branch>' "$PRC" "" "" "reason: default branch names --head <branch>"
+prexp allow "$PRC --head rec-local" "" "" "head named: allowed even when cwd is main"
+git_chk checkout -q -B master "$C0" 2>/dev/null
+prexp deny "$PRC" "" "" "no head: on master denies"
+git_chk checkout -q -B trunk "$C0" 2>/dev/null
+prexp allow "$PRC" "" "" "no head: trunk is not default without origin/HEAD"
+git_chk update-ref refs/remotes/origin/trunk "$C0"; git_chk symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+prexp deny "$PRC" "" "" "no head: branch origin/HEAD points to denies"
+git_chk symbolic-ref --delete refs/remotes/origin/HEAD
+git_chk checkout -q "$C0" 2>/dev/null
+prexp allow "$PRC" "" "" "no head: detached HEAD on a record allows"
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]
