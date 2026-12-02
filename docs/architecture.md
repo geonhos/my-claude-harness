@@ -43,8 +43,11 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌린다
 - `PostToolUse`(Edit/Write): 파일 포맷과 그 파일 lint. 실패하면 출력과 함께 block한다(편집은 이미 끝난 뒤의 피드백).
 - `Stop`: 리포트가 없으면 먼저 막아 쓰게 한다(ask당 2번까지). git 저장소가 아니거나 state id가 baseline과 같으면 건너뛴다. 작업 트리와 설정에 맞는 pass 기록이 이미 있으면(`harness-verify run`이나 앞선 Stop이 남긴 것) 아래 분류보다 먼저 `pass`/`reused`로 끝낸다. 이때 lint와 test 명령은 돌리지 않으며, `docs/`만 바꾼 ask도 기록이 있으면 같다. 변경이 `docs/`나 `.harness/`뿐이면 건너뛰고, `docs/wiki`면 `wiki-lint`만 돈다. 그 밖에는 리포트를 `.pending`으로 숨기고 바뀐 파일에 lint, test를 돌린다. 통과하면 리포트를 복원하고, 실패하면 시도 횟수를 올려 끝 40줄과 함께 block한다. 상한에 닿으면 리포트를 복원하고 `result: fail`로 stop을 허용한다.
 - `PreToolUse`(Bash): `harness-verify pushgate`가 `git push`를 찾아 밀어 올릴 ref의 트리(`<ref>^{tree}`)에 현재 설정의 pass 기록이 없으면 deny한다("`harness-verify run` first"). 기록은 `run all`이나 `stop`이 통과할 때 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄로 남기며, worktree가 한 파일을 공유하고 커밋하지 않는다. `--delete`, `:dst`, `--tags`만 있는 push, `test`를 끈 설정, lint/test 키가 없는 설정은 허용한다. `sh -c`, git alias, 스크립트 안의 push, `(git push)`, `if …; then git push; fi`, `command git push`, `env git push`, `sudo git push`는 보지 못하고, `cd <다른 곳> && git push`는 HEAD를 훅의 cwd에서 풀이한다. 기록은 작업 트리 기준이다. 작업 트리가 밀어 올릴 ref와 다르면(커밋하지 않은 파일, untracked 파일) deny 사유가 커밋하거나 `git stash -u` 뒤 `run`을 돌리라고 안내한다.
-- reviewer는 `harness-verify run all --base <ref>`(merge-base main, 없으면 master)를 돌리고 리포트에 `reviewed: <전체 sha>` 줄을, 마지막 줄에 `VERDICT: PASS|FAIL`을 적는다. `finish_report`는 두 줄이 모두 있으면 `<git-common-dir>/harness/review.verdicts`에 `<sha의 tree> PASS|FAIL <epoch> <ask-id>` 한 줄을 붙인다. `reviewed:` 줄이 없거나 sha를 풀 수 없으면 기록 없이 stderr 한 줄만 낸다(exit 코드는 그대로). 파일은 커밋하지 않는다.
-- `gh pr create` 검사(conductor gate의 `pr_create_check`, `pr create`에만 적용): gate는 `gh pr create --head <branch> ...`만 받는다. `create` 바로 뒤 두 단어가 `--head`와 `<branch>`여야 한다. gate는 따옴표를 푼 단어, 곧 셸이 gh에 넘기는 단어를 읽으며 gh의 플래그 문법을 흉내 내지 않는다.
+- reviewer는 `harness-verify run all --base <ref>`를 돌린다(`<ref>`는 merge-base main, 없으면 master). 리포트에는 `reviewed: <전체 sha>` 줄을 적고, 마지막 줄에 `VERDICT: PASS|FAIL`을 적는다.
+  - 두 줄이 모두 있으면 `finish_report`가 `review.verdicts`에 한 줄을 붙인다. 파일은 `<git-common-dir>/harness/review.verdicts`이고 커밋하지 않는다.
+  - 줄의 형식은 `<sha의 tree> PASS|FAIL <epoch> <ask-id>`다.
+  - `reviewed:` 줄이 없거나 sha를 풀 수 없으면 기록하지 않는다. 이때 stderr에 한 줄만 낸다(exit 코드는 그대로).
+- `gh pr create` 검사(conductor gate의 `pr_create_check`, `pr create`에만 적용): gate는 `gh pr create --head <branch> ...`만 받는다. `create` 바로 뒤 두 단어가 `--head`와 `<branch>`여야 한다. gate는 셸이 gh에 넘기는 단어, 곧 따옴표를 푼 단어를 읽는다. gh의 플래그 문법은 흉내 내지 않는다.
   - `<branch>`는 셸 따옴표를 푼 뒤 평범한 ref 이름이어야 한다(`--head 'rec'`는 허용). 이름은 `refs/remotes/origin/<branch>`, 없으면 `refs/heads/<branch>`로 푼다. 따옴표를 푼 값이 다음 중 하나면 deny한다.
     - 비어 있다.
     - `-`로 시작한다.
@@ -56,12 +59,31 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌린다
     - `H`가 든 짧은 플래그 묶음(`-dH`)이다.
 
     값 단어도 같은 규칙으로 판정한다. 따옴표로 묶은 제목(`--title 'fix -H parsing'`)은 한 단어이므로 허용한다.
-  - 명령은 `gh pr create --head <branch>`로 시작해야 한다. `pr` 앞에 전역 플래그가 있으면 deny한다. 뒤쪽 단어 중에서는 정확히 `--repo`인 단어, `--repo=`나 `--hostname`으로 시작하는 단어, `R`이 든 짧은 플래그 단어(`-R`, `-dR`)를 deny한다.
-  - gate는 이 저장소의 `origin/<branch>` 트리(없으면 로컬 브랜치)를 검사하고 저장소 지정을 거부한다. gh 자체의 base 저장소 설정(`gh repo set-default`, `upstream` remote)은 gate가 볼 수 없다. conductor 자신의 환경에 export된 `GH_REPO`나 `GH_HOST`도 PR 대상을 바꾸지만 gate는 이를 볼 수 없다(명령 앞에 붙인 대입은 gate가 deny한다). 알려진 한계다.
-  - 그 밖의 모양(`--head` 없음, `--head`가 첫 단어가 아님, `--head=X`, `-H X`)은 사유 하나로 deny한다.
-  - `harness-verify has-pass <head>`는 읽기 전용이고 테스트를 돌리지 않는다. gate는 이 명령이 head 트리에서 현재 설정의 pass 기록을 찾지 못하면 deny한다. `test`를 끈 설정과 lint/test 키가 없는 설정은 허용한다.
-  - 이어서 `review.verdicts`에서 그 트리의 마지막 판정이 FAIL이면 deny한다(판정이 없으면 허용, 같은 트리의 뒤쪽 PASS는 허용).
-  - git이 실패하거나 기록을 읽을 수 없거나 `harness-verify`가 PATH에 없으면 gate가 `pr create`만 사유와 함께 deny한다. 우회 수단은 없고 사용자가 자기 터미널에서 PR을 연다.
+  - 명령은 `gh pr create --head <branch>`로 시작해야 한다. `pr` 앞에 전역 플래그가 있으면 deny한다.
+  - 뒤쪽 단어가 다음 중 하나여도 deny한다.
+    - 정확히 `--repo`이다.
+    - `--repo=`로 시작한다.
+    - `--hostname`으로 시작한다.
+    - `R`이 든 짧은 플래그 단어(`-R`, `-dR`)다.
+  - gate는 이 저장소의 `origin/<branch>` 트리(없으면 로컬 브랜치)를 검사하고 저장소 지정을 거부한다.
+  - 알려진 한계가 있다. gate는 다음 설정이 PR 대상을 바꾸는 것을 볼 수 없다.
+    - gh 자체의 base 저장소 설정(`gh repo set-default`, `upstream` remote)
+    - conductor 자신의 환경에 export된 `GH_REPO`나 `GH_HOST`
+
+    다만 명령 앞에 붙인 대입은 gate가 deny한다.
+  - 그 밖의 모양은 사유 하나로 deny한다. 그 모양은 다음과 같다.
+    - `--head`가 없다.
+    - `--head`가 첫 단어가 아니다.
+    - `--head=X`다.
+    - `-H X`다.
+  - `harness-verify has-pass <head>`는 읽기 전용이고 테스트를 돌리지 않는다. 이 명령이 head 트리에서 현재 설정의 pass 기록을 찾지 못하면 gate가 deny한다. `test`를 끈 설정과 lint/test 키가 없는 설정은 허용한다.
+  - 이어서 `review.verdicts`에서 그 트리의 마지막 판정이 FAIL이면 deny한다. 판정이 없으면 허용한다. 같은 트리의 뒤쪽 PASS도 허용한다.
+  - 다음 중 하나면 gate가 `pr create`만 사유와 함께 deny한다.
+    - git이 실패한다.
+    - 기록을 읽을 수 없다.
+    - `harness-verify`가 PATH에 없다.
+
+    우회 수단은 없고 사용자가 자기 터미널에서 PR을 연다.
 - `harness ask` 매핑: `verify/implementer.json`이 fail이거나 `VERDICT: FAIL`이면 exit 5, reviewer 리포트에 VERDICT 줄이 없으면 exit 3, 구현자 검증이 `unconfigured`(lint/test 키 없음)이고 `HARNESS_VERIFY_UNCONFIGURED=fail`이면 exit 6, 그 밖은 0이다(기본 `warn`이면 exit 0에 stderr 한 줄만 낸다).
 
 `harness ask implementer`는 먼저 `harness-verify baseline`을 호출한다(state id = HEAD + 작업 트리 변경분의 해시, 실패한 뒤에도 base는 유지). Stop 훅은 검사하는 동안 리포트를 숨기므로 `harness`가 검증 전 리포트를 볼 일은 없다. 시도 횟수 상한에 닿으면 리포트를 그대로 두고 `harness ask`가 exit 5로 끝난다. Stop 훅 검증 중에 마감되면 exit 4 "still verifying"이다(결정 0009).
