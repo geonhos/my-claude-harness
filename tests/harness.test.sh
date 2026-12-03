@@ -357,6 +357,7 @@ check "no VERDICT line: rc 3 and no record" bash -c '[ "$1" -eq 3 ] && [ ! -s "$
 check "no VERDICT line: report prints the next line (#460)" grep -qF "next: ask it to rewrite the report: harness ask reviewer --keep 'Rewrite" <<<"$OUT"
 run close reviewer
 run report reviewer
+check "no VERDICT line after close: stderr does not ask for a rewrite (#460)" not_grep 'ask it to rewrite' <<<"$OUT"
 check "no VERDICT line after close: --keep cannot reach the run, so no keep command (#460)" bash -c '[ "$2" -eq 3 ] && grep -qxF "next: your call: reviewer'\''s run has no recorded session, so --keep would resume an earlier task or run fresh and cannot write this report; send the task again." <<<"$1" && ! grep -qF -- "--keep '\''Rewrite" <<<"$1"' _ "$OUT" "$RC"
 
 # continuation lines, evidence strictness, no ask-id

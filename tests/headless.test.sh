@@ -446,11 +446,22 @@ nsplit ask analyst "q"
 check "next maxturns: the keep form" has "next: ask it to write the report: harness ask analyst $WR"
 check "next maxturns: unfinished task is the conductor's call" grep -q '^next: your call: .*max-turns' <<<"$OUT"
 check "next maxturns: one form only" not_grep "ask analyst '\.\.\.'" <<<"$OUT"
+NOSESS="next: your call: analyst's run has no recorded session, so --keep would resume an earlier task or run fresh and cannot write this report; send the task again."
+hrun close analyst
+nsplit report analyst
+check "next maxturns, no session: send the task again, last" [ "$(last_line)" = "$NOSESS" ]
+check "next maxturns, no session: no continue-with---keep line" not_grep "have it continue with --keep" <<<"$OUT"
 hsetup; export FAKE_CLAUDE_MODE=hang HARNESS_HL_MAX_S=1
 nsplit ask analyst "q" --timeout 30000
 check "next watchdog: rc 3" [ "$RC" -eq 3 ]
 check "next watchdog: unfinished is the conductor's call" grep -q "^next: your call: the run hit its time cap" <<<"$OUT"
 check "next watchdog: the keep form last" [ "$(last_line)" = "next: ask it to write the report: harness ask analyst $WR" ]
+hsetup; export FAKE_CLAUDE_MODE=hangpre
+nsplit ask analyst "q" --timeout 30000
+check "next watchdog, no session: send the task again, last" [ "$(last_line)" = "$NOSESS" ]
+check "next watchdog, no session: no continue-with---keep line" not_grep "have it continue with --keep" <<<"$OUT"
+check "watchdog, no session: no --keep resume hint" not_grep "keep resumes session" <<<"$OUT"
+killpids "$FAKE_DIR/claude.pids"
 unset HARNESS_HL_MAX_S
 hsetup; export FAKE_CLAUDE_MODE=hang
 ( nsplit ask analyst "q" --timeout 60000; printf '%s\n' "$OUT" > "$WORK/k.out" ) &
@@ -538,6 +549,9 @@ check "next wait timeout: usage limit" has "$LIMIT"
 D="$WORK"; cd /
 nsplit -C "$D" wait analyst --timeout 500
 check "next -C wait: folder in both commands" has "$(n1 "-C $(cd "$D" && pwd) ")"
+hrun -C "$D" wait analyst --timeout 500
+F=$(cd "$D" && pwd)
+check "drift -C wait timeout: wait and close carry the folder (#460)" grep -qF "harness -C $F wait analyst again, or harness -C $F close analyst --force" <<<"$OUT"
 hrun -C "$D" ask analyst "q" --timeout 500
 check "drift -C busy: stop carries the folder (#460)" grep -qF "stop: harness -C $(cd "$D" && pwd) close analyst --force" <<<"$OUT"
 check "drift -C busy: collect carries the folder" grep -qF "Collect with: harness -C $(cd "$D" && pwd) wait analyst, then harness -C $(cd "$D" && pwd) report analyst;" <<<"$OUT"

@@ -506,7 +506,7 @@ finish_report() {
           next_line "review FAIL$(hl_in): send the findings to the implementer with /implement (see the prompt's review rules for Minor, Style and repeated FAILs); your call: when two FAILs of one change have a finding of the same class, send no further fix within that design and first /analyze a new one (the prompt's rule)."
           exit 5 ;;
       esac
-      echo "harness: reviewer report has no final 'VERDICT: PASS|FAIL' line; ask it to rewrite the report." >&2
+      echo "harness: reviewer report has no final 'VERDICT: PASS|FAIL' line." >&2
       if [ -s "$ASK_DIR/$agent.session" ]; then
         next_line "ask it to rewrite the report: $(hl_keep_ask "$agent" 'Rewrite the report for the review you just finished, ending with a VERDICT: PASS or VERDICT: FAIL line.')"
       else

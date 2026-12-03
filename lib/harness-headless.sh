@@ -173,18 +173,19 @@ hl_collect() {
   if [ "$res" = error_max_turns ]; then
     echo "harness: $role stopped at the max-turns limit without a report"
     hl_view_tail "$role" 30
-    next_unfinished "the run stopped at the max-turns limit"
-    next_no_report "$role"
+    next_cut_off "$role" "the run stopped at the max-turns limit"
     exit 3
   fi
   if [ -n "$killed" ]; then
-    echo "harness: $role's run was killed ($killed); --keep resumes session ${sid:-?}"
+    local resume=""
+    [ ! -s "$ASK_DIR/$role.session" ] || resume="; --keep resumes session ${sid:-?}"
+    echo "harness: $role's run was killed ($killed)$resume"
     if [ "$killed" = watchdog ]; then
-      next_unfinished "the run hit its time cap"
+      next_cut_off "$role" "the run hit its time cap"
     else
       next_line "your call: if you closed this run yourself (close --force), there is nothing to ask: --keep after a close runs fresh."
+      next_no_report "$role"
     fi
-    next_no_report "$role"
     exit 3
   fi
   if [ "$rc" = 127 ] || [ -z "$tinit" ]; then
@@ -506,7 +507,7 @@ cmd_wait() {
     now=$(date +%s)
     deadline=$(hl_deadline_bump "$prev" "$now" "$poll" "$deadline" "$max_s" "$dl0"); prev=$now
     if [ "$now" -ge "$deadline" ]; then
-      echo "harness: $role is still running ($((now - start))s waited); harness wait $role again, or harness close $role --force" >&2
+      echo "harness: $role is still running ($((now - start))s waited); $(hl_cmd) wait $role again, or $(hl_cmd) close $role --force" >&2
       next_line "$role is still running (pid $(hl_pid "$role"))$(hl_in)."
       next_running "$role"
       exit 4
