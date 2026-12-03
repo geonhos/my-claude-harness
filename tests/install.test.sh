@@ -722,6 +722,9 @@ check "reviewer prompt: guard-check mutant runs in a sibling worktree" grep -qF 
 check "reviewer prompt: severity list rates guard checks" grep -qF 'would be a likely bug that no other test catches' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: covered guard check is Minor" grep -qF 'would be no likely bug, or one another test catches' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: has-pass before the suite (#480)" says claude/agents/reviewer.md 'run `harness-verify has-pass <sha>` from the start folder first'
+check "reviewer prompt: has-pass exit 0 runs no suite (#480)" says claude/agents/reviewer.md 'Exit 0: write the command and its result under Verification ("suite not rerun") and run no suite.'
+check "reviewer prompt: uncommitted changes skip has-pass and run the suite (#480)" says claude/agents/reviewer.md 'uncommitted changes in the tree under review: skip `has-pass` (it cannot check them) and run `harness-verify run all`.'
+check "reviewer prompt: run all in the folder holding that tree (#480)" says claude/agents/reviewer.md 'in the folder holding exactly that tree, else in a sibling review worktree'
 check "reviewer prompt: base-fail and mutant checks only for six paths (#481)" says claude/agents/reviewer.md 'Only when the diff touches `claude/hooks/`, `git-hooks/`, `bin/harness-verify`, `claude/agents/`, `claude/skills/` or `AGENTS.md`: A test for behaviour'
 # false statements (#470): Minor in docs/, README.md and code comments; Major where an agent or user acts on the text.
 RV=claude/agents/reviewer.md

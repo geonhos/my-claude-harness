@@ -164,3 +164,4 @@
 - 2026-12-03 · implementer · #460 · decisions/0012 and how-to/release: the allowed-command list now lives in the gate's `MSG_BASH`, not in conductor.md "You may run directly"; no troubleshooting page affected
 - 2026-12-03 · implementer · #426 · decisions/0021: a leading `+ref` as the first argument is not a forced update, so no deny rule was added (23 rules, 14 of them from 0021); `+ref` after the repository is listed as a forced update, not a remote delete form; no troubleshooting page affected
 - 2026-12-03 · implementer · #452 · how-to/work-folders: `lane rm` also refuses while installed links resolve into the folder
+- 2026-12-04 · implementer · #481 · troubleshooting/half-assertion-tests: the reviewer checks the mutant proof only for diffs touching the six paths
