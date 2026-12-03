@@ -59,6 +59,8 @@ bg=$!
 i=0; while [ $i -lt 50 ] && [ ! -f .harness/asks/analyst.pid ]; do sleep 0.2; i=$((i + 1)); done
 hrun close analyst
 check "close live run: rc 4" [ "$RC" -eq 4 ]
+check "close live run: says a run is in progress" grep -qF 'has a run in progress' <<<"$OUT"
+check "close live run: says what --force does" grep -qF 'use --force to kill it' <<<"$OUT"
 hrun close analyst --force
 check "close --force: rc 0" [ "$RC" -eq 0 ]
 wait "$bg"
@@ -67,6 +69,9 @@ check "close --force: killed signal" jqt '.killed == "signal"' .harness/asks/ana
 sleep 0.3
 check "close --force: no leftover fake claude" not kill -0 "$(cat "$FAKE_DIR/claude.pid")"
 check "close --force: logged force_kill" grep -q force_kill .harness/progress.jsonl
+hrun close analyst
+check "close idle role: rc 1" [ "$RC" -eq 1 ]
+check "close idle role: says not running" grep -qF 'analyst is not running' <<<"$OUT"
 
 # 5. slow run: ask times out (4), report collects later
 hsetup; export FAKE_CLAUDE_MODE=slow30

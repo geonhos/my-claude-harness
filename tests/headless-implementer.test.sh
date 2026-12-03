@@ -53,7 +53,7 @@ hrun ask implementer "q"
 check "denied, no report: rc 2" [ "$RC" -eq 2 ]
 check "denied, no report: names tool and first line" grep -q 'Bash: rm -rf /tmp/x (safetyCheck)' <<<"$OUT"
 check "denied, no report: only first line of the input" not_grep "second line" <(printf '%s' "$OUT")
-check "denied, no report: re-ask hint" grep -q 'Re-ask' <<<"$OUT"
+check "denied, no report: re-ask hint" grep -qF 'nothing to answer. Re-ask with a changed brief' <<<"$OUT"
 check "denied, no report: exit.json denied[]" jqt '.denied[0].tool == "Bash" and .denied[0].reason == "safetyCheck" and .denials == 1' .harness/asks/implementer.exit.json
 check "denied, no report: progress exit 2" jqt '.exit == 2' <<<"$(lastprog)"
 

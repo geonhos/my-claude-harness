@@ -305,8 +305,8 @@ check "resume hook missing-file rc" [ "$RC" -eq 0 ]
 OUT=$(cd "$HW" && env -u HARNESS_ROLE /bin/bash "$RESUME" </dev/null 2>/dev/null); RC=$?
 check "resume hook rc" [ "$RC" -eq 0 ]
 check "resume hook event name" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.hookEventName)" = SessionStart ]
-check "resume hook prefix line" printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | head -1 | grep -qx 'Harness progress (resume from here; verify with harness status)'
-check "resume hook has file content" printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | grep -qx 'Goal: g'
+check "resume hook prefix line" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | head -1)" = 'Harness progress (resume from here; verify with harness status)' ]
+check "resume hook has file content" grep -qx 'Goal: g' <(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext)
 OUT=$(cd "$HE" && printf '{"cwd":"%s","source":"clear"}' "$HW" | env -u HARNESS_ROLE /bin/bash "$RESUME" 2>/dev/null)
 check "resume hook uses stdin cwd" jqt .hookSpecificOutput.additionalContext <<<"$OUT"
 OUT=$(cd "$HW" && env -u HARNESS_ROLE PATH=/usr/bin:/bin /bin/bash "$RESUME" </dev/null 2>&1); RC=$?
@@ -327,7 +327,7 @@ mkdir -p "$WK/.harness/asks"
 OUT=$(cd "$WK" && env -u HARNESS_ROLE /bin/bash "$RESUME" </dev/null 2>/dev/null); RC=$?
 CTX=$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext)
 check "asks/ without progress.md: wiki injected" [ "$RC" -eq 0 ] 
-check "wiki active line present" printf '%s' "$CTX" | grep -q 'troubleshooting/a.md'
+check "wiki active line present" grep -q 'troubleshooting/a.md' <<<"$CTX"
 check "wiki draft line absent" sh -c '! printf "%s" "$1" | grep -q troubleshooting/b.md' _ "$CTX"
 check "wiki stale line absent" sh -c '! printf "%s" "$1" | grep -q decisions/c.md' _ "$CTX"
 check "wiki heading line absent" sh -c '! printf "%s" "$1" | grep -q "^# Wiki index"' _ "$CTX"
@@ -349,7 +349,7 @@ OUT=$(cd "$WK" && env -u HARNESS_ROLE /bin/bash "$RESUME" </dev/null 2>/dev/null
 CTX=$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext)
 WB=$(printf '%s\n' "$CTX" | awk '/^Wiki \(active/ || /^- \[p/ || /^… see/' | LC_ALL=C wc -c | tr -d ' ')
 check "wiki part (header included) capped at 2048 bytes" [ "$WB" -le 2048 ] 
-check "wiki truncation note" printf '%s' "$CTX" | grep -qx '… see docs/wiki/index.md'
+check "wiki truncation note" grep -qx '… see docs/wiki/index.md' <<<"$CTX"
 check "wiki truncation drops late lines" sh -c '! printf "%s" "$1" | grep -q "p59.md"' _ "$CTX"
 
 # second run: idempotent resume hook
@@ -390,7 +390,9 @@ check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
 check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL only' "$REPO/claude/agents/reviewer.md"
 check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
 check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
-check "conductor: no PR on a FAIL review" grep -qF 'refuses it without a verify pass record for the head' "$REPO/claude/agents/conductor.md"
+check "conductor: a FAIL-reviewed PR is never called mergeable" grep -qF 'a PR whose last review is FAIL is never called mergeable (the gate does not cover that)' "$REPO/claude/agents/conductor.md"
+# the prompt no longer states the verify-record condition: the gate's deny message does (behaviour: gate.test.sh)
+check "gate message: names the missing verify record" grep -q "^MSG_PR_NOREC=.*has no recorded verify pass" "$REPO/claude/hooks/conductor-gate.sh"
 check "review skill: no PR before a passing re-review" grep -qF 'the gate refuses `gh pr create --head <branch> ...` after a FAIL review' "$REPO/claude/skills/review/SKILL.md"
 check "conductor: PR example names the head right after create" grep -qF 'gh pr create --head <branch> --title' "$REPO/claude/agents/conductor.md"
 check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -qF 'however many rounds it takes; open the PR when the review passes' "$REPO/claude/agents/conductor.md"

@@ -642,6 +642,14 @@ expect_field $REASON "Conductor gate could not parse*" "reason: unparseable" 'no
 expect_field $REASON "Conductor cannot edit*"   "reason: write" "$(tool Write '{"file_path":"src/a.ts","content":"x"}')"
 expect_field $REASON "Conductor does not read*" "reason: read"  "$(tool Read '{"file_path":"src/a.ts"}')"
 expect_field $REASON "Conductor shell*"         "reason: bash"  "$(bcmd 'npm test')"
+# conductor.md does not repeat the allowed-command list (#460): this reason is where the conductor reads it
+for s in 'ONE command per call: harness (also harness -C <dir> ..., harness lane ...)' \
+  'gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin' \
+  'gh issue create|list|view|comment|close|edit|reopen' 'git status / log / diff --stat / branch (list)' \
+  'git show --stat|--name-only <rev> or git show <rev>:<path>' 'ls (no -R) and stat on any path' \
+  'date, date -u, date +FORMAT (read-only)' 'No ; & | redirects, backticks or $('; do
+  expect_field $REASON "*$s*" "bash reason lists: $s" "$(bcmd 'npm test')"
+done
 # every deny reason names the skill to use, not a raw `harness ask`
 expect_field $REASON "*/implement*" "skill named: write" "$(tool Write '{"file_path":"src/a.ts","content":"x"}')"
 expect_field $REASON "*/analyze*"   "skill named: read"  "$(tool Read '{"file_path":"src/a.ts"}')"

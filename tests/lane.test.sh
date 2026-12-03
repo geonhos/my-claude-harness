@@ -107,6 +107,7 @@ export FAKE_REPORT_CMD="mkdir -p .harness/reports && printf '# implementer repor
 hrun ask implementer "q"
 check "guard: refused in the primary worktree" [ "$RC" -ne 0 ]
 check "guard: message names harness lane" grep -q "harness lane" <<<"$OUT"
+check "guard: message says when --no-lane applies" grep -qF -- '--no-lane: only for tasks that do not change this repo' <<<"$OUT"
 hrun ask analyst "q"
 check "guard: analyst is not guarded" not_grep "primary worktree" <(printf '%s' "$OUT")
 hrun -C "$D" ask implementer "q"

@@ -31,7 +31,7 @@ run ask analyst "Describe the repo"
 check "log: ask rc unchanged" [ "$RC" -eq 0 ]
 check "log: ask stdout is the report" [ "$OUT" = "$(printf '# analyst report — find things\nstatus: done\n## Open questions\n- should we X?')" ]
 check "log: one log file" [ "$(logfiles | wc -l | tr -d ' ')" -eq 1 ]
-check "log: file name" logfiles | grep -Eq '/[0-9]{8}-[0-9]{6}-analyst\.md$'
+check "log: file name" grep -Eq '/[0-9]{8}-[0-9]{6}-analyst\.md$' <(logfiles)
 check "log: has instruction" grep -q "Describe the repo" "$(logfiles | head -1)"
 check "log: has report" grep -q "status: done" "$(logfiles | head -1)"
 check "jsonl: one line" [ "$(nlines .harness/progress.jsonl)" -eq 1 ]
@@ -106,7 +106,7 @@ psetup; gitwork
 hook_report analyst '# analyst report — first thing\nstatus: done\n## Open questions\n- should we X?\n- none\n'
 run ask analyst "one"
 check "md: exists" [ -f .harness/progress.md ]
-check "md: title" head -1 .harness/progress.md | grep -q "^# Progress — $(basename "$WORK")"
+check "md: title" grep -q "^# Progress — $(basename "$WORK")" <(head -1 .harness/progress.md)
 check "md: goal unset" grep -qx 'Goal: (unset)' .harness/progress.md
 check "md: ask line" grep -q "analyst exit 0 .* — analyst report — first thing" .harness/progress.md
 check "md: open questions" grep -q -- "- should we X?" .harness/progress.md

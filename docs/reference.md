@@ -91,8 +91,8 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
 - `harness ask`는 `.claude/settings.local.json`에 deny·allow·ask 규칙이 하나라도 없으면 stderr에 한 줄 경고하고 계속 진행합니다. 경고는 `harness init`을 다시 실행하라는 안내이고, 체크아웃 경로가 들어갑니다. `-C <lane>`이면 그 폴더의 파일을 봅니다. 규칙은 보안 경계가 아니라 일반적인 호출만 막습니다. 그래서 우회할 수 있습니다(`git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag).
 - `harness ask`는 `~/.claude/settings.json`, 저장소의 `.claude/settings.json`, `.claude/settings.local.json`의 훅 명령에서 스크립트 경로(앞의 `~`, `$HOME`, `$CLAUDE_PROJECT_DIR` 확장, 심링크 따라감)를 확인합니다. `conductor-gate`가 있어야 할 파일이 없거나 읽을 수 없으면 `harness ask`가 시작을 거부합니다(exit 1). 이때 설정 파일, 경로, 고치는 방법(`./install.sh`)을 알립니다. 다른 훅이 없으면 경고 한 줄만 내고 계속합니다. 경로가 아닌 명령은 건너뛰고, 훅이 하나도 없으면(harness를 쓰지 않는 설정) 거부하지 않습니다.
 - 작업 규칙 블록(결정 0016, #243). `AGENTS.md`에 `harness:rules` 블록을 씁니다(마커는 `<!-- harness:rules begin -->`, `<!-- harness:rules end -->`). 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
-- init하지 않은 저장소에서는 gate·resume 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다.
-- 되돌리기(저장소별, `--uninstall`은 하지 않습니다): `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다.
+- init하지 않은 저장소에서는 gate·resume 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다. 그 저장소의 세션은 일반 Claude Code 세션입니다.
+- 되돌리기(저장소별, `--uninstall`은 하지 않습니다): `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다. 그 세션에서는 gate가 꺼집니다. 그 세션은 기본 시스템 프롬프트와 모든 도구를 씁니다.
 
 ## conductor 루프
 
@@ -100,11 +100,15 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
 2. 일반 질문은 conductor가 바로 답합니다. 소스를 읽거나 고치려 하면 gate가 호출을 거부합니다(사유에 쓸 스킬 이름이 있습니다). 그러면 conductor가 `/analyze` 조사 · `/implement` 변경 · `/review` 검토를 호출합니다. 직접 `/implement …`처럼 쳐도 됩니다.
 3. 스킬이 `harness ask <worker> '<instruction>'`을 백그라운드(`run_in_background: true`)로 `timeout: 7200000`과 함께 돌립니다. Bash 기본 제한이 10분이라 이 값을 주지 않으면 끊깁니다. 기본 대기 시간은 worker의 실행 상한과 같습니다. 그래서 실행이 끝나는 순간 ask가 돌아오고 완료 알림이 conductor를 깨웁니다. 리포트(`.harness/reports/<worker>.md`, 40줄 이하)가 출력됩니다.
 4. 재시작·compaction 뒤에는 `harness wait <worker>`로 다시 붙습니다. Stop 훅의 리포트 강제와 검증 루프는 [architecture.md](architecture.md) §4에 있습니다. 노트북 절전으로 시계가 크게 건너뛰면 마감도 그만큼 늦춥니다.
-5. 진행은 `harness status`로 봅니다. 인자 오류를 빼면 매 ask는 `.harness/log/`와 `progress.jsonl`에 기록됩니다. SessionStart 훅이 `progress.md`를 conductor 컨텍스트에 넣습니다. goal 줄은 한 문단짜리 `.harness/goal.md`로 정합니다.
+5. 진행은 `harness status`로 봅니다. 인자 오류를 빼면 매 ask는 `.harness/log/`와 `progress.jsonl`에 기록됩니다. SessionStart 훅이 `progress.md`를 conductor 컨텍스트에 넣습니다. 세션 시작, `/clear`, compaction 때 넣습니다. goal 줄은 한 문단짜리 `.harness/goal.md`로 정합니다.
 
 ## CLI
 
 `harness help`, `--help`, `-h`는 usage를 stdout에 출력하고 exit 0입니다(`-C <dir>` 뒤에서도 같습니다). `harness`를 인자 없이 실행하거나 모르는 명령을 주면 usage를 stderr에 출력하고 exit 1입니다. 전체 usage는 다음 명령을 보여 줍니다(`init`, `ask`, `wait`, `report`, `status`, `metrics`, `wiki-lint`, `close`, `lane`). exit code는 `bin/harness` 머리 주석에 있습니다(`ask`/`report` 0-6, `wait` 0·3·4; 6은 lint/test 키가 없고 `HARNESS_VERIFY_UNCONFIGURED=fail`일 때만입니다). 작업 폴더에서 한 ask와 close도 주 폴더에 `.harness/asks`가 있으면 그 `progress.jsonl`에 `lane` 필드를 달고 함께 기록됩니다. 브랜치가 `feat|fix|docs/<n>-*` 꼴이면 `lane` 값은 접두사와 첫 `-` 사이의 글자입니다. 이 꼴의 `<n>`은 숫자로 시작하고 뒤에 `-`가 하나라도 있어야 합니다. `feat/12abc-x`면 `12abc`입니다. 그 밖의 브랜치나 detached HEAD면 폴더 이름입니다. 그래서 `harness lane rm` 뒤에도 `harness metrics`에 남습니다.
+
+### `harness close <agent> [--force]`
+
+실행은 프로세스와 함께 끝나므로 따로 정리할 것은 없습니다. `harness close <agent>`는 끝난 실행의 슬롯을 비웁니다. 그 역할의 세션도 버리므로 다음 `--keep`은 새 세션으로 시작합니다. 실행 중이면 harness가 exit 4로 거부합니다. `--force`를 주면 실행을 죽입니다. 역할이 비어 있으면 exit 1이고 닫을 것이 없습니다.
 
 ### `harness status --json [--all] [--recent N]`
 
@@ -203,6 +207,8 @@ worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 
 
 ## conductor가 직접 할 수 있는 일, 한계
 
-허용 목록은 [architecture.md](architecture.md) §3과 `claude/agents/conductor.md`의 "You may run directly"에 있습니다. 쓰기는 `docs/**/*.md`와 `.harness/`이고, Bash는 호출마다 단순 명령 하나입니다.
+허용 목록은 [architecture.md](architecture.md) §3에 있습니다. conductor는 gate의 거부 사유(`claude/hooks/conductor-gate.sh`의 `MSG_BASH`)로도 목록을 봅니다. 쓰기는 `docs/**/*.md`와 `.harness/`이고, Bash는 호출마다 단순 명령 하나입니다.
+
+거부 사유에 없는 제한 일부는 `claude/agents/conductor.md`의 "You may run directly"에 있습니다. 두 곳이 모든 제한을 담지는 않습니다. 예를 들어 gate는 `git log -p`, `git log -G`, `git log -S`, `git status -v`도 거부합니다. 전체 판정 기준은 `claude/hooks/conductor-gate.sh`의 코드입니다. 거부해야 하는 명령의 회귀 목록은 `tests/gate-denied.list`에 있습니다.
 
 그 밖의 호출은 거부됩니다. 한계: gate는 기본 파일/셸 도구만 막고, 파일을 읽는 다른 MCP 서버는 막지 못합니다. 경로는 심링크를 푼 뒤 한 번 더 검사합니다. jq가 없거나 훅 입력을 파싱하지 못하면 gate는 모든 호출을 거부합니다(fail closed). 판단은 훅 입력의 `agent_type`으로 합니다. `HARNESS_ROLE=worker`가 gate를 끄는 것은 `agent_type`이 없거나 서브에이전트(`agent_id` 있음)일 때뿐입니다([결정 0010](wiki/decisions/0010-herdr-optional-gate-by-checkout.md)). instruction에 백틱이나 `$(`가 들어가면 작은따옴표로 감쌉니다. conductor agent의 본문은 기본 시스템 프롬프트를 대체합니다(`--agent`의 동작). 그래서 동작 지침은 `claude/agents/conductor.md`에 있습니다.
