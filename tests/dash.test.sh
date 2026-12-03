@@ -400,7 +400,8 @@ check "golden: status --json equals tests/fixtures/status-v1.json" cmp -s "$WORK
 setup
 git init -q -b main . && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 RP=$(pwd -P)
-RW="$RP/../lane-rc-$$"; WORKS="$WORKS $RW"
+# resolved now: the EXIT trap removes $RP first, after which a "$RP/.." path no longer resolves (#418)
+RW="$(cd "$RP/.." && pwd -P)/lane-rc-$$"; WORKS="$WORKS $RW"
 git worktree add -q -b feat/21-x "$RW" && mkdir -p "$RW/.harness/asks"
 RW=$(cd "$RW" && pwd -P)
 S2='[{"n":1,"text":"Read it","ko":"읽기"},{"n":2,"text":"Do it","ko":null}]'
@@ -491,7 +492,7 @@ LP=$(pwd -P)
 . "$HERE/../lib/harness-lane.sh"
 write_progress_md() { :; }
 mirror_in() { # mirror_in BRANCH-OR-"" DIRNAME -> one mirrored analyst row from that work folder
-  local d="$LP/../lane-lb-$$-$2"
+  local d="$(cd "$LP/.." && pwd -P)/lane-lb-$$-$2"   # resolved for the EXIT trap, as RW above
   WORKS="$WORKS $d"
   if [ -n "$1" ]; then git worktree add -q -b "$1" "$d"; else git worktree add -q --detach "$d"; fi
   ( cd "$d" && lane_mirror "{\"ts\":\"2026-11-29T0$3:00:00Z\",\"agent\":\"analyst\",\"exit\":0,\"summary\":\"$2\"}" )
