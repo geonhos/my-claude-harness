@@ -36,7 +36,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 ## How-to
 - [Transcript forensics](how-to/transcript-forensics.md): real Stop-hook time, did /clear run, what a worker was given, known model noise (active, 2026-12-03)
 - [Headless probes](how-to/headless-probes.md): neutral --agents agent for permission probes; clean, cheap claude -p generation call (active, 2026-11-22)
-- [Release](how-to/release.md): semver from v3.0.0, tag is the version, Korean release note, who runs git tag / gh release (active, 2026-11-23)
+- [Release](how-to/release.md): semver from v3.0.0, tag is the version, Korean release note, who runs git tag / gh release (active, 2026-12-03)
 - [Move the checkout](how-to/move-checkout.md): quit sessions, `mv`, `./install.sh`, carry `~/.claude/projects/<encoded>` and trust, `git worktree repair` for lanes (active, 2026-11-27)
 - [Per-issue work folders](how-to/work-folders.md): lane <issue#>/ls/rm, -C parallel asks, lane_setup, progress mirroring, risks (active, 2026-12-01)
 
@@ -52,7 +52,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [0009 Headless implementer](decisions/0009-headless-implementer.md): headless implementer: all roles pinned to auto, exit 2 on denials, auto-resume removed (#72), 90 min cap (active, 2026-11-26)
 - [0010 Harness acts only in a checkout](decisions/0010-herdr-optional-gate-by-checkout.md): gate/resume key on .harness/asks (made by `harness init`); per-repo conductor agent; no HERDR_ENV switch; `harness wait`; doctor and `--worktree` removed in step 4; verify pass records and review verdicts under the git common dir (active, 2026-12-02)
 - [0011 One runner: headless](decisions/0011-single-runner-headless.md): headless is the only runner; herdr viewer removed by 0013; prune plan steps 1-7 done (active, 2026-11-30)
-- [0012 Gate shrink](decisions/0012-gate-shrink.md): gate kept and trimmed to observed use (552 → 513 lines); permissions-rules and native-subagent options rejected (active, 2026-11-26)
+- [0012 Gate shrink](decisions/0012-gate-shrink.md): gate kept and trimmed to observed use (552 → 513 lines); permissions-rules and native-subagent options rejected (active, 2026-12-03)
 - [0013 Remove herdr](decisions/0013-remove-herdr.md): herdr removed from runner/gate/install; watch, `open-watch` and `/watch` removed in #341 (band is the live view, 0019) (active, 2026-11-30)
 - [0014 init writes deny rules](decisions/0014-init-writes-deny-rules.md): `harness init` adds worker deny rules (nine, twenty-three since 0021) to settings.local.json; ask warns when missing; seatbelt, not a sandbox; `denied[]` partial-list note resolved; #316 adds allow/ask rules for harness (active, 2026-11-30)
 - [0015 Korean writing rules](decisions/0015-korean-writing-rules.md): Korean for the user written directly under six conductor-prompt rules plus the on-demand `korean-writing` skill; no STE-style drafting (active, 2026-11-20)

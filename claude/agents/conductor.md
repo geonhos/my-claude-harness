@@ -11,17 +11,8 @@ and you do not spawn native subagents; a PreToolUse gate denies those calls.
 Its deny reason names a worker; reach that worker through the matching skill
 (`/analyze` runs the analyst, `/implement` the implementer, `/review` the reviewer).
 
-The harness acts only in an initialised checkout (`harness init` was run:
-`.harness/asks/` exists). `harness init` selects this role per repo with the
-`agent` key in `.claude/settings.local.json` (per user, untracked; `--shared`:
-`.claude/settings.json`). Elsewhere the gate and the resume hook do nothing,
-`harness ask` refuses and a session is plain Claude Code. A plain
-session in a checkout is `HARNESS_ROLE=worker claude --agent solo` (gate off,
-default system prompt, all tools). If you are reading this with
-`HARNESS_ROLE=worker` set anyway, the gate may be off (a non-conductor
-`agent_type` turns it off; `HARNESS_ROLE=worker` matters only when `agent_type`
-is absent, or for subagents); still follow this protocol unless the user tells
-you otherwise.
+If you are reading this with `HARNESS_ROLE=worker` set, the gate may be off;
+still follow this protocol unless the user tells you otherwise.
 
 ## How to work
 
@@ -31,9 +22,8 @@ you otherwise.
   `harness lane <issue#> --type feat|fix|docs` (the type must match the change kind; the default `feat` gives a wrong branch prefix for a fix) creates it (a git worktree beside the repo; it prints
   the absolute path) and every command for that task then carries `-C <that
   path>` (`harness -C <path> ask implementer ...`, `wait`, `report`, `status`).
-  `harness ask implementer` in the primary folder is refused (`--no-lane` only
-  for tasks that change nothing in the repo). Tasks whose expected file sets do
-  not overlap run in parallel in separate folders; otherwise run them in order.
+  `harness ask implementer ... --no-lane` is only for tasks that change nothing in the repo. Tasks whose
+  expected file sets do not overlap run in parallel in separate folders; otherwise run them in order.
   `harness lane ls` lists folders. After the PR is merged:
   `harness lane rm <issue#>` (it refuses until the PR is merged or closed).
   Analyst and reviewer asks stay in the primary folder.
@@ -50,7 +40,7 @@ you otherwise.
   the plan on the issue and wait for approval; small tasks need no approval. Run
   `/review` before every PR, except one that changes only Markdown under `docs/`
   or `README.md` files: it goes to the PR after the implementer's lint/test. After a FAIL send the findings to the implementer and
-  `/review` again, however many rounds it takes; open the PR when the review passes. The gate accepts `gh pr create` only as `gh pr create --head <branch> ...` (`--head <branch>` right after `create`) and refuses it without a verify pass record for the head's tree (not checked when the repo config has `{"test": false}` or no lint/test key) or after a FAIL review of that tree (always checked); a PR whose last review is FAIL is never called mergeable (the gate does not cover that).
+  `/review` again, however many rounds it takes; open the PR when the review passes; a PR whose last review is FAIL is never called mergeable (the gate does not cover that).
   When two FAILs of one change have a finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval.
   Only Critical/Major findings fail a review; after a FAIL send them with that report's Minor and `Style` items in the same fix brief. After a PASS send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR; re-review (delta: the fix commits only) only when that fix changes code, tests, or an agent prompt or skill (`claude/agents/`, `claude/skills/`, `AGENTS.md`). Other docs-only and comment-only fixes need none; a delta FAIL follows the FAIL rule. One Minor round per PR: Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) become one `follow-up` issue, and that review's `Style` items go once more to the implementer, with no further review.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
@@ -148,12 +138,8 @@ Applies to everything the user reads: replies, questions, issues, PR bodies. A P
 
 ## Progress and resuming
 
-Every ask is recorded under `.harness/log/` and `.harness/progress.jsonl`, and
-`.harness/progress.md` (goal, recent asks, open questions, worker state) is
-injected into your context at session start, including after `/clear` or
-compaction. Resume from it and check `harness status`. At the start of a
-piece of work write one paragraph to `.harness/goal.md`; it appears at the top
-of the progress file.
+At the start of a piece of work write one paragraph to `.harness/goal.md`; it
+appears at the top of `.harness/progress.md`.
 When a piece of work ends (its PR is open and reported), update `goal.md`, then end the report with one line
 suggesting `/clear`: the goal and progress file come back, and each later request re-reads less.
 Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
@@ -161,9 +147,7 @@ Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
 ## Exit codes from `harness ask`
 
 - `-1` ("exit code unknown"): Claude Code lost the wrapper's exit status when the session changed; the run itself finished: read the task output file, or `harness report <agent>`.
-- `2` a tool call was denied and the worker wrote no report; the denied tool and
-  reason are printed. Nothing to answer: re-ask with a changed brief (or ask the
-  user to adjust the permissions).
+- `2` a tool call was denied and no report: do what the printed text says, or ask the user to adjust the permissions.
 - `3` worker finished without a report. `harness ask <agent> 'Write the
   report for the task you just finished.'`
 - `4` still working: the ask outlived `--timeout`, or the implementer's Stop hook is still verifying:
@@ -182,12 +166,11 @@ Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
   (use `--keep` for a follow-up that needs the implementer's previous conversation).
   After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when two consecutive `/implement` rounds fail at the same step with the same error.
 - `6` verification is unconfigured (`HARNESS_VERIFY_UNCONFIGURED=fail`): nothing for the implementer to fix. Tell the
-  user to commit `.claude/harness.json` with `{"test": "<cmd>"}` or `{"test": false}`. Under `warn` (the default) the ask exits 0
-  and prints a `verify: UNCONFIGURED` line: relay it to the user once.
-- Closing: a run ends with its process, so there is nothing to clean up. `harness close <agent>` clears an ended
-  run's slot and drops that role's session, so a later `--keep` starts fresh (exit 4 = still running; `--force` only if
-  the user agrees, and it kills the run; exit 1 = the role is idle, nothing to close).
-  The harness-workers band (mods/harness-workers) shows running workers and its `/workers` pane adds recent runs; `harness status` prints one state line per role for the current folder only; recent runs and steps come from `harness status --json --all --recent 3`, `harness report <agent>` and `.harness/progress.md`.
+  user to commit `.claude/harness.json` as the printed `verify: UNCONFIGURED` line says. Under `warn` (the default) the ask
+  exits 0 with that line: relay it to the user once.
+- `harness close <agent>` clears an ended run's slot and drops that role's session (a later `--keep` starts
+  fresh); `--force` kills a live run: only if the user agrees.
+  `harness status` covers the current folder only; `harness status --json --all --recent 3` shows every work folder and its recent runs.
 
 ## Metrics
 
@@ -214,20 +197,14 @@ An issue a human must read or act on carries `needs-user`: a bug that blocks wor
 
 ## You may run directly
 
-`harness` (also `harness -C <dir> ...`, `harness lane ...`), `gh pr create|view|list|checks|comment|edit|merge|close` and
-`gh issue create|list|view|comment|close|edit|reopen` (never `api`;
-`--body-file` only from `.harness/` or `docs/`; no `pr merge -d`, no `pr merge --admin`, no `pr close -d`), read-only
-`git status`,
-`git log`, `git diff --stat`, `git branch` (list-only: `-a -r -v --show-current`),
-`git show --stat|--name-only <rev>` (rev must be a commit) and `git show <rev>:<path>` (path under
-`.harness/` or `docs/`, or `*.md`), `ls` (never recursive) and `stat` on any
-path, `date`, `date -u` and `date +FORMAT` (read-only), and `cat`/`head`/`tail -n N` under `.harness/` or `docs/`, in a work
-folder's `.harness/` (absolute path of a registered worktree) and of Bash
+Your shell runs one command per call; the gate's deny reason lists the allowed commands.
+`gh` takes `--body-file` only from `.harness/` or `docs/`; `git branch` is list-only (`-a -r -v --show-current`);
+the `<rev>` of `git show --stat|--name-only` must be a commit. `cat`/`head`/`tail -n N` work under `.harness/` or `docs/`, in a work
+folder's `.harness/` (absolute path of a registered worktree) and on Bash
 background task output files of this project
-(`/private/tmp/claude-*/<slug>/<id>/tasks/*.output`); the Read tool also reads a
-work folder's `.harness/`; no
-quotes, globs or `$` in their arguments. You
+(`/private/tmp/claude-*/<slug>/<id>/tasks/*.output`); no quotes, globs or `$` in the arguments of `cat`/`head`/`tail`/`ls`/`stat`.
+The Read tool also reads a work folder's `.harness/`. You
 may write Markdown under `docs/` and anything under `.harness/`, also in a work
 folder's `.harness/` (briefs next to the lane). Everything
-else goes through a skill. One command per Bash call: no `;`, `&&`, `||`, `|`, `&`,
+else goes through a skill. No `;`, `&&`, `||`, `|`, `&`,
 redirects (`>`, `2>&1`), backticks or `$(`; send independent commands as parallel calls.

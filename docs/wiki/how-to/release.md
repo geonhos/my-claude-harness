@@ -1,8 +1,8 @@
 ---
 type: how-to
 status: active
-updated: 2026-11-23
-sources: ["#236", b098b2b, 9de83c6, "git tag -l", claude/hooks/conductor-gate.sh:64, claude/agents/conductor.md]
+updated: 2026-12-03
+sources: ["#236", b098b2b, 9de83c6, "git tag -l", claude/hooks/conductor-gate.sh:MSG_BASH, claude/agents/conductor.md]
 verified_by: human
 ---
 # Releasing: semver from v3.0.0, the tag is the version
@@ -17,7 +17,7 @@ Tags stop at `v2.1.0`; the only GitHub release is `v2.0.0`. The plugin versions 
 - The user decides the version and approves the note. Nobody tags or publishes without that approval.
 
 ## Who runs what
-The conductor's shell allows `git log`, `git status`, `gh pr list` and `gh issue ...`, but not `git describe`, `git tag`, `git push` or `gh release` (`claude/hooks/conductor-gate.sh:64`, "You may run directly" in `claude/agents/conductor.md`). So the conductor reads the history (`git log`, `gh pr list`), writes the note and gets the user's approval (steps 2-3), and delegates the rest (steps 1, 4-6, plus `git describe`) to the implementer: `harness ask implementer '...' --no-lane` (it changes no repo file, so no work folder).
+The conductor's shell allows `git log`, `git status`, `gh pr list` and `gh issue ...`, but not `git describe`, `git tag`, `git push` or `gh release` (`MSG_BASH` in `claude/hooks/conductor-gate.sh`). So the conductor reads the history (`git log`, `gh pr list`), writes the note and gets the user's approval (steps 2-3), and delegates the rest (steps 1, 4-6, plus `git describe`) to the implementer: `harness ask implementer '...' --no-lane` (it changes no repo file, so no work folder).
 
 ## Steps
 1. Sync and test: `git fetch origin --prune`, `git pull --ff-only`, then `./install.sh --test` once.

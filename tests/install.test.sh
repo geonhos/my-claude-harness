@@ -305,8 +305,8 @@ check "resume hook missing-file rc" [ "$RC" -eq 0 ]
 OUT=$(cd "$HW" && env -u HARNESS_ROLE /bin/bash "$RESUME" </dev/null 2>/dev/null); RC=$?
 check "resume hook rc" [ "$RC" -eq 0 ]
 check "resume hook event name" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.hookEventName)" = SessionStart ]
-check "resume hook prefix line" printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | head -1 | grep -qx 'Harness progress (resume from here; verify with harness status)'
-check "resume hook has file content" printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | grep -qx 'Goal: g'
+check "resume hook prefix line" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext | head -1)" = 'Harness progress (resume from here; verify with harness status)' ]
+check "resume hook has file content" grep -qx 'Goal: g' <(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext)
 OUT=$(cd "$HE" && printf '{"cwd":"%s","source":"clear"}' "$HW" | env -u HARNESS_ROLE /bin/bash "$RESUME" 2>/dev/null)
 check "resume hook uses stdin cwd" jqt .hookSpecificOutput.additionalContext <<<"$OUT"
 OUT=$(cd "$HW" && env -u HARNESS_ROLE PATH=/usr/bin:/bin /bin/bash "$RESUME" </dev/null 2>&1); RC=$?
@@ -390,7 +390,9 @@ check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
 check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL only' "$REPO/claude/agents/reviewer.md"
 check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
 check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
-check "conductor: no PR on a FAIL review" grep -qF 'refuses it without a verify pass record for the head' "$REPO/claude/agents/conductor.md"
+check "conductor: no PR on a FAIL review" grep -qF 'a PR whose last review is FAIL is never called mergeable (the gate does not cover that)' "$REPO/claude/agents/conductor.md"
+# the prompt no longer states the verify-record condition: the gate's deny message does (behaviour: gate.test.sh)
+check "gate message: names the missing verify record" grep -q "^MSG_PR_NOREC=.*has no recorded verify pass" "$REPO/claude/hooks/conductor-gate.sh"
 check "review skill: no PR before a passing re-review" grep -qF 'the gate refuses `gh pr create --head <branch> ...` after a FAIL review' "$REPO/claude/skills/review/SKILL.md"
 check "conductor: PR example names the head right after create" grep -qF 'gh pr create --head <branch> --title' "$REPO/claude/agents/conductor.md"
 check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -qF 'however many rounds it takes; open the PR when the review passes' "$REPO/claude/agents/conductor.md"
