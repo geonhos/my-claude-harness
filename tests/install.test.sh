@@ -449,6 +449,7 @@ check "AGENTS.md: suites pass before a push, not before a commit (#446)" says AG
 for f in "$C" "$R"; do
   check "$f: a named report error is fixed before /review (#446)" says "$f" 'An error you can name in an implementer report (a wrong fact, a statement that disagrees with the brief or the issue, a rule breach that left a wrong result) goes to the implementer (`--keep`) before `/review`: wait for the fix, and never hand a known error to the reviewer.'
 done
+check "korean-writing checklist: sentence length is measured (#446)" says claude/skills/korean-writing/SKILL.md '- Before you finish, split each Korean paragraph you wrote or changed into sentences at the ending `.`, `?` or `!`, count the characters of each and split every sentence over 60; one that is long only because of a path or a command may stay. - Is any sentence wordy?'
 check "reviewer: Style never affects the VERDICT" grep -qF 'and never affect the VERDICT' "$REPO/claude/agents/reviewer.md"
 check "reviewer: Style bullets do not count toward the line limit" grep -qF 'Style bullets do not count toward the report'"'"'s line limit' "$REPO/claude/agents/reviewer.md"
 check "AGENTS.md: a PR that does not close its issue writes Refs #N" grep -qF 'writes `Refs #N`' "$REPO/AGENTS.md"
