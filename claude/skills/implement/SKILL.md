@@ -38,6 +38,6 @@ change yourself (`harness ask` refuses to run in a worker session anyway).
    retries: send the printed failure back with another `/implement`. After a 5
    a new ask starts a fresh session; add `--keep` when the fix needs the
    implementer's previous conversation. Ask the user only when two consecutive `/implement` rounds fail at the same step with the same error.
-4. Big task (as conductor.md defines it): follow with `/review` before the PR.
-   Small task: open the PR after the implementer's lint/test pass (the gate refuses `gh pr create --head <branch> ...` for a head tree with no recorded pass).
+4. Follow with `/review` before the PR, except when the PR changes only Markdown under `docs/` or `README.md` files:
+   open that PR after the implementer's lint/test pass (the gate refuses `gh pr create --head <branch> ...` for a head tree with no recorded pass).
 5. Relay the substance of the report, not the report verbatim.

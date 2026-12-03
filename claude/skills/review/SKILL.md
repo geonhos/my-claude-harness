@@ -6,8 +6,8 @@ argument-hint: <commit range | branch | "working tree"> [focus]
 
 # /review: delegate to the reviewer worker (opus)
 
-Run it for big tasks only (as conductor.md defines them; agent prompts and
-skills count). A small task goes to the PR after the implementer's lint/test.
+Run it before every PR, except one that changes only Markdown under `docs/` or
+`README.md` files: it goes to the PR after the implementer's lint/test.
 An error you can name in an implementer report (a wrong fact, a statement that
 disagrees with the brief or the issue, a rule breach that left a wrong result)
 goes to the implementer (`--keep`) before `/review`: wait for the fix, and never

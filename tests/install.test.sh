@@ -388,8 +388,6 @@ check "notify without osascript rc 0" [ "$RC" -eq 0 ]
 check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
 # the prompts state the review scope and the Major-only verdict rule
 check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL only' "$REPO/claude/agents/reviewer.md"
-check "implement skill: review big tasks only" grep -qi 'big task' "$REPO/claude/skills/implement/SKILL.md"
-check "review skill: big task scope" grep -q 'big task' "$REPO/claude/skills/review/SKILL.md"
 check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
 check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
 check "conductor: no PR on a FAIL review" grep -qF 'refuses it without a verify pass record for the head' "$REPO/claude/agents/conductor.md"
@@ -410,6 +408,12 @@ for f in "$C" "$R"; do
   check "$f: left-over Minors become one follow-up issue (#441)" says "$f" 'become one `follow-up` issue'
   check "$f: same class twice, /analyze another design (#441)" says "$f" 'finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval'
 done
+# every PR is reviewed unless it changes only docs/ Markdown or README.md files (#459).
+check "conductor: review before every PR, docs-only exception (#459)" says "$C" 'Run `/review` before every PR, except one that changes only Markdown under `docs/` or `README.md` files: it goes to the PR after the implementer'"'"'s lint/test.'
+check "review skill: every PR, docs-only exception (#459)" says "$R" 'Run it before every PR, except one that changes only Markdown under `docs/` or `README.md` files: it goes to the PR after the implementer'"'"'s lint/test.'
+check "implement skill: every PR, docs-only exception (#459)" says claude/skills/implement/SKILL.md 'Follow with `/review` before the PR, except when the PR changes only Markdown under `docs/` or `README.md` files: open that PR after the implementer'"'"'s lint/test pass'
+check "conductor: Loop names the same review scope (#459)" says "$C" '`/review` (verify; skipped only for a PR of `docs/` Markdown or `README.md` files alone)'
+check "no big-tasks-only review rule in claude/ (#459)" bash -c '! grep -rqi "big tasks only" "$1"' _ "$REPO/claude"
 for f in "$C" "$R" AGENTS.md claude/templates/agents-rules.md; do
   check "$f: names needs-user (#441)" says "$f" 'needs-user'
 done
@@ -464,7 +468,7 @@ check "no old two-FAIL rule in claude/" bash -c '! grep -rEq "consecutive (revie
 check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent prompt or skill change' "$REPO/claude/agents/conductor.md"
 check "conductor: merges only on the user's word (#413)" grep -qF 'Merge only when the user told you to in this conversation' "$REPO/claude/agents/conductor.md"
 check "conductor: merge is --squash, never --admin or -d" grep -qF '`gh pr merge <n> --squash`, never `--admin`, never `-d`' "$REPO/claude/agents/conductor.md"
-check "conductor: no merge after a FAIL or without a big-task review" grep -qF 'Never merge a PR whose last review is FAIL or, for a big task, has no review' "$REPO/claude/agents/conductor.md"
+check "conductor: no merge after a FAIL or without a needed review (#459)" grep -qF 'Never merge a PR whose last review is FAIL, or that needs a review and has none' "$REPO/claude/agents/conductor.md"
 check "conductor: harness ask Bash description form (#368)" grep -qF '`<agent> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
 check "conductor: no-issue description leaves out (#issue)" grep -qF 'leaving out `(#issue)` when the task has no issue' "$REPO/claude/agents/conductor.md"
 check "conductor: harness wait gets the same description" grep -qF 'give `harness wait` the same description' "$REPO/claude/agents/conductor.md"
