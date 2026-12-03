@@ -91,8 +91,8 @@ pr_fixture() {
   ( cd "$GATE_HOME/chk" && git init -q && git config user.email t@t && git config user.name t \
       && git checkout -q -b feat-fixture \
       && mkdir -p .claude && echo '{"lint":"true","test":"true"}' > .claude/harness.json \
-      && git add .claude && git -c core.hooksPath=/dev/null commit -q -m base \
-      && PATH="$HERE/../bin:$PATH" harness-verify run all --base HEAD >/dev/null 2>&1 )
+      && git add .claude && git -c core.hooksPath=/dev/null commit -q -m base && git branch main \
+      && PATH="$HERE/../bin:$PATH" harness-verify run all >/dev/null 2>&1 )
 }
 pr_fixture
 

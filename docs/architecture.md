@@ -86,7 +86,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌립니
     - `git-hooks/`가 harness 체크아웃의 HEAD와 다릅니다. 수정, 삭제, untracked 파일, ignore된 파일도 다른 것으로 봅니다. 이 비교에서 `harness-run`은 `git-hooks/` 바로 아래의 dotfile을 뺍니다. dotfile은 이름이 `.`으로 시작하는 파일입니다. git은 이름이 `.`으로 시작하는 훅을 실행하지 않으므로 빼도 놓치는 훅이 없습니다. Finder는 연 폴더에 `.DS_Store`를 만드는데, 빼지 않으면 이 파일이 implementer 시작을 막습니다. harness 디렉터리에 `.git`이 없으면 `harness-run`은 이 비교를 건너뜁니다.
     - HEAD와 비교하는 git 명령이 실패합니다.
   - git은 push할 때 `git-hooks/pre-push`를 실행합니다. `harness-verify prepush`는 git이 stdin으로 준 ref마다 `<sha>^{tree}`에 현재 설정의 pass 기록이 있는지 봅니다. tag, `--all`, `--tags`도 기록이 있어야 합니다.
-  - 기록은 `run all`이나 `stop`이 통과할 때 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄로 남습니다. worktree는 이 파일 하나를 함께 쓰고, 이 파일은 커밋하지 않습니다.
+  - 기록은 `--base` 없는 `run all`이나 `stop`이 통과할 때 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄로 남습니다. worktree는 이 파일 하나를 함께 쓰고, 이 파일은 커밋하지 않습니다.
   - ref 삭제, 보낼 ref가 없는 push, `test`를 끈 설정, lint/test 키가 없는 설정은 허용합니다.
   - 거부 사유는 셋입니다. ref가 체크아웃한 트리가 아닙니다. 작업 트리가 HEAD와 다릅니다. `harness-verify run`을 아직 돌리지 않았습니다. 기록을 읽지 못하는 것 같은 내부 오류도 거부합니다(fail closed).
   - 설정은 push하는 폴더의 것을 씁니다. ask root가 같은 저장소이면 두 경우에 ask root의 설정을 대신 씁니다. 같은 작업 트리 안일 때(하위 디렉터리의 `.harness`)와 push하는 폴더에 설정이 없을 때입니다.
