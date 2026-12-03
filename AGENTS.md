@@ -33,6 +33,9 @@ history); record traps, reasons and decisions the code does not show.
   `harness wiki-lint` checks all of this in the tests.
 - Decisions are kept forever (superseded ones keep a banner); a troubleshooting page is deleted
   when its trap's code is gone, recorded in `log.md`.
+- A new or edited line in a `decisions/` page cites its source (issue number or comment URL) and
+  states no who/date attribution; a decision made in chat is first written as an issue comment,
+  and that comment is cited. Existing pages stay as they are.
 - Promotion ladder: 1 lesson comment on the `wiki inbox` issue (unreviewed lesson with evidence; legacy per-Note `wiki` issues stay open until the 0020 migration: triage them with the inbox) → 2 wiki page, through
   a triage PR that references the inbox without `Fixes` → 3 (after 2+ recurrences) `AGENTS.md` for cross-agent rules; for
   Claude-specific ones `.claude/rules/` or one line in an agent prompt → 4 `SKILL.md` for a

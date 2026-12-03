@@ -704,7 +704,16 @@ check "reviewer prompt: guard check passing without the guard is a finding" grep
 check "reviewer prompt: guard-check mutant runs in a sibling worktree" grep -qF 'a mutant, in a review worktree you create as in the next line, removed afterwards' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: severity list rates guard checks" grep -qF 'would be a likely bug that no other test catches' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: covered guard check is Minor" grep -qF 'would be no likely bug, or one another test catches' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: false statement in document, prompt or comment" grep -qF 'a false statement in a document, prompt or comment' "$REPO/claude/agents/reviewer.md"
+# false statements (#470): Minor in docs/, README.md and code comments; Major where an agent or user acts on the text.
+RV=claude/agents/reviewer.md
+check "reviewer prompt: false statement in other prompts and printed text is Major (#470)" says "$RV" 'would be a likely bug that no other test catches; a false or stale statement in a document or prompt outside the Minor places below (such as `claude/agents/`, `claude/skills/`, `AGENTS.md`, `claude/templates/`) or in text a program prints for an agent or user to act on (such as `next:` lines, usage text, gate deny reasons, error messages)), Minor'
+check "reviewer prompt: false sentence in docs, README or comment is Minor (#470)" says "$RV" 'Minor (everything else, including a false or stale sentence in Markdown under `docs/` (the wiki too), in a `README.md` (any folder) or in a code comment (even one that states a rule);'
+check "reviewer prompt: the holding file path decides, printed text is a run-time source string (#470)" says "$RV" 'The path of the file that holds the sentence decides: a comment inside a prompt or skill file is prompt text, and a printed string is not a comment. "Text a program prints" is a string a program in this repo writes at run time from its own source (such as `bin/`, `lib/`, `claude/hooks/`, `git-hooks/`, `mods/`, `install.sh`), not file content it passes on (an injected wiki line is a `docs/` sentence, so Minor).'
+check "reviewer prompt: printed text is not defined by a closed path list (#470)" gone "$RV" 'is a string written in program source ('
+check "reviewer prompt: a moved scope is rated by the severity list (#470)" says "$RV" 'covers more or fewer items than before is a false statement, rated as in the severity list'
+check "reviewer prompt: no old rating of a false comment as Major (#470)" gone "$RV" 'a false statement in a document, prompt or comment'
+# decision lines cite their source (#471)
+check "AGENTS.md: a decision line cites its source, no who/date (#471)" says AGENTS.md 'A new or edited line in a `decisions/` page cites its source (issue number or comment URL) and states no who/date attribution; a decision made in chat is first written as an issue comment, and that comment is cited. Existing pages stay as they are.'
 check "reviewer prompt: added statements checked against code wherever worded" grep -qF 'wherever its wording came from' "$REPO/claude/agents/reviewer.md"
 check "implementer frontmatter: PreToolUse Bash matcher runs harness-verify pushguard (#435)" bash -c 'sed -n "2,/^---\$/p" "$1" | awk "/PreToolUse:/{p=1} p&&/matcher: \"Bash\"/{m=1} m&&/command: harness-verify pushguard/{f=1} END{exit !f}"' _ "$REPO/claude/agents/implementer.md"
 # advisor rule (#440): before code, rule-based conditions, report line; analyst and reviewer keep theirs
