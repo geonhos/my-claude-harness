@@ -79,6 +79,7 @@ setup
 run report reviewer
 check "report without a finished run rc" [ "$RC" -eq 3 ]
 check "report without a finished run message" grep -q "no finished run for reviewer" <<<"$OUT"
+check "report without a finished run: next line (#460)" grep -q "^next: your call: no ask of reviewer is open" <<<"$OUT"
 
 run report bogus
 check "report unknown agent rc" [ "$RC" -eq 1 ]
@@ -333,6 +334,9 @@ vsetup
 printf '# reviewer report\nstatus: done\nreviewed: %s\nVERDICT: FAIL\n' "$VSHA" > .harness/reports/reviewer.md
 run report reviewer
 check "verdict FAIL: rc 5 unchanged" [ "$RC" -eq 5 ]
+check "verdict FAIL: report prints the next line (#460)" grep -qxF "next: review FAIL: send the findings to the implementer with /implement (see the prompt's review rules for Minor, Style and repeated FAILs)." <<<"$OUT"
+(cd / && run -C "$WORK" report reviewer; printf '%s\n' "$OUT" > "$WORK/c.out")
+check "verdict FAIL with -C: the next line names the folder (#460)" grep -q "^next: review FAIL in $(cd "$WORK" && pwd): " "$WORK/c.out"
 check "verdict FAIL: recorded" bash -c 'awk "\$1==\"$1\" && \$2==\"FAIL\"" "$2" | grep -q .' _ "$VTREE" "$VF"
 vsetup
 printf '# reviewer report\nstatus: done\nVERDICT: PASS\n' > .harness/reports/reviewer.md
@@ -349,6 +353,7 @@ vsetup
 printf '# reviewer report\nstatus: done\nreviewed: %s\n' "$VSHA" > .harness/reports/reviewer.md
 run report reviewer
 check "no VERDICT line: rc 3 and no record" bash -c '[ "$1" -eq 3 ] && [ ! -s "$2" ]' _ "$RC" "$VF"
+check "no VERDICT line: report prints the next line (#460)" grep -qF "next: ask it to rewrite the report: harness ask reviewer --keep 'Rewrite" <<<"$OUT"
 
 # continuation lines, evidence strictness, no ask-id
 notes_case '- wrapped lesson that\n  cites tests/x.sh:42 on the next line\n'

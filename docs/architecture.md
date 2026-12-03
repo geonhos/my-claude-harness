@@ -37,7 +37,7 @@ flowchart LR
 
 `harness ask`는 지시 파일과 `.current`, `.run`을 쓰고 `harness-run`을 `perl setsid + nohup`으로 띄웁니다. 그 뒤 `asks/<role>.exit.json`을 기다려 리포트와 검증 상태를 수집합니다(그림 1의 흐름). `harness-run`은 reviewer와 implementer를 `--effort high`로 띄우고, analyst에는 effort를 지정하지 않습니다. worker 환경에서는 `CLAUDE_CODE_EFFORT_LEVEL`을 제거합니다. 이 변수가 `--effort`보다 우선하기 때문입니다.
 
-마감 시간이 지나도 실행을 죽이지 않습니다(`--timeout`은 대기 시간입니다). 대기가 끝났는데 실행이 살아 있으면 exit 4이고, 나중에 `harness report <role>`로 수집합니다. conductor가 재시작되면 `harness wait <role>`이 이어서 기다립니다. 원본 스트림 `.harness/log/*.jsonl`은 gate가 conductor의 읽기를 막습니다.
+마감 시간이 지나도 실행을 죽이지 않습니다(`--timeout`은 대기 시간입니다). 대기가 끝났는데 실행이 살아 있으면 exit 4입니다. 이때는 `harness wait <role>`로 끝을 기다립니다. 그 뒤 `harness report <role>`로 수집합니다. conductor가 재시작되면 `harness wait <role>`이 이어서 기다립니다. 원본 스트림 `.harness/log/*.jsonl`은 gate가 conductor의 읽기를 막습니다.
 
 ## 3. conductor 게이트 판정 흐름 (conductor-gate.sh)
 
@@ -142,7 +142,8 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌립니
   - `verify/implementer.json`이 fail이거나 `VERDICT: FAIL`이면 exit 5
   - reviewer 리포트에 VERDICT 줄이 없으면 exit 3
   - implementer 검증이 `unconfigured`(lint/test 키 없음)이고 `HARNESS_VERIFY_UNCONFIGURED=fail`이면 exit 6
-  - 그 밖은 0(기본 `warn`이면 exit 0에 stderr 한 줄만 냅니다)
+  - 그 밖은 0. 기본 `warn`의 `unconfigured`는 stderr에 두 줄을 냅니다. `verify: UNCONFIGURED` 줄과 `next:` 줄입니다.
+  - exit 2-6에는 stdout에 `next:` 줄을 더합니다. 다음 행동을 적은 줄입니다([reference.md](reference.md)).
 
 `harness ask implementer`는 먼저 `harness-verify baseline`을 호출합니다. state id는 HEAD + 작업 트리 변경분의 해시입니다. 실패한 뒤에도 base는 유지합니다. Stop 훅은 검사하는 동안 리포트를 숨깁니다. 그래서 `harness`가 검증 전 리포트를 볼 일은 없습니다. 시도 횟수 상한에 닿으면 리포트를 그대로 두고 `harness ask`가 exit 5로 끝납니다. Stop 훅 검증 중에 마감되면 exit 4 "still verifying"입니다(결정 0009).
 

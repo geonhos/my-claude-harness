@@ -32,6 +32,6 @@ investigation yourself (`harness ask` refuses to run in a worker session anyway)
    Every ask starts a fresh session; add `--keep` for a follow-up that needs the
    analyst's previous conversation. Keep the instruction in single quotes.
 3. Handle the exit code as conductor.md's "Exit codes from `harness ask`"
-   section says; `harness wait analyst` then `harness report analyst` for exit 4.
+   section says.
 4. Relay the substance of the report, not the report verbatim. Read any
    `.harness/*-detail.md` it points at yourself (the gate allows `.harness/`).

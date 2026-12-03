@@ -431,7 +431,17 @@ check "conductor: needs-user set on create with --label (#441)" says "$C" 'on cr
 check "conductor: needs-user added to an existing issue with edit (#441)" says "$C" '`gh issue edit <n> --add-label needs-user`'
 check "review skill: needs-user set on create with --label (#441)" says "$R" 'plus `--label needs-user`'
 check "conductor: 14-day close skips needs-user (#441)" says "$C" 'for 14 days as not planned, one-line reason; never one that carries `needs-user`'
-check "conductor: exit 5 names /analyze after two same-class FAILs (#441)" says "$C" '(after two same-class FAILs, `/analyze` comes first)'
+# exit codes 2-6 (#460): harness prints the next: lines (behaviour: headless*.test.sh, harness.test.sh); the prompt keeps the judgment.
+check "conductor: exit code section points at the next: lines (#460)" says "$C" '- Follow the `next:` lines `harness` prints; where a line says '"'"'your call'"'"', decide; when none is printed, ask the analyst rather than guess.'
+check "conductor: the lost exit status bullet stays (#460)" says "$C" '- `-1` ("exit code unknown")'
+check "harness: the review FAIL next: line points at the repeated-FAIL rule (#441, #460)" grep -qF "see the prompt's review rules for Minor, Style and repeated FAILs" "$REPO/bin/harness"
+gone() { ! says "$1" "$2"; }
+for s in 'a tool call was denied and no report' 'worker finished without a report' 'still working: the ask outlived' 'Do not resend.' 'subscription usage limit' 'leave `.pending` alone' 'verification failed: the implementer gave up' '(after two same-class FAILs, `/analyze` comes first)' 'nothing for the implementer to fix'; do
+  check "conductor: moved exit sentence gone: $s (#460)" gone "$C" "$s"
+done
+check "analyze skill: no copy of the exit 4 line (#460)" gone claude/skills/analyze/SKILL.md 'for exit 4'
+check "implement skill: no copy of the exit 5 line (#460)" gone claude/skills/implement/SKILL.md 'send the printed failure back'
+check "review skill: no copy of the missing-VERDICT line (#460)" gone "$R" 'ask it to rewrite the report ending with one'
 check "conductor: user reads needs-user issues (#441)" says "$C" 'The user reads `gh issue list --label needs-user`'
 check "conductor: needs-user removed after the user acted (#441)" says "$C" '`gh issue edit <n> --remove-label needs-user`'
 check "conductor: ask list names the other design's plan and a plan change (#441)" says "$C" 'the plan for another design after two same-class FAILs, a finding whose fix changes the approved plan'

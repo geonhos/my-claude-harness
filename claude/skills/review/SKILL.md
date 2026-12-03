@@ -45,8 +45,8 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
 3. Exit codes: `0` = PASS. `5` = `VERDICT: FAIL`: hand the findings, with that report's Minor and `Style` items in the same fix brief, to
    `/implement`, then `/review` again before the PR is opened (the gate refuses `gh pr create --head <branch> ...` after a FAIL review of the head's tree) or called mergeable, however many rounds it takes. When two FAILs of this change have a
    finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval. Otherwise ask the user (`AskUserQuestion`) only when fixing a finding needs a change to the approved plan. Only Critical/Major findings fail a review. `3` = no
-   final VERDICT line, ask it to rewrite the report ending with one. Others
-   as in conductor.md.
+   final VERDICT line. For it and the other codes follow the `next:` lines,
+   as conductor.md says.
 4. After a PASS send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR. Re-review (delta: the fix commits only) only when that fix changes code, tests, or an agent prompt or skill (`claude/agents/`, `claude/skills/`, `AGENTS.md`). Other docs-only and comment-only fixes need none; a delta review that FAILs follows step 3.
    One Minor round per PR, no second: Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) become one `follow-up` issue (`gh issue create --label follow-up`, plus `--label needs-user` when a human must read or act on it). That review's `Style` items go once more to the implementer, with no further review.
    Relay findings and verdict. Anything the reviewer marks as a judgment call
