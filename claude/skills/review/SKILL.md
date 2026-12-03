@@ -8,6 +8,10 @@ argument-hint: <commit range | branch | "working tree"> [focus]
 
 Run it for big tasks only (as conductor.md defines them; agent prompts and
 skills count). A small task goes to the PR after the implementer's lint/test.
+An error you can name in an implementer report (a wrong fact, a statement that
+disagrees with the brief or the issue, a rule breach that left a wrong result)
+goes to the implementer (`--keep`) before `/review`: wait for the fix, and never
+hand a known error to the reviewer.
 
 If you are a worker session (HARNESS_ROLE=worker, or your system prompt names
 you analyst, implementer, reviewer or solo), ignore this skill and review the

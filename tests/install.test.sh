@@ -443,6 +443,12 @@ check "0020: follow-up list marked narrowed by 0023 (#441)" says docs/wiki/decis
 check "0023: follow-up list (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md '`follow-up` is for an item the harness found that the PR cannot absorb: flake records, out-of-scope bugs, reminders, the left-over Minors of rule 1, and items that wait for the user (a deferred decision, a needed user action)'
 check "0023: a harness-found item for the user gets both labels (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'A harness-found one carries both `follow-up` and `needs-user`'
 check "0023: a brief that asks for the advisor wins in a fix round (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'a brief that says to consult it wins, in a fix round too; without that, the implementer does not call it in a fix round'
+# shorter fix rounds (#446): no rerun before verify; a report error the conductor can name is fixed before review.
+check "implementer prompt: harness-verify run counts as the affected-suite pass (#446)" says claude/agents/implementer.md 'and pass those before you commit, except when `harness-verify run` comes next (commit, run it on the clean tree, push): that run counts as their pass, so rerun a suite to see it pass only while debugging a failure.'
+check "AGENTS.md: suites pass before a push, not before a commit (#446)" says AGENTS.md 'all must pass before a push.'
+for f in "$C" "$R"; do
+  check "$f: a named report error is fixed before /review (#446)" says "$f" 'An error you can name in an implementer report (a wrong fact, a statement that disagrees with the brief or the issue, a rule breach that left a wrong result) goes to the implementer (`--keep`) before `/review`: wait for the fix, and never hand a known error to the reviewer.'
+done
 check "reviewer: Style never affects the VERDICT" grep -qF 'and never affect the VERDICT' "$REPO/claude/agents/reviewer.md"
 check "reviewer: Style bullets do not count toward the line limit" grep -qF 'Style bullets do not count toward the report'"'"'s line limit' "$REPO/claude/agents/reviewer.md"
 check "AGENTS.md: a PR that does not close its issue writes Refs #N" grep -qF 'writes `Refs #N`' "$REPO/AGENTS.md"
@@ -507,14 +513,34 @@ check "conductor: updates goal.md before suggesting /clear (#276)" grep -qF 'upd
 # --- test runner (install.sh --test) against scratch suites -----------------
 # INSTALL_SH can point at another copy of the script (used to show the tests red).
 RUNNER=${INSTALL_SH:-$REPO/install.sh}
+# watchdog PID: KILL PID after 40 s (sets WD); unwatch cancels it. The watchdog holds no stdout/stderr
+# and TERM takes its sleep with it: an orphaned sleep would keep a piped suite output open (#446).
+watchdog() {
+  ( trap 'kill "$s" 2>/dev/null; wait "$s" 2>/dev/null; exit 0' TERM
+    sleep 40 & s=$!; wait "$s" && kill -KILL "$1" ) >/dev/null 2>&1 & WD=$!
+}
+unwatch() { kill "$WD" 2>/dev/null; wait "$WD" 2>/dev/null; }
 # guard BODY...: run with a hard 40 s bound (a hang fails the check instead of the suite)
 guard() {
   "$@" & local p=$!
-  ( sleep 40; kill -KILL "$p" 2>/dev/null ) & local w=$!
+  watchdog "$p"
   wait "$p" 2>/dev/null; local r=$?
-  kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
+  unwatch
   return $r
 }
+# the watchdog's pin (#446): a capturing caller gets end-of-file at once and the cancelled sleep is gone
+wd_probe() {
+  sleep 30 >/dev/null 2>&1 & local t=$! c='' i=0
+  watchdog "$t"
+  while [ -z "$c" ] && [ "$i" -lt 50 ]; do
+    c=$(ps -A -o pid=,ppid= | awk -v p="$WD" '$2 == p { print $1; exit }'); [ -n "$c" ] || sleep 0.1; i=$((i+1))
+  done
+  unwatch; kill "$t" 2>/dev/null; wait "$t" 2>/dev/null
+  echo "$c"
+}
+start=$(date +%s); WSP=$(wd_probe)
+check "watchdog: releases a captured stdout" [ $(( $(date +%s) - start )) -lt 20 ]
+check "watchdog: cancel leaves no sleep behind" bash -c '[ -n "$1" ] && ! kill -0 "$1" 2>/dev/null' _ "$WSP"
 mk_suites() {  # mk_suites DIR [failing|hanging]
   local d=$1; mkdir -p "$d"
   printf '#!/bin/bash\necho ok-a\n' > "$d/a.test.sh"
@@ -573,9 +599,9 @@ HARNESS_TESTS_DIR="$D" /bin/bash "$RUNNER" --test > "$D.out" 2>&1 &
 RP=$!
 i=0; while [ ! -s "$D/b.pid" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i+1)); done
 kill -TERM "$RP"
-( sleep 40; kill -KILL "$RP" 2>/dev/null ) & WD=$!
+watchdog "$RP"
 wait "$RP"; TRC=$?
-kill "$WD" 2>/dev/null; wait "$WD" 2>/dev/null
+unwatch
 check "runner: TERM exits 143" [ "$TRC" -eq 143 ]
 sleep 0.5
 check "runner: TERM kills suite children" sh -c '! kill -0 "$(cat "$1/b.pid")" 2>/dev/null' _ "$D"
@@ -590,9 +616,9 @@ RP=$!
 i=0; while [ ! -s "$D/b.pid" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i+1)); done
 check "runner: HUP test saw the suite start (b.pid written)" [ -s "$D/b.pid" ]
 kill -HUP "$RP"
-( sleep 40; kill -KILL "$RP" 2>/dev/null ) & WD=$!
+watchdog "$RP"
 wait "$RP"; HRC=$?
-kill "$WD" 2>/dev/null; wait "$WD" 2>/dev/null
+unwatch
 check "runner: HUP exits 129" [ "$HRC" -eq 129 ]
 sleep 0.5
 check "runner: HUP kills suite children" sh -c '! kill -0 "$(cat "$1/b.pid")" 2>/dev/null' _ "$D"

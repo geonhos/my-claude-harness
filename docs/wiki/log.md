@@ -154,3 +154,4 @@
 - 2026-12-03 · implementer · #441 · review round 1: one follow-up/needs-user label rule (0020 rule 3 list narrowed), Minor path in a FAIL round and after a later pass, re-review also for prompt/skill edits, 14-day close skips needs-user; no troubleshooting page affected
 - 2026-12-03 · implementer · #441 · decisions/0023: advisor rule recorded (rule 5), implementer.md added to the changed prompts; label rule pinned by tests in every copy; no troubleshooting page affected
 - 2026-12-03 · implementer · #441 delta review: decisions/0023 states who decided each part of each rule, rule 5 uses the prompt wording; no troubleshooting page affected
+- 2026-12-03 · implementer · #446 · decisions/0023: user's confirmation that a prompt or skill change counts as a code change, and that rule 4 replaced the old ask case against the user's "add"; troubleshooting/serial-suite-loop: no passing rerun before `harness-verify run`
