@@ -72,5 +72,5 @@ test('the --recent golden parses into the expected runs, and the band, the pane 
     '✗ implementer #21 · 6m40s · exit 5 · verify fail',
     '✓ reviewer main · 3m40s · exit 0',
   ])
-  expect(paneDetail(history[1]!.key, [], history, now, 100)?.map(l => l.text)).toEqual(['✗ implementer #21 · 6m40s', '지시: 작업', expect.stringMatching(/^[✓▸·] 1 /), expect.stringMatching(/^[✓▸·] 2 /), 'exit 5 · verify fail'])
+  expect(paneDetail(history[1]!.key, [], history, now, 100)?.map(l => l.text)).toEqual(['✗ implementer #21 · 6m40s', '지시: 작업', expect.stringMatching(/^  1 /), expect.stringMatching(/^  2 /), '마지막 단계 표시: 2', 'failed · exit 5 · verify fail'])
 })

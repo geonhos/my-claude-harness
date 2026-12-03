@@ -46,7 +46,7 @@ export type Run = {
   titleKo: string | null
   /** `[]` for a run recorded before steps existed */
   steps: Step[]
-  /** the last step reached, null when unknown */
+  /** the last STEP marker of the ended run (not a current step), null when unknown */
   step: number | null
 }
 

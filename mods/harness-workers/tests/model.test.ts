@@ -337,12 +337,16 @@ test('pane detail: no known step puts the action last; no steps and no action is
   expect(b.length).toBe(1)
 })
 
-test('pane detail: a finished run shows its steps up to the reached one, exit code and verify', () => {
+test('pane detail: a finished run shows its end state, never live step progress', () => {
+  // PAST stopped after STEP 2 of 3: no ✓/▸/· marks (they would read as a run still going), the marker is named as past
   const d = paneDetail(PAST.key, [], [PAST], NOW, 80)!
-  expect(d.map(l => l.text)).toEqual(['✗ reviewer #21 · 1m30s', '지시: 검토', '✓ 1 읽기', '✓ 2 Do it', '· 3 Ship', 'exit 1 · verify fail'])
+  expect(d.map(l => l.text)).toEqual(['✗ reviewer #21 · 1m30s', '지시: 검토', '  1 읽기', '  2 Do it', '  3 Ship', '마지막 단계 표시: 2', 'failed · exit 1 · verify fail'])
   expect(d[0]).toMatchObject({ color: 'red' })
+  for (const l of d.slice(2, 6)) expect(l).toMatchObject({ dim: true })
   const ok = hist([run(60, { exit: 0, steps: [] })])[0]!
-  expect(paneDetail(ok.key, [], [ok], NOW, 80)!.map(l => l.text)).toEqual(['✓ reviewer main · 3m40s', 'exit 0'])
+  expect(paneDetail(ok.key, [], [ok], NOW, 80)!.map(l => l.text)).toEqual(['✓ reviewer main · 3m40s', 'done · exit 0'])
+  const unmarked = hist([run(60, { exit: 0, steps: STEPS.slice(0, 2), step: null })])[0]!
+  expect(paneDetail(unmarked.key, [], [unmarked], NOW, 80)!.some(l => l.text.startsWith('마지막'))).toBe(false)
 })
 
 test('pane detail: lines are cut to the width; a gone or empty key is null', () => {

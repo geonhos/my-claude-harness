@@ -372,13 +372,13 @@ export function paneList(workers: readonly Worker[], history: readonly Run[], no
 }
 
 /**
- * The step lines of a worker or run: `✓` done, `▸` the current one, `·` pending. `cur`: the current number or null.
+ * The step lines of a running worker: `✓` done, `▸` the current one, `·` pending. `cur`: the current number or null.
  * `act` (a running worker's current action) goes right after the last wrapped line of the current step.
  */
-function stepLines(steps: readonly Step[], cur: number | null, doneUpTo: boolean, cols: number, act: Line | null = null): Line[] {
+function stepLines(steps: readonly Step[], cur: number | null, cols: number, act: Line | null = null): Line[] {
   return steps.flatMap(s => {
-    const done = cur !== null && (doneUpTo ? s.n <= cur : s.n < cur)
-    const isCur = !doneUpTo && s.n === cur
+    const done = cur !== null && s.n < cur
+    const isCur = s.n === cur
     const sym = done ? '✓' : isCur ? '▸' : '·'
     const own = wrapCells(`${sym} ${s.n} ${stepName(s)}`, cols, 4).map(text => ({ text, color: done ? 'green' : undefined, dim: !done && !isCur, bold: isCur }) as Line)
     return isCur && act ? [...own, { ...act, text: `  ${act.text}` }] : own
@@ -387,8 +387,8 @@ function stepLines(steps: readonly Step[], cur: number | null, doneUpTo: boolean
 
 /**
  * The detail view of the running worker or recent run named `key`; `null` when it is no longer listed
- * (the pane then falls back to the list). Lines: header, `지시`, every step, the current action (a
- * running worker), and for a finished run its exit code and verify result.
+ * (the pane then falls back to the list). Lines: header, `지시`, every step, then for a running worker the
+ * current action; for a finished run the last marker, and its end state with exit code and verify result.
  */
 export function paneDetail(key: string | null, workers: readonly Worker[], history: readonly Run[], nowS: number, columns: number): Line[] | null {
   if (key === null) return null
@@ -401,7 +401,7 @@ export function paneDetail(key: string | null, workers: readonly Worker[], histo
     if (w.titleKo) lines.push(...wrapCells(`지시: ${w.titleKo}`, cols, 4).map(text => ({ text })))
     const cur = w.step !== null && w.steps.some(s => s.n === w.step) ? w.step : null
     const act: Line | null = w.now ? { text: truncate(`→ ${w.now}`, cols - 2), dim: true } : null
-    lines.push(...stepLines(w.steps, cur, false, cols, cur === null ? null : act))
+    lines.push(...stepLines(w.steps, cur, cols, cur === null ? null : act))
     if (act && cur === null) lines.push(act)
     return lines
   }
@@ -410,8 +410,10 @@ export function paneDetail(key: string | null, workers: readonly Worker[], histo
   const ok = r.exit === 0
   const lines: Line[] = [{ text: truncate(`${ok ? '✓' : '✗'} ${r.agent} ${r.folder}${r.durS === null ? '' : ` · ${formatDuration(r.durS)}`}`, cols), color: ok ? 'green' : 'red', bold: true }]
   if (r.titleKo) lines.push(...wrapCells(`지시: ${r.titleKo}`, cols, 4).map(text => ({ text })))
-  lines.push(...stepLines(r.steps, r.step, true, cols))
-  lines.push({ text: truncate(runExit(r), cols), color: ok ? 'green' : 'red' })
+  // A finished run draws no ✓/▸/· marks (they read as a run still going); its last STEP marker is named as past.
+  lines.push(...r.steps.flatMap(s => wrapCells(`${s.n} ${stepName(s)}`, cols - 2, 2).map(text => ({ text: `  ${text}`, dim: true }) as Line)))
+  if (r.step !== null) lines.push({ text: truncate(`마지막 단계 표시: ${r.step}`, cols), dim: true })
+  lines.push({ text: truncate(`${ok ? 'done' : 'failed'}${SEP}${runExit(r)}`, cols), color: ok ? 'green' : 'red' })
   return lines
 }
 
