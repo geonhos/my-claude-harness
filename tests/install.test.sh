@@ -327,7 +327,7 @@ mkdir -p "$WK/.harness/asks"
 OUT=$(cd "$WK" && env -u HARNESS_ROLE /bin/bash "$RESUME" </dev/null 2>/dev/null); RC=$?
 CTX=$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext)
 check "asks/ without progress.md: wiki injected" [ "$RC" -eq 0 ] 
-check "wiki active line present" printf '%s' "$CTX" | grep -q 'troubleshooting/a.md'
+check "wiki active line present" grep -q 'troubleshooting/a.md' <<<"$CTX"
 check "wiki draft line absent" sh -c '! printf "%s" "$1" | grep -q troubleshooting/b.md' _ "$CTX"
 check "wiki stale line absent" sh -c '! printf "%s" "$1" | grep -q decisions/c.md' _ "$CTX"
 check "wiki heading line absent" sh -c '! printf "%s" "$1" | grep -q "^# Wiki index"' _ "$CTX"
@@ -349,7 +349,7 @@ OUT=$(cd "$WK" && env -u HARNESS_ROLE /bin/bash "$RESUME" </dev/null 2>/dev/null
 CTX=$(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext)
 WB=$(printf '%s\n' "$CTX" | awk '/^Wiki \(active/ || /^- \[p/ || /^… see/' | LC_ALL=C wc -c | tr -d ' ')
 check "wiki part (header included) capped at 2048 bytes" [ "$WB" -le 2048 ] 
-check "wiki truncation note" printf '%s' "$CTX" | grep -qx '… see docs/wiki/index.md'
+check "wiki truncation note" grep -qx '… see docs/wiki/index.md' <<<"$CTX"
 check "wiki truncation drops late lines" sh -c '! printf "%s" "$1" | grep -q "p59.md"' _ "$CTX"
 
 # second run: idempotent resume hook
@@ -390,7 +390,7 @@ check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
 check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL only' "$REPO/claude/agents/reviewer.md"
 check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
 check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
-check "conductor: no PR on a FAIL review" grep -qF 'a PR whose last review is FAIL is never called mergeable (the gate does not cover that)' "$REPO/claude/agents/conductor.md"
+check "conductor: a FAIL-reviewed PR is never called mergeable" grep -qF 'a PR whose last review is FAIL is never called mergeable (the gate does not cover that)' "$REPO/claude/agents/conductor.md"
 # the prompt no longer states the verify-record condition: the gate's deny message does (behaviour: gate.test.sh)
 check "gate message: names the missing verify record" grep -q "^MSG_PR_NOREC=.*has no recorded verify pass" "$REPO/claude/hooks/conductor-gate.sh"
 check "review skill: no PR before a passing re-review" grep -qF 'the gate refuses `gh pr create --head <branch> ...` after a FAIL review' "$REPO/claude/skills/review/SKILL.md"

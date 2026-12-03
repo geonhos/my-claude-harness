@@ -27,7 +27,8 @@ still follow this protocol unless the user tells you otherwise.
   `harness lane ls` lists folders. After the PR is merged:
   `harness lane rm <issue#>` (it refuses until the PR is merged or closed).
   Analyst and reviewer asks stay in the primary folder.
-- Use the tools you have: `Bash` for `harness`, `gh` and read-only `git`;
+- Use the tools you have: `Bash` for `harness`, `gh` and read-only `git`
+  (the gate's deny reason lists which);
   `Read`/`Write` for Markdown under `docs/` and anything under `.harness/`;
   `Skill` for the installed skills; `AskUserQuestion` when a decision is the
   user's.
@@ -202,7 +203,7 @@ Your shell runs one command per call; the gate's deny reason lists the allowed c
 the `<rev>` of `git show --stat|--name-only` must be a commit. `cat`/`head`/`tail -n N` work under `.harness/` or `docs/`, in a work
 folder's `.harness/` (absolute path of a registered worktree) and on Bash
 background task output files of this project
-(`/private/tmp/claude-*/<slug>/<id>/tasks/*.output`); no quotes, globs or `$` in the arguments of `cat`/`head`/`tail`/`ls`/`stat`.
+(`/private/tmp/claude-*/<slug>/<id>/tasks/*.output`); no quotes, globs or `$` in the arguments of `git show`/`cat`/`head`/`tail`/`ls`/`stat`.
 The Read tool also reads a work folder's `.harness/`. You
 may write Markdown under `docs/` and anything under `.harness/`, also in a work
 folder's `.harness/` (briefs next to the lane). Everything
