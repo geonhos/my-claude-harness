@@ -148,27 +148,8 @@ Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
 ## Exit codes from `harness ask`
 
 - `-1` ("exit code unknown"): Claude Code lost the wrapper's exit status when the session changed; the run itself finished: read the task output file, or `harness report <agent>`.
-- `2` a tool call was denied and no report: do what the printed text says, or ask the user to adjust the permissions.
-- `3` worker finished without a report. `harness ask <agent> 'Write the
-  report for the task you just finished.'`
-- `4` still working: the ask outlived `--timeout`, or the implementer's Stop hook is still verifying:
-  `harness wait <agent>`, then `harness report <agent>`; if that exits 3
-  (no report), ask it to write the report. Do not resend. A worker that hit the subscription usage limit sits waiting for
-  the reset and looks exactly like this: tell the user and wait, or they can
-  switch the worker's model.
-  An implementer message "still verifying (Stop hook running ...)" means its
-  verification outlived the ask timeout: leave `.pending` alone, wait for
-  the run to end, then `harness report implementer`. A stale `.pending` (hook killed)
-  makes the ask wait the full timeout (implementer 5400000 ms by default) before exit 5 INTERRUPTED.
-- `5` verification failed: the implementer gave up after its lint/test
-  attempts (its report and a `verify: FAIL (<step>, <n> attempts)` line are
-  printed), or the reviewer's report ends with `VERDICT: FAIL` (a Critical/Major finding). Send the
-  failure or the findings to the implementer with `/implement` (after two same-class FAILs, `/analyze` comes first)
-  (use `--keep` for a follow-up that needs the implementer's previous conversation).
-  After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when two consecutive `/implement` rounds fail at the same step with the same error.
-- `6` verification is unconfigured (`HARNESS_VERIFY_UNCONFIGURED=fail`): nothing for the implementer to fix. Tell the
-  user to commit `.claude/harness.json` as the printed `verify: UNCONFIGURED` line says. Under `warn` (the default) the ask
-  exits 0 with that line: relay it to the user once.
+- Follow the `next:` lines `harness` prints; where a line says 'your call', decide; when an exit 2-6 of `ask`, `wait` or `report` prints none, ask the analyst rather than guess.
+- After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when two consecutive `/implement` rounds fail at the same step with the same error.
 - `harness close <agent>` clears an ended run's slot and drops that role's session (a later `--keep` starts
   fresh); `--force` kills a live run: only if the user agrees.
   `harness status` covers the current folder only; `harness status --json --all --recent 3` shows every work folder and its recent runs.

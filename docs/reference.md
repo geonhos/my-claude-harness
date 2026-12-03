@@ -106,6 +106,8 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
 
 `harness help`, `--help`, `-h`는 usage를 stdout에 출력하고 exit 0입니다(`-C <dir>` 뒤에서도 같습니다). `harness`를 인자 없이 실행하거나 모르는 명령을 주면 usage를 stderr에 출력하고 exit 1입니다. 전체 usage는 다음 명령을 보여 줍니다(`init`, `ask`, `wait`, `report`, `status`, `metrics`, `wiki-lint`, `close`, `lane`). exit code는 `bin/harness` 머리 주석에 있습니다(`ask`/`report` 0-6, `wait` 0·3·4; 6은 lint/test 키가 없고 `HARNESS_VERIFY_UNCONFIGURED=fail`일 때만입니다). 작업 폴더에서 한 ask와 close도 주 폴더에 `.harness/asks`가 있으면 그 `progress.jsonl`에 `lane` 필드를 달고 함께 기록됩니다. 브랜치가 `feat|fix|docs/<n>-*` 꼴이면 `lane` 값은 접두사와 첫 `-` 사이의 글자입니다. 이 꼴의 `<n>`은 숫자로 시작하고 뒤에 `-`가 하나라도 있어야 합니다. `feat/12abc-x`면 `12abc`입니다. 그 밖의 브랜치나 detached HEAD면 폴더 이름입니다. 그래서 `harness lane rm` 뒤에도 `harness metrics`에 남습니다.
 
+`ask`, `wait`, `report`는 exit 2-6에서 `next:` 줄도 냅니다. 출력 위치는 stdout입니다. conductor가 다음에 할 일을 적은 줄입니다. harness가 알 수 없는 부분은 `your call`로 표시합니다. 기본값 `warn`에서 검증이 `unconfigured`면 exit 0입니다. 이때는 `next:` 줄을 stderr에 출력합니다.
+
 ### `harness close <agent> [--force]`
 
 실행은 프로세스와 함께 끝나므로 따로 정리할 것은 없습니다. `harness close <agent>`는 끝난 실행의 슬롯을 비웁니다. 그 역할의 세션도 버리므로 다음 `--keep`은 새 세션으로 시작합니다. 실행 중이면 harness가 exit 4로 거부합니다. `--force`를 주면 실행을 죽입니다. 역할이 비어 있으면 exit 1이고 닫을 것이 없습니다.

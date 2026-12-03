@@ -56,6 +56,7 @@ check "denied, no report: only first line of the input" not_grep "second line" <
 check "denied, no report: re-ask hint" grep -qF 'nothing to answer. Re-ask with a changed brief' <<<"$OUT"
 check "denied, no report: exit.json denied[]" jqt '.denied[0].tool == "Bash" and .denied[0].reason == "safetyCheck" and .denials == 1' .harness/asks/implementer.exit.json
 check "denied, no report: progress exit 2" jqt '.exit == 2' <<<"$(lastprog)"
+check "next denied: last line (#460)" [ "$(printf '%s\n' "$OUT" | tail -n 1)" = "next: your call: re-ask implementer with a changed brief as the denial message above says, or ask the user to adjust the permissions." ]
 
 isetup; export FAKE_CLAUDE_DENY=1
 hrun ask implementer "q"
@@ -103,6 +104,12 @@ check "denied neither: empty" jqt '.denied == [] and .denials == 0' .harness/ask
 isetup; export FAKE_CLAUDE_MODE=noreport
 hrun ask implementer "q"
 check "no denial, no report: still rc 3" [ "$RC" -eq 3 ]
+check "next implementer noreport: keep form (#460)" grep -qxF "next: ask it to write the report: harness ask implementer --keep 'Write the report for the task you just finished.'" <<<"$OUT"
+isetup; export FAKE_CLAUDE_MODE=noreport
+git init -q . && git -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q --allow-empty -m a
+hrun ask implementer "q" --no-lane
+check "next implementer noreport in a primary checkout: rc 3" [ "$RC" -eq 3 ]
+check "next implementer noreport in a primary checkout: --no-lane, or the command is refused (#460)" grep -qxF "next: ask it to write the report: harness ask implementer --no-lane --keep 'Write the report for the task you just finished.'" <<<"$OUT"
 
 # 2. implementer exit map (the Stop hook is simulated by the fake claude's report command)
 isetup
@@ -117,9 +124,18 @@ hrun ask implementer "q"
 check "map: verify FAIL at cap: rc 5" [ "$RC" -eq 5 ]
 check "map: verify FAIL line" grep -q 'verify: FAIL (test, 3 attempts)' <<<"$OUT"
 check "map: verify FAIL: report still printed" grep -q "implementer report" <<<"$OUT"
+check "next verify FAIL: step and attempts (#460)" grep -qxF "next: verify FAIL (test, 3 attempts): send the printed failure to the implementer with /implement (--keep when the fix needs its previous conversation). Ask the user only when two consecutive /implement rounds fail at the same step with the same error (your call: the harness does not compare errors)." <<<"$OUT"
+
+isetup
+export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports $WORK/.harness/verify && printf '# implementer report\nstatus: done\n' > $WORK/.harness/reports/implementer.md && printf '{\"status\":\"fail\",\"step\":\"lint\",\"attempts\":2}' > $WORK/.harness/verify/implementer.json"
+D=$WORK; cd /
+hrun -C "$D" ask implementer "q" --no-lane
+check "next -C verify FAIL: names the folder (#460)" grep -q "^next: verify FAIL (lint, 2 attempts) in $(cd "$D" && pwd): send the printed failure" <<<"$OUT"
+cd "$D"
 
 # unconfigured gate (#324): warn (default) exits 0 with the line on stderr, fail exits 6
 UNCONF_LINE='verify: UNCONFIGURED — put {"test": "<cmd>"} (or {"test": false} for no verification) in .claude/harness.json'
+UNCONF_NEXT="verify is unconfigured: nothing for the implementer to fix; tell the user to commit .claude/harness.json as the verify: UNCONFIGURED line says."
 uask() { # uask [VAR=VALUE] -> OUT (stdout), ERR (stderr), RC
   OUT=$(env -u HARNESS_VERIFY_UNCONFIGURED "$@" HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=5 \
     PATH="$FAKE_CLAUDE:$RUN_ROOT/bin:$HERE/../bin:$PATH" perl -e 'alarm(60);exec(@ARGV)' \
@@ -134,10 +150,12 @@ for mode in fail warn unset; do
   if [ "$mode" = fail ]; then
     check "unconfigured fail: rc 6" [ "$RC" -eq 6 ]
     check "unconfigured fail: line on stdout" grep -qF "$UNCONF_LINE" <<<"$OUT"
+    check "next unconfigured fail: last stdout line (#460)" [ "$(printf '%s\n' "$OUT" | tail -n 1)" = "next: $UNCONF_NEXT" ]
   else
     check "unconfigured $mode: rc 0" [ "$RC" -eq 0 ]
     check "unconfigured $mode: line on stderr" grep -qF "$UNCONF_LINE" <<<"$ERR"
     check "unconfigured $mode: line not on stdout" bash -c '! grep -qF "UNCONFIGURED" <<<"$1"' _ "$OUT"
+    check "next unconfigured $mode: on stderr, relay once (#460)" grep -qxF "next: $UNCONF_NEXT Under warn the ask exits 0 with that line: relay it to the user once." <<<"$ERR"
   fi
 done
 
@@ -147,6 +165,8 @@ hrun ask implementer "q"
 check "map: only .pending: rc 5" [ "$RC" -eq 5 ]
 check "map: only .pending: INTERRUPTED" grep -q 'verify: INTERRUPTED' <<<"$OUT"
 check "map: only .pending: report restored" test -f .harness/reports/implementer.md
+INTERRUPTED_NEXT="next: verify INTERRUPTED: verification did not finish, so the report above is unverified: send it to the implementer with /implement (--keep when the work needs its previous conversation)."
+check "next INTERRUPTED: last line (#460)" [ "$(printf '%s\n' "$OUT" | grep '^next: ' | tail -n 1)" = "$INTERRUPTED_NEXT" ]
 
 # deadline while the Stop hook is verifying (.pending present): exit 4 "still verifying", run not killed
 isetup; export FAKE_CLAUDE_MODE=hang
@@ -158,12 +178,30 @@ wait "$bg"
 check "deadline+pending: rc 4" [ "$(cat "$WORK/ask.rc")" = 4 ]
 check "deadline+pending: says still verifying" grep -q 'still verifying' "$WORK/ask.out"
 check "deadline+pending: run still alive" grep -q . .harness/asks/implementer.pid
+check "next verifying: wait then report (#460)" grep -qxF "next: do not resend. harness wait implementer (Bash run_in_background, timeout 7200000), then harness report implementer; if that exits 3, ask it to write the report." "$WORK/ask.out"
+check "next verifying: names the pid" grep -q "^next: implementer is still running (pid $(awk 'NR == 1 { print $2 }' .harness/asks/implementer.pid))" "$WORK/ask.out"
+check "next verifying: leave .pending alone" grep -q "^next: its Stop hook is verifying: leave .harness/reports/implementer.md.pending alone" "$WORK/ask.out"
+check "next verifying: a killed hook is covered" grep -q "^next: your call: .*killed.*exits 5 INTERRUPTED" "$WORK/ask.out"
+check "drift verifying: collect says wait, then report" grep -qF "collect: harness wait implementer, then harness report implementer;" "$WORK/ask.out"
+hrun report implementer
+check "next report while verifying: leave .pending alone (#460)" grep -q "^next: its Stop hook is verifying: leave .harness/reports/implementer.md.pending alone" <<<"$OUT"
 hrun close implementer
 check "deadline+pending: close without --force refused (4)" [ "$RC" -eq 4 ]
 hrun close implementer --force
 hrun report implementer
 check "killed mid-verify: report is INTERRUPTED rc 5" [ "$RC" -eq 5 ]
 check "killed mid-verify: INTERRUPTED line" grep -q 'verify: INTERRUPTED' <<<"$OUT"
+
+# the same deadline from a work folder (-C): every command in the line names the folder
+isetup; export FAKE_CLAUDE_MODE=hang
+D=$(pwd)
+( cd /; hrun -C "$D" ask implementer "q" --timeout 3000; echo "$OUT" > "$D/ask.out" ) &
+bg=$!
+i=0; while [ $i -lt 50 ] && ! grep -q . .harness/asks/implementer.pid 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
+mkdir -p .harness/reports; printf '# implementer report\nstatus: done\n' > .harness/reports/implementer.md.pending
+wait "$bg"
+check "drift -C verifying: stop carries the folder (#460)" grep -qF "stop: harness -C $D close implementer --force" ask.out
+hrun close implementer --force
 
 # 3. failcmd: an implementer ask that ends with verification failed (exit 5)
 failcmd() { echo "mkdir -p $WORK/.harness/reports $WORK/.harness/verify && printf '# implementer report\nstatus: done\n' > $WORK/.harness/reports/implementer.md && printf '{\"status\":\"fail\",\"step\":\"test\",\"attempts\":3}' > $WORK/.harness/verify/implementer.json"; }
