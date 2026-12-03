@@ -158,3 +158,5 @@
 - 2026-12-03 · implementer · #446 · korean-writing checklist: sentence length is measured (split, count, split over 60), not judged; decisions/0015 lists no checklist, unchanged
 - 2026-12-03 · implementer · #446 review round 1 · decisions/0023 rule 1: the user line cites the #441 confirmation comment; the claim that the conductor had widened the trigger is dropped
 - 2026-12-03 · implementer · #446 Minor round · decisions/0023 rule 4: corrects a reading of the earlier "#446 · decisions/0023: user's confirmation …" line: the user confirmed only that a prompt or skill change counts as a code change; that rule 4 replaced the old ask case, against the user's "add", is the conductor's decision (#441 comment "conductor의 결정 추가와 review 결과 (2026-12-03)", item 7)
+- 2026-12-03 · implementer · #409 · how-to/transcript-forensics: a `continued-in` link is not proof of `/clear`; how to tell, and carried-over background tasks reporting exit -1; no troubleshooting page affected
+- 2026-12-03 · implementer · #426 item 1 · decisions/0021: "Not enforced" lists absolute `git` paths, as 0014 does; no troubleshooting page affected

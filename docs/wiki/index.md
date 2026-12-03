@@ -34,7 +34,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [No-edits brief skips report](troubleshooting/no-edits-brief-skips-report.md): say "no source edits (report still required)" or the implementer exits 3 (active, 2026-11-26)
 
 ## How-to
-- [Transcript forensics](how-to/transcript-forensics.md): real Stop-hook time, did /clear run, what a worker was given, known model noise (active, 2026-11-26)
+- [Transcript forensics](how-to/transcript-forensics.md): real Stop-hook time, did /clear run, what a worker was given, known model noise (active, 2026-12-03)
 - [Headless probes](how-to/headless-probes.md): neutral --agents agent for permission probes; clean, cheap claude -p generation call (active, 2026-11-22)
 - [Release](how-to/release.md): semver from v3.0.0, tag is the version, Korean release note, who runs git tag / gh release (active, 2026-11-23)
 - [Move the checkout](how-to/move-checkout.md): quit sessions, `mv`, `./install.sh`, carry `~/.claude/projects/<encoded>` and trust, `git worktree repair` for lanes (active, 2026-11-27)
@@ -61,6 +61,6 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [0018 Conductor auto-compact window](decisions/0018-conductor-autocompact-window.md): `harness init` writes `autoCompactWindow: 400000` next to `agent`; conductor prompt suggests `/clear` when a PR ends; workers keep 160000 (active, 2026-11-27)
 - [0019 Worker progress mod](decisions/0019-worker-progress-mod.md): `mods/harness-workers` draws a one-line summary of running workers (none when idle) above the conductor prompt and a `/workers` pane from `status --json --all`; contract-tested against the golden; installed via `/plugin` (active, 2026-11-30)
 - [0020 Issue kinds](decisions/0020-issue-kinds.md): task (no label), follow-up (`follow-up` label, 14-day close), lesson (comment on the never-closed `wiki inbox`); triage by checkpoint comment (active, 2026-11-30)
-- [0021 irreversible actions](decisions/0021-irreversible-actions.md): gate-off refuses `harness ask`, merge ask rule + `--admin` deny, fourteen more deny rules; not a security boundary, sandbox deferred (active, 2026-11-30)
+- [0021 irreversible actions](decisions/0021-irreversible-actions.md): gate-off refuses `harness ask`, merge ask rule + `--admin` deny, fourteen more deny rules; not a security boundary, sandbox deferred (active, 2026-12-03)
 - [0022 push check in a git hook](decisions/0022-push-check-in-git-hook.md): the implementer gets a per-process `core.hooksPath`; `pre-push` checks pass records, other hooks delegate; replaces pushgate; not a security boundary (active, 2026-12-02)
 - [0023 Minors in the same PR](decisions/0023-minors-in-the-same-pr.md): review Minor/Style fixed once in the same PR; `needs-user` label for what a human must read; two same-class FAILs → `/analyze` another design (active, 2026-12-03)
