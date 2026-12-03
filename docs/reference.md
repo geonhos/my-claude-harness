@@ -91,8 +91,24 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
 - `harness ask`는 `.claude/settings.local.json`에 deny·allow·ask 규칙이 하나라도 없으면 stderr에 한 줄 경고하고 계속 진행합니다. 경고는 `harness init`을 다시 실행하라는 안내이고, 체크아웃 경로가 들어갑니다. `-C <lane>`이면 그 폴더의 파일을 봅니다. 규칙은 보안 경계가 아니라 일반적인 호출만 막습니다. 그래서 우회할 수 있습니다(`git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag).
 - `harness ask`는 `~/.claude/settings.json`, 저장소의 `.claude/settings.json`, `.claude/settings.local.json`의 훅 명령에서 스크립트 경로(앞의 `~`, `$HOME`, `$CLAUDE_PROJECT_DIR` 확장, 심링크 따라감)를 확인합니다. `conductor-gate`가 있어야 할 파일이 없거나 읽을 수 없으면 `harness ask`가 시작을 거부합니다(exit 1). 이때 설정 파일, 경로, 고치는 방법(`./install.sh`)을 알립니다. 다른 훅이 없으면 경고 한 줄만 내고 계속합니다. 경로가 아닌 명령은 건너뛰고, 훅이 하나도 없으면(harness를 쓰지 않는 설정) 거부하지 않습니다.
 - 작업 규칙 블록(결정 0016, #243). `AGENTS.md`에 `harness:rules` 블록을 씁니다(마커는 `<!-- harness:rules begin -->`, `<!-- harness:rules end -->`). 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
+- GitHub 라벨(#390). 라벨이 없는 저장소에서는 `gh issue create --label`이 실패합니다. 그래서 init이 라벨 세 개를 만듭니다.
+  - `follow-up`(색 `D93F0B`), `needs-user`(색 `D93F0B`), `wiki`(색 `F9D0C4`)이며 설명은 영어입니다. 상수는 `bin/harness`의 `HARNESS_LABELS`입니다.
+  - `gh label list`로 확인하고 없는 라벨만 `gh label create`로 만듭니다. `--force`는 쓰지 않으므로 있는 라벨의 색과 설명은 그대로입니다. 이름은 대소문자를 구별하지 않고 비교합니다.
+  - 주 폴더에서만 돕니다. 작업 폴더(`harness lane`)에서는 `gh`를 부르지 않고 아무것도 출력하지 않습니다.
+  - 출력은 다음과 같습니다. 일부만 만들었으면 첫째 줄과 셋째 줄이 함께 나옵니다.
+    - 만든 경우: `created GitHub labels: <이름>`
+    - 모두 있는 경우: `GitHub labels follow-up, needs-user, wiki present`
+    - 만들지 못한 경우: `note: GitHub labels <이름> not created: <이유>`
+  - 이유는 다음 중 하나입니다.
+    - `gh not found`
+    - `not a git repository`
+    - `no git remote`
+    - `cannot create a temp file`
+    - `gh did not answer in 10 s`
+    - `gh`가 stderr에 쓴 첫 줄(인증 안 됨, 오프라인, GitHub가 아닌 remote). stderr가 비어 있으면 `gh exit <코드>`
+  - `gh` 호출 하나는 10초에서 끊고 입력을 묻지 않습니다. 첫 실패 뒤에는 `gh`를 더 부르지 않습니다. 이 단계 때문에 init이 실패하지 않습니다.
 - init하지 않은 저장소에서는 gate·resume 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다. 그 저장소의 세션은 일반 Claude Code 세션입니다.
-- 되돌리기(저장소별, `--uninstall`은 하지 않습니다): `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다. 그 세션에서는 gate가 꺼집니다. 그 세션은 기본 시스템 프롬프트와 모든 도구를 씁니다.
+- 되돌리기(저장소별)는 `--uninstall`이 하지 않습니다. `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다. 그 세션에서는 gate가 꺼집니다. 그 세션은 기본 시스템 프롬프트와 모든 도구를 씁니다. GitHub에 만든 라벨은 남습니다.
 
 ## conductor 루프
 

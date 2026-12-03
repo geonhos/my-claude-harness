@@ -950,6 +950,89 @@ env -u HARNESS_ROLE /bin/bash "$HARNESS" init --no-agent >/dev/null 2>&1
 OUT=$(cd "$WORK/L" && env -u HARNESS_ROLE HOME="$FAKE_HOME" /bin/bash "$HARNESS" ask nosuchrole q 2>&1)
 check "symlinked cwd: ask finds the checkout" bash -c '! grep -q "not a harness checkout" <<<"$1"' _ "$OUT"
 
+# --- #390: init creates the labels the harness files issues with (fake gh only) ---
+GHW=3   # follow-up, needs-user, wiki
+# lbl_setup — a git repo with a GitHub remote and an empty fake label list
+lbl_setup() {
+  setup; git init -q . && git remote add origin https://github.com/x/y.git
+  export FAKE_GH_DIR="$WORK/gh"; mkdir -p "$FAKE_GH_DIR"; : > "$FAKE_GH_DIR/labels.tsv"
+  export FAKE_GH_LOG="$WORK/gh.log"; : > "$FAKE_GH_LOG"
+  unset FAKE_GH_FAIL FAKE_GH_ERR FAKE_GH_HANG FAKE_GH_LABEL_CREATE_FAIL
+}
+label_lines() { grep -i 'label' <<<"$OUT"; }
+labels_made() { grep -c '^label create ' "$FAKE_GH_LOG"; }
+label_names() { cut -f1 "$FAKE_GH_DIR/labels.tsv" | tr '\n' ' '; }
+
+lbl_setup
+ghrun init
+check "init labels: exit 0" [ "$RC" -eq 0 ]
+check "init labels: the three are created" [ "$(label_names)" = "follow-up needs-user wiki " ]
+check "init labels: one line names them" [ "$(label_lines)" = "created GitHub labels: follow-up, needs-user, wiki" ]
+check "init labels: each has a colour and a description" [ "$(awk -F'\t' 'length($2) == 6 && $2 !~ /[^0-9A-Fa-f]/ && $3 != ""' "$FAKE_GH_DIR/labels.tsv" | grep -c .)" = "$GHW" ]
+check "init labels: never --force" not_grep -e '--force' "$FAKE_GH_LOG"
+cp "$FAKE_GH_DIR/labels.tsv" "$WORK/labels.1"; : > "$FAKE_GH_LOG"
+ghrun init
+check "init labels again: exit 0" [ "$RC" -eq 0 ]
+check "init labels again: no create call" [ "$(labels_made)" = 0 ]
+check "init labels again: labels unchanged" cmp -s "$WORK/labels.1" "$FAKE_GH_DIR/labels.tsv"
+check "init labels again: one line says they are present" [ "$(label_lines)" = "GitHub labels follow-up, needs-user, wiki present" ]
+
+# an existing label (any letter case) keeps its colour and description
+lbl_setup
+printf 'Wiki\t123456\tmine\n' > "$FAKE_GH_DIR/labels.tsv"
+ghrun init
+check "init labels existing: only the missing two are created" [ "$(labels_made)" = 2 ]
+check "init labels existing: the user's label is untouched" grep -qxF "$(printf 'Wiki\t123456\tmine')" "$FAKE_GH_DIR/labels.tsv"
+check "init labels existing: the line names the two" [ "$(label_lines)" = "created GitHub labels: follow-up, needs-user" ]
+
+# failures: one line with the reason, exit 0, the rest of init done
+lbl_setup
+FAKE_GH_FAIL=1 FAKE_GH_ERR="To get started with GitHub CLI, please run:  gh auth login" ghrun init
+check "init labels gh fails: exit 0" [ "$RC" -eq 0 ]
+check "init labels gh fails: one line with gh's reason" [ "$(label_lines)" = "note: GitHub labels follow-up, needs-user, wiki not created: To get started with GitHub CLI, please run:  gh auth login" ]
+check "init labels gh fails: init finished" grep -q "workers run as detached headless" <<<"$OUT"
+lbl_setup
+FAKE_GH_LABEL_CREATE_FAIL=needs-user ghrun init
+check "init labels create fails: exit 0" [ "$RC" -eq 0 ]
+check "init labels create fails: says what was created" grep -qxF "created GitHub labels: follow-up" <<<"$OUT"
+check "init labels create fails: one line for the rest" grep -qxF "note: GitHub labels needs-user, wiki not created: HTTP 403: Resource not accessible" <<<"$OUT"
+
+# a gh that never answers (ignores SIGALRM/TERM, a child holds stdout) is killed
+lbl_setup
+t0=$(date +%s)
+HARNESS_LABEL_TIMEOUT_S=1 FAKE_GH_HANG=1 ghrun init
+check "init labels hang: exit 0" [ "$RC" -eq 0 ]
+check "init labels hang: bounded" [ $(( $(date +%s) - t0 )) -lt 8 ]
+check "init labels hang: one line says why" [ "$(label_lines)" = "note: GitHub labels follow-up, needs-user, wiki not created: gh did not answer in 1 s" ]
+
+# no gh on PATH
+lbl_setup
+NOGH="$WORK/nogh"; mkdir -p "$NOGH"; ln -s "$(command -v jq)" "$NOGH/jq"
+check "init labels no gh: the restricted PATH has no gh" bash -c '! PATH="$1:/usr/bin:/bin" command -v gh' _ "$NOGH"
+OUT=$(HOME="$FAKE_HOME" PATH="$NOGH:/usr/bin:/bin" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" init 2>&1); RC=$?
+check "init labels no gh: exit 0" [ "$RC" -eq 0 ]
+check "init labels no gh: one line says why" [ "$(label_lines)" = "note: GitHub labels follow-up, needs-user, wiki not created: gh not found" ]
+
+# nothing to ask GitHub about: no remote, no git repository
+lbl_setup; git remote remove origin
+ghrun init
+check "init labels no remote: one line, no gh call" bash -c '[ "$1" = 0 ] && [ "$2" = "note: GitHub labels follow-up, needs-user, wiki not created: no git remote" ] && [ ! -s "$3" ]' _ "$RC" "$(label_lines)" "$FAKE_GH_LOG"
+lbl_setup; rm -rf .git
+ghrun init
+check "init labels no git: one line, no gh call" bash -c '[ "$1" = 0 ] && [ "$2" = "note: GitHub labels follow-up, needs-user, wiki not created: not a git repository" ] && [ ! -s "$3" ]' _ "$RC" "$(label_lines)" "$FAKE_GH_LOG"
+
+# a work folder (what `harness lane` runs init in) asks gh nothing and says nothing
+lbl_setup
+git -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q --allow-empty -m s
+git worktree add -q "$WORK/wt" -b feat/1-x
+cd "$WORK/wt" || exit 1
+ghrun init
+check "init labels work folder: exit 0" [ "$RC" -eq 0 ]
+check "init labels work folder: no gh call" [ ! -s "$FAKE_GH_LOG" ]
+check "init labels work folder: no label line" [ -z "$(label_lines)" ]
+cd "$WORK" || exit 1
+unset FAKE_GH_DIR FAKE_GH_LOG
+
 # --- marker side effects: nothing creates .harness/ outside a checkout ---
 setup; rm -rf .harness
 run status

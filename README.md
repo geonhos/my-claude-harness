@@ -58,8 +58,9 @@ claude                  # 평소처럼 시작합니다
 - 이 규칙은 안전벨트이지 샌드박스가 아닙니다(결정 0021). 다음 형태는 걸리지 않습니다: `git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag(`git push -ud origin x`). 파일 하나를 되돌리는 `git restore <file>`·`git checkout -- <file>`은 막지 않습니다. `Read(.env.*)`는 `.env.example` 편집도 막습니다. `&&`로 이은 명령은 한 부분만 걸려도 통째로 거부됩니다.
 - `.harness/`(리포트, 로그, 진행 기록, 설정)는 git에 들어가지 않습니다. `harness init`이 git 제외 목록에 추가합니다.
 - `AGENTS.md`에 작업 규칙 블록(`<!-- harness:rules begin -->` … `<!-- harness:rules end -->`)을 씁니다. 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
+- GitHub 저장소에 `follow-up`, `needs-user`, `wiki` 라벨이 없으면 `gh label create`로 만듭니다. 라벨이 없으면 `gh issue create --label`이 실패하기 때문입니다. 이미 있는 라벨은 색과 설명을 바꾸지 않습니다. 이 단계는 주 폴더에서만 돌고 `harness lane`의 작업 폴더에서는 돌지 않습니다. `gh`, git 저장소, remote 중 하나가 없으면 라벨을 만들지 않습니다. `gh` 호출이 실패하거나 10초 안에 답하지 않아도 만들지 않습니다. 이때는 이유를 한 줄 출력하고 init을 계속합니다.
 - init하지 않은 저장소에서는 gate와 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다.
-- 되돌리기(저장소별): `.harness/asks/`를 지우고, `agent` 키를 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지웁니다. 이 규칙은 그 체크아웃에서 도는 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`로 시작합니다. 전역 설치(링크와 훅)를 지우는 방법은 아래 "제거"에 있습니다. 이 저장소별 되돌리기는 `--uninstall`이 하지 않으므로 직접 합니다.
+- 되돌리기(저장소별): `.harness/asks/`를 지우고, `agent` 키를 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지웁니다. 이 규칙은 그 체크아웃에서 도는 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`로 시작합니다. 전역 설치(링크와 훅)를 지우는 방법은 아래 "제거"에 있습니다. 이 저장소별 되돌리기는 `--uninstall`이 하지 않으므로 직접 합니다. GitHub에 만든 라벨은 남습니다.
 
 ## 최신화
 
@@ -75,13 +76,14 @@ git pull --ff-only
 
 - 새 저장소는 `harness init`을 실행합니다(위 "레포에 적용" 참고).
 - 기존 저장소는 `harness init`을 다시 실행하지 않아도 됩니다. 다시 실행해도 안전합니다. 기존 `.harness/config.json`, 진행 기록, 리포트, 로그는 건드리지 않습니다. `agent`가 이미 `conductor`이고 deny·allow·ask 규칙이 모두 있으면 settings에 아무것도 쓰지 않습니다.
-- 다시 실행하면 도움이 되는 경우는 셋이며 필수는 아닙니다.
+- 다시 실행하면 도움이 되는 경우는 다음과 같으며 필수는 아닙니다.
   - 2026-11-13 이전에 init한 저장소: git 제외 목록에 `.harness/`만 있습니다. 다시 실행하면 빠진 항목(`.claude/settings.local.json`, `.claude/settings.local.json.bak`, `.claude/agent-memory/`, `docs/superpowers/`)이 추가됩니다. 없으면 `git status`에 나타날 수 있습니다.
   - settings 파일에 `"agent": "conductor"`가 없는 경우.
   - #165 이전에 init한 저장소: deny 규칙이 없습니다. 다시 실행하면 추가되고, 그 전에는 `harness ask`가 경고합니다. #413 이전에 init한 저장소도 같은 경고가 나옵니다. 새 deny 규칙 열네 개와 merge ask 규칙이 없기 때문입니다.
   - 설정 파일이 가리키는 훅 스크립트가 없으면 `harness ask`가 경고합니다. `conductor-gate`가 없으면 conductor가 gate 없이 돌게 되므로 시작을 거부합니다(#413). 체크아웃에서 `./install.sh`를 다시 실행하면 고쳐집니다.
   - #316 이전에 init한 체크아웃과 작업 폴더: `harness` allow·ask 규칙이 없습니다. 각 폴더에서 `harness init`을 한 번 더 실행해야 하고, 그 전에는 `harness ask`가 경고합니다.
   - #243 이전에 init한 저장소: `AGENTS.md`에 harness 규칙 블록이 없습니다. `harness init`을 다시 실행하면 만들거나 덧붙입니다.
+  - #390 이전에 init한 저장소: `follow-up`, `needs-user`, `wiki` 라벨이 없을 수 있습니다. 주 폴더에서 `harness init`을 다시 실행하면 없는 라벨을 만듭니다.
 - `harness lane`이 만든 작업 폴더는 주 폴더의 제외 목록을 공유합니다. 새로 만들 때 `harness init`이 함께 돕니다. `harness -C <lane> ask`는 그 폴더 자신의 `settings.local.json`을 확인합니다. 그래서 #165 이전에 만든 작업 폴더는 그 폴더에서 `harness init`을 실행할 때까지 경고합니다. 주 폴더에서 다시 실행해도 소용없습니다.
 - 열려 있는 conductor 세션은 시작할 때의 프롬프트를 유지합니다. 갱신 후 `claude`를 다시 시작합니다. worker가 도는 동안에는 갱신하지 않습니다(`harness status`로 확인). 이유는 [실행 중 스크립트를 제자리에서 고치면 깨진다](docs/wiki/troubleshooting/in-place-edit-breaks-running-scripts.md)에 있습니다.
 

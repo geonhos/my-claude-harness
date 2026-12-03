@@ -1,18 +1,44 @@
 #!/bin/bash
 # fake gh: logs argv (one line per call) to $FAKE_GH_LOG; FAKE_GH_FAIL=1 makes every call fail.
-# State lives in $FAKE_GH_DIR:
+# State lives in $FAKE_GH_DIR (`label` calls fail without it):
 #   issues.tsv        number<TAB>title<TAB>OPEN|CLOSED<TAB>createdAt  — the "search index": the only issues `issue list` shows
 #   created.tsv       issues made by `issue create` during the run; like a lagging index, `issue list` never shows them
 #   comments-<n>.jsonl  one {"body","createdAt"} per line; `issue view <n> --json comments[,createdAt]` reads it
 #                     (a database read: sees every comment at once), `issue comment <n> --body|--body-file` appends to it
 # `issue list [--state all] --json F --jq Q` prints the indexed issues as JSON, filtered through jq Q.
 # FAKE_GH_CREATE_FAIL=1 makes `issue create` fail.
+# FAKE_GH_ERR=<text> is the stderr line of a FAKE_GH_FAIL=1 call; FAKE_GH_HANG=1 makes every call hang the way
+# gh can: SIGALRM/SIGTERM ignored (a Go binary ignores SIGALRM) and a child process keeps stdout open.
+#   labels.tsv        name<TAB>color<TAB>description; `label list` and `label create` (refused for an existing
+#                     name, any case, unless --force, like gh); FAKE_GH_LABEL_CREATE_FAIL=<name> fails that create
 # FAKE_GH_COMMENT_OK=<k> makes `issue comment` fail once k comments exist in the issue (default: never fail).
 printf '%s\n' "$*" >> "${FAKE_GH_LOG:-/dev/null}"
-[ "${FAKE_GH_FAIL:-}" != 1 ] || exit 1
+[ "${FAKE_GH_FAIL:-}" != 1 ] || { [ -z "${FAKE_GH_ERR:-}" ] || printf '%s\n' "$FAKE_GH_ERR" >&2; exit 1; }
+[ "${FAKE_GH_HANG:-}" != 1 ] || { trap '' ALRM TERM; sleep 20; exit 1; }
 D=${FAKE_GH_DIR:-/dev/null/none}
+[ "$1" != label ] || [ -n "${FAKE_GH_DIR:-}" ] || exit 1
 now() { jq -nr 'now | floor | todate'; }
 case "$1 $2" in
+  "label list")
+    q=""; prev=""
+    for a in "$@"; do [ "$prev" = --jq ] && q=$a; prev=$a; done
+    jq -R -s '[split("\n")[] | select(length > 0) | split("\t") | {name: .[0], color: .[1], description: .[2]}]' \
+      "$D/labels.tsv" 2>/dev/null | jq -r "${q:-.}" ;;
+  "label create")
+    name=$3; color=""; desc=""; force=""; prev=""
+    for a in "$@"; do
+      [ "$prev" = --color ] && color=$a
+      [ "$prev" = --description ] && desc=$a
+      [ "$a" = --force ] && force=1
+      prev=$a
+    done
+    [ "${FAKE_GH_LABEL_CREATE_FAIL:-}" != "$name" ] || { echo "HTTP 403: Resource not accessible" >&2; exit 1; }
+    old=$(awk -F'\t' -v n="$name" 'tolower($1) == tolower(n)' "$D/labels.tsv" 2>/dev/null)
+    if [ -n "$old" ]; then
+      [ -n "$force" ] || { echo "label with name \"$name\" already exists; use \`--force\` to update its color and description" >&2; exit 1; }
+      awk -F'\t' -v n="$name" 'tolower($1) != tolower(n)' "$D/labels.tsv" > "$D/labels.tmp" && mv "$D/labels.tmp" "$D/labels.tsv"
+    fi
+    printf '%s\t%s\t%s\n' "$name" "$color" "$desc" >> "$D/labels.tsv" ;;
   "issue list")
     q=""; all=""; prev=""
     for a in "$@"; do
