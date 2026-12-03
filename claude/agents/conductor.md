@@ -148,7 +148,7 @@ Open tasks: `gh issue list --search "-label:wiki -label:follow-up"`.
 ## Exit codes from `harness ask`
 
 - `-1` ("exit code unknown"): Claude Code lost the wrapper's exit status when the session changed; the run itself finished: read the task output file, or `harness report <agent>`.
-- Follow the `next:` lines `harness` prints; where a line says 'your call', decide; when none is printed, ask the analyst rather than guess.
+- Follow the `next:` lines `harness` prints; where a line says 'your call', decide; when an exit 2-6 of `ask`, `wait` or `report` prints none, ask the analyst rather than guess.
 - After a review FAIL ask only in the cases the "Ask only for" rule names. After a verify failure ask only when two consecutive `/implement` rounds fail at the same step with the same error.
 - `harness close <agent>` clears an ended run's slot and drops that role's session (a later `--keep` starts
   fresh); `--force` kills a live run: only if the user agrees.

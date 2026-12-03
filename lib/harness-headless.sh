@@ -118,7 +118,7 @@ next_no_report() {
   if [ -s "$ASK_DIR/$1.session" ]; then
     next_write_report "$1"
   else
-    next_line "your call: $1's run$(hl_in) recorded no session, so --keep would resume an earlier task or run fresh and cannot write this report; send the task again."
+    next_line "your call: $1's run$(hl_in) has no recorded session, so --keep would resume an earlier task or run fresh and cannot write this report; send the task again."
   fi
 }
 next_never_asked() {
@@ -127,6 +127,11 @@ next_never_asked() {
 # next_unfinished <what happened> — the run was cut off, so a report alone may not be enough
 next_unfinished() {
   next_line "your call: $1; if the task is unfinished, have it continue with --keep and then write the report."
+}
+# next_cut_off <role> <what happened> — cut off and no report: the unfinished-task call only when --keep reaches it
+next_cut_off() {
+  [ ! -s "$ASK_DIR/$1.session" ] || next_unfinished "$2"
+  next_no_report "$1"
 }
 # next_verifying <role> — the implementer's Stop hook has hidden the report as <report>.pending
 next_verifying() {
@@ -191,7 +196,7 @@ hl_collect() {
     echo "harness: $role's worker ended with ${res:-error} (rc ${rc:-?}) and wrote no report"
     tail -n 20 "$ASK_DIR/$role.err" 2>/dev/null
     hl_view_tail "$role" 30
-    next_no_report "$role"
+    next_cut_off "$role" "the run ended with an error"
     exit 3
   fi
   # permissions blocked the worker and it wrote nothing: there is no answer to relay (exit 2), only when the run ended without errors
@@ -310,7 +315,7 @@ ask_headless() {
   local a="$ASK_DIR/$role" now prev deadline dl0 poll=${HARNESS_POLL_SEC:-2} start_s=${HARNESS_HL_START_S:-15}
   mkdir -p "$ASK_DIR" "$REPORT_DIR" "$LOG_DIR"
   if hl_alive "$role"; then
-    echo "harness: $role is still running (pid $(hl_pid "$role")); nothing sent. Collect with: $(hl_cmd) wait $role, then $(hl_cmd) report $role; stop: harness close $role --force" >&2
+    echo "harness: $role is still running (pid $(hl_pid "$role")); nothing sent. Collect with: $(hl_cmd) wait $role, then $(hl_cmd) report $role; stop: $(hl_cmd) close $role --force" >&2
     next_line "$role is still running (pid $(hl_pid "$role"))$(hl_in): nothing was sent; do not resend while it runs. your call: send this instruction after that run if it still applies."
     next_running "$role"
     exit 4
@@ -370,7 +375,7 @@ ask_headless() {
       else
         echo "harness: $role's run is gone without a result (killed?); it recorded no session (--keep resumes the last successful one, if any)"
       fi
-      next_no_report "$role"
+      next_cut_off "$role" "the run is gone without a result"
       exit 3
     fi
     now=$(date +%s)
@@ -378,12 +383,12 @@ ask_headless() {
     if [ "$now" -ge "$deadline" ]; then
       if [ "$role" = implementer ] && [ -f "$report.pending" ]; then
         # the Stop hook has hidden the report while it verifies; the run is never killed at the deadline
-        echo "harness: $role is still verifying (Stop hook running, $(cat .harness/verify/implementer.attempts 2>/dev/null || echo 0) failed attempt(s) so far, $((now - start))s); collect: $(hl_cmd) wait $role, then $(hl_cmd) report $role; stop: harness close $role --force" >&2
+        echo "harness: $role is still verifying (Stop hook running, $(cat .harness/verify/implementer.attempts 2>/dev/null || echo 0) failed attempt(s) so far, $((now - start))s); collect: $(hl_cmd) wait $role, then $(hl_cmd) report $role; stop: $(hl_cmd) close $role --force" >&2
         next_line "$role is still running (pid $(hl_pid "$role"))$(hl_in): the ask outlived --timeout."
         next_running "$role"
         exit 4
       fi
-      echo "harness: $role is still running (pid $(hl_pid "$role"), $((now - start))s); collect: $(hl_cmd) wait $role, then $(hl_cmd) report $role; stop: harness close $role --force" >&2
+      echo "harness: $role is still running (pid $(hl_pid "$role"), $((now - start))s); collect: $(hl_cmd) wait $role, then $(hl_cmd) report $role; stop: $(hl_cmd) close $role --force" >&2
       next_line "$role is still running (pid $(hl_pid "$role"))$(hl_in): the ask outlived --timeout."
       next_running "$role"
       exit 4
@@ -403,7 +408,7 @@ report_headless() {
   fi
   if [ ! -f "$ASK_DIR/$role.exit.json" ]; then
     echo "harness: no finished run for $role" >&2
-    if [ -f "$ASK_DIR/$role.current" ]; then next_no_report "$role"; else next_never_asked "$role"; fi
+    if [ -f "$ASK_DIR/$role.current" ]; then next_cut_off "$role" "the run is gone without a result"; else next_never_asked "$role"; fi
     exit 3
   fi
   hl_collect "$role"

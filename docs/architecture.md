@@ -142,7 +142,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌립니
   - `verify/implementer.json`이 fail이거나 `VERDICT: FAIL`이면 exit 5
   - reviewer 리포트에 VERDICT 줄이 없으면 exit 3
   - implementer 검증이 `unconfigured`(lint/test 키 없음)이고 `HARNESS_VERIFY_UNCONFIGURED=fail`이면 exit 6
-  - 그 밖은 0. 기본 `warn`의 `unconfigured`는 stderr에 두 줄을 냅니다. `verify: UNCONFIGURED` 줄과 `next:` 줄입니다.
+  - 그 밖은 0. 기본 `warn`에서 검증이 `unconfigured`면 harness가 stderr에 두 줄을 냅니다. `verify: UNCONFIGURED` 줄과 `next:` 줄입니다.
   - exit 2-6에는 stdout에 `next:` 줄을 더합니다. 다음 행동을 적은 줄입니다([reference.md](reference.md)).
 
 `harness ask implementer`는 먼저 `harness-verify baseline`을 호출합니다. state id는 HEAD + 작업 트리 변경분의 해시입니다. 실패한 뒤에도 base는 유지합니다. Stop 훅은 검사하는 동안 리포트를 숨깁니다. 그래서 `harness`가 검증 전 리포트를 볼 일은 없습니다. 시도 횟수 상한에 닿으면 리포트를 그대로 두고 `harness ask`가 exit 5로 끝납니다. Stop 훅 검증 중에 마감되면 exit 4 "still verifying"입니다(결정 0009).

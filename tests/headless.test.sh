@@ -438,6 +438,9 @@ check "next -C with a space: quoted folder" has "next: ask it to write the repor
 hsetup; export FAKE_CLAUDE_MODE=error
 nsplit ask analyst "q"
 check "next error: rc 3, the keep form" has "next: ask it to write the report: harness ask analyst $WR"
+UNF="if the task is unfinished, have it continue with --keep and then write the report."
+check "next error: cut off, so unfinished is the conductor's call" has "next: your call: the run ended with an error; $UNF"
+check "next error: the keep form last" [ "$(last_line)" = "next: ask it to write the report: harness ask analyst $WR" ]
 hsetup; export FAKE_CLAUDE_MODE=maxturns
 nsplit ask analyst "q"
 check "next maxturns: the keep form" has "next: ask it to write the report: harness ask analyst $WR"
@@ -468,11 +471,23 @@ killpids "$FAKE_DIR/claude.pids"
 wait "$bg"
 OUT=$(cat "$WORK/gone.out")
 check "next gone, no session: rc 3" [ "$(cat "$WORK/gone.rc")" = 3 ]
-check "next gone, no session: re-send, not a keep report request" grep -q "^next: your call: .*recorded no session.*send the task again" <<<"$OUT"
+check "next gone, no session: re-send, not a keep report request" grep -q "^next: your call: .*has no recorded session.*send the task again" <<<"$OUT"
+check "next gone, no session: no continue-with---keep line" not_grep "have it continue with --keep" <<<"$OUT"
 check "next gone, no session: no keep report command" not_grep "Write the report" <<<"$OUT"
 nsplit report analyst
 check "next report of a run without exit.json: rc 3" [ "$RC" -eq 3 ]
-check "next report of a run without exit.json: same advice" grep -q "^next: your call: .*recorded no session" <<<"$OUT"
+check "next report of a run without exit.json: same advice" grep -q "^next: your call: .*has no recorded session" <<<"$OUT"
+# a run gone with a session: it was cut off
+hsetup; export FAKE_CLAUDE_MODE=hang
+( nsplit ask analyst "q" --timeout 60000; printf '%s\n' "$OUT" > "$WORK/gone2.out" ) &
+bg=$!
+i=0; while [ $i -lt 50 ] && ! grep -q . .harness/asks/analyst.session 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
+kill -9 "$(awk 'NR == 1 { print $2 }' .harness/asks/analyst.pid)"
+killpids "$FAKE_DIR/claude.pids"
+wait "$bg"
+OUT=$(cat "$WORK/gone2.out")
+check "next gone with a session: unfinished is the conductor's call" has "next: your call: the run is gone without a result; $UNF"
+check "next gone with a session: the keep form last" [ "$(last_line)" = "next: ask it to write the report: harness ask analyst $WR" ]
 # nothing asked at all
 hsetup
 nsplit report analyst
@@ -487,7 +502,7 @@ hsetup
 export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# r\nVERDICT: FAIL\n' > $WORK/.harness/reports/reviewer.md"
 nsplit ask reviewer "q"
 check "next reviewer FAIL: rc 5" [ "$RC" -eq 5 ]
-check "next reviewer FAIL: last line" [ "$(last_line)" = "next: review FAIL: send the findings to the implementer with /implement (see the prompt's review rules for Minor, Style and repeated FAILs)." ]
+check "next reviewer FAIL: last line" [ "$(last_line)" = "next: review FAIL: send the findings to the implementer with /implement (see the prompt's review rules for Minor, Style and repeated FAILs); your call: when two FAILs of one change have a finding of the same class, send no further fix within that design and first /analyze a new one (the prompt's rule)." ]
 hsetup
 export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# r\nVERDICT: PASS\n' > $WORK/.harness/reports/reviewer.md"
 nsplit ask reviewer "q"
@@ -524,6 +539,7 @@ D="$WORK"; cd /
 nsplit -C "$D" wait analyst --timeout 500
 check "next -C wait: folder in both commands" has "$(n1 "-C $(cd "$D" && pwd) ")"
 hrun -C "$D" ask analyst "q" --timeout 500
+check "drift -C busy: stop carries the folder (#460)" grep -qF "stop: harness -C $(cd "$D" && pwd) close analyst --force" <<<"$OUT"
 check "drift -C busy: collect carries the folder" grep -qF "Collect with: harness -C $(cd "$D" && pwd) wait analyst, then harness -C $(cd "$D" && pwd) report analyst;" <<<"$OUT"
 cd "$D"
 hrun close analyst --force
@@ -531,6 +547,14 @@ hsetup; export FAKE_CLAUDE_MODE=hang
 hrun ask analyst "q" --timeout 500
 check "drift still running: collect says wait, then report" grep -qF "collect: harness wait analyst, then harness report analyst;" <<<"$OUT"
 hrun close analyst --force
+
+hsetup; mkdir "$WORK/a b"; ( cd "$WORK/a b" && hinit ); export FAKE_CLAUDE_MODE=hang
+D="$WORK/a b"; Q="'$(cd "$D" && pwd)'"
+hrun -C "$D" ask analyst "q" --timeout 500
+check "drift -C still running: stop carries the quoted folder (#460)" grep -qF "stop: harness -C $Q close analyst --force" <<<"$OUT"
+hrun -C "$D" ask analyst "q" --timeout 500
+check "drift -C busy, space: stop carries the quoted folder (#460)" grep -qF "stop: harness -C $Q close analyst --force" <<<"$OUT"
+hrun -C "$D" close analyst --force
 
 # wait: the run is gone without a result
 hsetup; export FAKE_CLAUDE_MODE=hang
@@ -542,6 +566,9 @@ check "next wait gone: rc 3" [ "$RC" -eq 3 ]
 check "next wait gone: run report" has "next: harness report analyst says why the run is gone; follow its next: line."
 wait_no_runs "$rid"
 killpids "$FAKE_DIR/claude.pids"
+nsplit report analyst
+check "next report of a gone run: unfinished is the conductor's call" has "next: your call: the run is gone without a result; $UNF"
+check "next report of a gone run: the keep form last" [ "$(last_line)" = "next: ask it to write the report: harness ask analyst $WR" ]
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

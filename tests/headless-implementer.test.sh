@@ -192,6 +192,17 @@ hrun report implementer
 check "killed mid-verify: report is INTERRUPTED rc 5" [ "$RC" -eq 5 ]
 check "killed mid-verify: INTERRUPTED line" grep -q 'verify: INTERRUPTED' <<<"$OUT"
 
+# the same deadline from a work folder (-C): every command in the line names the folder
+isetup; export FAKE_CLAUDE_MODE=hang
+D=$(pwd)
+( cd /; hrun -C "$D" ask implementer "q" --timeout 3000; echo "$OUT" > "$D/ask.out" ) &
+bg=$!
+i=0; while [ $i -lt 50 ] && ! grep -q . .harness/asks/implementer.pid 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
+mkdir -p .harness/reports; printf '# implementer report\nstatus: done\n' > .harness/reports/implementer.md.pending
+wait "$bg"
+check "drift -C verifying: stop carries the folder (#460)" grep -qF "stop: harness -C $D close implementer --force" ask.out
+hrun close implementer --force
+
 # 3. failcmd: an implementer ask that ends with verification failed (exit 5)
 failcmd() { echo "mkdir -p $WORK/.harness/reports $WORK/.harness/verify && printf '# implementer report\nstatus: done\n' > $WORK/.harness/reports/implementer.md && printf '{\"status\":\"fail\",\"step\":\"test\",\"attempts\":3}' > $WORK/.harness/verify/implementer.json"; }
 isetup
