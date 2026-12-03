@@ -163,3 +163,4 @@
 - 2026-12-03 · implementer · #459 · decisions/0021 D2: every PR needs a review except a docs/README-Markdown-only one, replacing "for a big task"; no troubleshooting page affected
 - 2026-12-03 · implementer · #460 · decisions/0012 and how-to/release: the allowed-command list now lives in the gate's `MSG_BASH`, not in conductor.md "You may run directly"; no troubleshooting page affected
 - 2026-12-03 · implementer · #426 · decisions/0021: deny rule `Bash(git push +*)` for a leading +refspec (twenty-four rules); no troubleshooting page affected
+- 2026-12-03 · implementer · #426 · decisions/0021: `+ref` listed as a forced update, not a remote delete form; no troubleshooting page affected
