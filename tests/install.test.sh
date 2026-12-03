@@ -514,11 +514,11 @@ check "conductor: updates goal.md before suggesting /clear (#276)" grep -qF 'upd
 # --- test runner (install.sh --test) against scratch suites -----------------
 # INSTALL_SH can point at another copy of the script (used to show the tests red).
 RUNNER=${INSTALL_SH:-$REPO/install.sh}
-# watchdog PID: KILL PID after 40 s (sets WD); unwatch cancels it. The watchdog holds no stdout/stderr
+# watchdog PID [SECS]: KILL PID after SECS, default 40 (sets WD); unwatch cancels it. The watchdog holds no stdout/stderr
 # and TERM takes its sleep with it: an orphaned sleep would keep a piped suite output open (#446).
 watchdog() {
   ( trap 'kill "$s" 2>/dev/null; wait "$s" 2>/dev/null; exit 0' TERM
-    sleep 40 & s=$!; wait "$s" && kill -KILL "$1" ) >/dev/null 2>&1 & WD=$!
+    sleep "${2:-40}" & s=$!; wait "$s" && kill -KILL "$1" ) >/dev/null 2>&1 & WD=$!
 }
 unwatch() { kill "$WD" 2>/dev/null; wait "$WD" 2>/dev/null; }
 # guard BODY...: run with a hard 40 s bound (a hang fails the check instead of the suite)
@@ -542,6 +542,17 @@ wd_probe() {
 start=$(date +%s); WSP=$(wd_probe)
 check "watchdog: releases a captured stdout" [ $(( $(date +%s) - start )) -lt 20 ]
 check "watchdog: cancel leaves no sleep behind" bash -c '[ -n "$1" ] && ! kill -0 "$1" 2>/dev/null' _ "$WSP"
+# an armed (not yet cancelled) watchdog holds neither stream of a capturing caller
+wd_armed() { sleep 30 >/dev/null 2>&1 & local t=$!; watchdog "$t" 20; echo "$t $WD"; }
+start=$(date +%s); WA=$(wd_armed 2>&1); WEL=$(( $(date +%s) - start ))
+kill $WA 2>/dev/null
+check "watchdog: an armed watchdog holds no captured stdout or stderr" [ "$WEL" -lt 10 ]
+sleep 100 >/dev/null 2>&1 & WT=$!
+watchdog "$WT" 1; _i=0
+while kill -0 "$WT" 2>/dev/null && [ "$_i" -lt 30 ]; do sleep 0.1; _i=$((_i+1)); done
+kill "$WT" 2>/dev/null; wait "$WT" 2>/dev/null; WRC=$?
+unwatch
+check "watchdog: kills a hung target after its timeout" [ "$WRC" -eq 137 ]
 mk_suites() {  # mk_suites DIR [failing|hanging]
   local d=$1; mkdir -p "$d"
   printf '#!/bin/bash\necho ok-a\n' > "$d/a.test.sh"
