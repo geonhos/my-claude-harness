@@ -476,6 +476,12 @@ step_fields_step() { ( . "$HERE/../lib/harness-headless.sh"; cd "$DS" && dash_st
 check "step fields: .stream names the previous ask -> step null" [ "$(step_fields_step)" = null ]
 printf 'new-1 .harness/log/old.jsonl\n' > $DS/.harness/asks/implementer.stream
 check "step fields: .stream names this ask -> its marker (the log is read at all)" [ "$(step_fields_step)" = 2 ]
+# #405: hl_stream_of reads its argument, not the caller's `role`
+printf 'new-1 .harness/log/new.jsonl\n' > $DS/.harness/asks/implementer.stream
+printf '{"stream_log":".harness/log/old.jsonl"}\n' > $DS/.harness/asks/implementer.exit.json
+printf 'rev-1 100\n' > $DS/.harness/asks/reviewer.current
+stream_of_other_role() { ( . "$HERE/../lib/harness-headless.sh"; cd "$DS" && ASK_DIR=.harness/asks && role=reviewer && hl_stream_of implementer ); }
+check "hl_stream_of: a caller whose role differs gets the argument's stream" [ "$(stream_of_other_role)" = .harness/log/new.jsonl ]
 
 # #345: lane_mirror (the real function) tags a row with the band's folder text; status --recent shows it
 setup
