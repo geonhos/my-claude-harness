@@ -45,7 +45,7 @@ claude                  # 평소처럼 시작합니다
 
 - 기본은 `.claude/settings.local.json`(사용자별, 추적 안 됨)에 `"agent": "conductor"`를 씁니다. `--shared`는 `agent` 키만 커밋되는 `.claude/settings.json`에 씁니다. `--no-agent`는 `agent` 키를 쓰지 않습니다.
 - `agent`와 같은 파일에 `"autoCompactWindow": 400000`도 씁니다. conductor 세션이 컨텍스트 40만 토큰 근처에서 자동 압축하게 하는 값입니다. 그 파일에 이미 값이 있거나 추적되는 `.claude/settings.json`에 값이 있으면 그 값을 존중해 쓰지 않습니다. 그 파일이 다른 `agent`를 두고 있거나 `--no-agent`면 쓰지 않습니다. 작업 폴더(`harness lane`)에서는 추적되는 `.claude/settings.json`에 이 키를 쓰지 않고 로컬 파일에 씁니다. 다만 추적되는 파일이 다른 `agent`를 두고 있으면 작업 폴더에서도 쓰지 않습니다. worker는 환경 변수로 16만 토큰을 씁니다.
-- worker deny 규칙 스물세 개를 옵션과 상관없이 항상 `.claude/settings.local.json`에 추가합니다. 목록은 [docs/reference.md](docs/reference.md)에 있고, 대상은 다음과 같습니다.
+- worker deny 규칙 스물네 개를 옵션과 상관없이 항상 `.claude/settings.local.json`에 추가합니다. 목록은 [docs/reference.md](docs/reference.md)에 있고, 대상은 다음과 같습니다.
   - `git reset *--hard*`, `git clean *`, force push 세 형태
   - `git checkout .`·`git restore .`·`git stash drop`·`git stash clear`
   - 원격 브랜치 삭제 형태(`--delete`, `-d`, `+ref`, `:ref`)
@@ -59,7 +59,7 @@ claude                  # 평소처럼 시작합니다
 - `.harness/`(리포트, 로그, 진행 기록, 설정)는 git에 들어가지 않습니다. `harness init`이 git 제외 목록에 추가합니다.
 - `AGENTS.md`에 작업 규칙 블록(`<!-- harness:rules begin -->` … `<!-- harness:rules end -->`)을 씁니다. 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
 - init하지 않은 저장소에서는 gate와 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다.
-- 되돌리기(저장소별): `.harness/asks/`를 지우고, `agent` 키를 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지웁니다. 이 규칙은 그 체크아웃에서 도는 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`로 시작합니다. 전역 설치(링크와 훅)를 지우는 방법은 아래 "제거"에 있습니다. 이 저장소별 되돌리기는 `--uninstall`이 하지 않으므로 직접 합니다.
+- 되돌리기(저장소별): `.harness/asks/`를 지우고, `agent` 키를 지웁니다. deny 규칙 스물네 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지웁니다. 이 규칙은 그 체크아웃에서 도는 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`로 시작합니다. 전역 설치(링크와 훅)를 지우는 방법은 아래 "제거"에 있습니다. 이 저장소별 되돌리기는 `--uninstall`이 하지 않으므로 직접 합니다.
 
 ## 최신화
 
@@ -78,7 +78,7 @@ git pull --ff-only
 - 다시 실행하면 도움이 되는 경우는 셋이며 필수는 아닙니다.
   - 2026-11-13 이전에 init한 저장소: git 제외 목록에 `.harness/`만 있습니다. 다시 실행하면 빠진 항목(`.claude/settings.local.json`, `.claude/settings.local.json.bak`, `.claude/agent-memory/`, `docs/superpowers/`)이 추가됩니다. 없으면 `git status`에 나타날 수 있습니다.
   - settings 파일에 `"agent": "conductor"`가 없는 경우.
-  - #165 이전에 init한 저장소: deny 규칙이 없습니다. 다시 실행하면 추가되고, 그 전에는 `harness ask`가 경고합니다. #413 이전에 init한 저장소도 같은 경고가 나옵니다. 새 deny 규칙 열네 개와 merge ask 규칙이 없기 때문입니다.
+  - #165 이전에 init한 저장소: deny 규칙이 없습니다. 다시 실행하면 추가되고, 그 전에는 `harness ask`가 경고합니다. #413 이전에 init한 저장소도 같은 경고가 나옵니다. 새 deny 규칙 열다섯 개와 merge ask 규칙이 없기 때문입니다. #426 이전에 init한 저장소도 같은 경고가 나옵니다. deny 규칙 `Bash(git push +*)`가 없기 때문입니다.
   - 설정 파일이 가리키는 훅 스크립트가 없으면 `harness ask`가 경고합니다. `conductor-gate`가 없으면 conductor가 gate 없이 돌게 되므로 시작을 거부합니다(#413). 체크아웃에서 `./install.sh`를 다시 실행하면 고쳐집니다.
   - #316 이전에 init한 체크아웃과 작업 폴더: `harness` allow·ask 규칙이 없습니다. 각 폴더에서 `harness init`을 한 번 더 실행해야 하고, 그 전에는 `harness ask`가 경고합니다.
   - #243 이전에 init한 저장소: `AGENTS.md`에 harness 규칙 블록이 없습니다. `harness init`을 다시 실행하면 만들거나 덧붙입니다.
