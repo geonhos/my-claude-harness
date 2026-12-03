@@ -6,7 +6,7 @@ Claude Code의 메인 세션을 **conductor(지휘 세션)** 로 쓰는 사용�
 
 - **conductor**: 사용자와 대화하고 issue·PR을 다룹니다. gate(PreToolUse 훅)가 소스 읽기·수정을 막아서 worker 리포트만 읽을 수 있습니다.
 - **worker**: `analyst`, `implementer`, `reviewer`입니다. `analyst`는 조사·계획을 맡습니다(opus). `implementer`는 구현·테스트·커밋을 맡습니다(sonnet, effort high). `reviewer`는 diff를 검토합니다(opus, effort high). analyst는 effort를 지정하지 않아 모델 기본값을 씁니다. 각각 detached headless 세션(`claude -p`)이고, `/analyze` `/implement` `/review` 스킬이 `harness ask`로 띄웁니다.
-- **검증**: implementer가 끝내려 하면 Stop 훅이 `harness-verify`(format, lint, test)를 돌리고, 실패하면 되돌려 보냅니다. implementer의 `git push`는 `harness-verify` 통과 기록이 없는 트리면 git의 `pre-push` 훅이 거부합니다. reviewer는 리포트를 `VERDICT: PASS|FAIL`로 끝냅니다.
+- **검증**: implementer가 끝내려 하면 Stop 훅이 `harness-verify`(format, lint, test)를 돌리고, 실패하면 되돌려 보냅니다. `harness-verify` 통과 기록이 없는 트리의 implementer push는 git의 `pre-push` 훅이 거부합니다. reviewer는 리포트를 `VERDICT: PASS|FAIL`로 끝냅니다.
 - **이유**: conductor 컨텍스트에 소스가 올라가지 않아 긴 세션에서도 토큰과 맥락이 유지됩니다. 구현한 쪽과 검토하는 쪽이 다른 세션이라 리뷰가 독립적입니다.
 
 구조와 데이터 흐름은 [docs/architecture.md](docs/architecture.md), 설정·gate 상세는 [docs/reference.md](docs/reference.md).

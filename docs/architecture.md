@@ -1,6 +1,6 @@
 # 아키텍처
 
-이 harness에는 **conductor(지휘 세션)** Claude 세션이 하나 있습니다. worker Claude 세션은 analyst, implementer, reviewer 셋입니다. worker는 detached headless 세션(`claude -p`)으로 돕니다(결정 0011). 진행은 harness-workers band나 `harness status`로 봅니다(결정 0019). conductor에는 PreToolUse 훅 gate가 걸려 있어 리포트 읽기와 `harness` 실행만 할 수 있습니다. 저장소 루트의 `.harness/`는 리포트, 로그, 검증 상태, 진행 요약을 두는 공용 저장소입니다. 설치 방법과 사용법은 [README](../README.md), 함정과 결정은 [`wiki/index.md`](wiki/index.md)에 있습니다.
+이 harness에는 **conductor(지휘 세션)** Claude 세션이 하나 있습니다. worker Claude 세션은 analyst, implementer, reviewer입니다. worker는 detached headless 세션(`claude -p`)으로 돕니다(결정 0011). 진행은 harness-workers band나 `harness status`로 봅니다(결정 0019). conductor에는 PreToolUse 훅 gate가 걸려 있어 리포트 읽기와 `harness` 실행만 할 수 있습니다. 저장소 루트의 `.harness/`는 리포트, 로그, 검증 상태, 진행 요약을 두는 공용 저장소입니다. 설치 방법과 사용법은 [README](../README.md), 함정과 결정은 [`wiki/index.md`](wiki/index.md)에 있습니다.
 
 ## 1. 런타임 데이터 흐름
 
@@ -88,7 +88,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌립니
   - git은 push할 때 `git-hooks/pre-push`를 실행합니다. `harness-verify prepush`는 git이 stdin으로 준 ref마다 `<sha>^{tree}`에 현재 설정의 pass 기록이 있는지 봅니다. tag, `--all`, `--tags`도 기록이 있어야 합니다.
   - 기록은 `run all`이나 `stop`이 통과할 때 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄로 남습니다. worktree는 이 파일 하나를 함께 쓰고, 이 파일은 커밋하지 않습니다.
   - ref 삭제, 보낼 ref가 없는 push, `test`를 끈 설정, lint/test 키가 없는 설정은 허용합니다.
-  - 거부 사유는 셋입니다. ref가 체크아웃한 트리가 아닙니다. 작업 트리가 HEAD와 다릅니다. `harness-verify run`을 아직 돌리지 않았습니다. 기록을 읽지 못하는 것 같은 내부 오류도 거부합니다(fail closed).
+  - 거부 사유는 다음과 같습니다. ref가 체크아웃한 트리가 아닙니다. 작업 트리가 HEAD와 다릅니다. `harness-verify run`을 아직 돌리지 않았습니다. 기록을 읽지 못하는 것 같은 내부 오류도 거부합니다(fail closed).
   - 설정은 push하는 폴더의 것을 씁니다. ask root가 같은 저장소이면 두 경우에 ask root의 설정을 대신 씁니다. 같은 작업 트리 안일 때(하위 디렉터리의 `.harness`)와 push하는 폴더에 설정이 없을 때입니다.
   - `git-hooks/`의 다른 훅 이름은 `_delegate`의 심볼릭 링크입니다. 저장소의 훅 디렉터리(`.git/hooks`, 또는 `.husky` 같은 `core.hooksPath`)에 같은 이름의 실행 파일이 있으면 `_delegate`가 실행합니다. `pre-push`는 harness 검사를 통과한 뒤 같은 stdin을 저장소의 훅에 넘깁니다.
 - push 검사의 한계: 테스트하지 않은 작업을 push하는 실수를 막는 장치이고, 보안 경계는 아닙니다.

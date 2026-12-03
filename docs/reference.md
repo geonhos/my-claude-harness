@@ -26,18 +26,18 @@ cd ~/workspace/my-claude-harness
 
 - `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/<이름>.<타임스탬프>`로 옮깁니다).
 - `claude/skills/korean-writing/`은 conductor와 worker가 모두 쓰는 한국어 작성 스킬입니다(결정 0015). 나머지 스킬은 conductor 전용입니다.
-- `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다. `lib/`는 링크 없이 실제 경로로 찾습니다. 작업 폴더(`harness lane`)에서 설치하면 링크가 그 폴더를 가리키게 됩니다.
+- `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다. `lib/`는 링크 없이 실제 경로로 찾습니다. 작업 폴더(`harness lane`)에서 설치하면 링크가 그 폴더를 가리킵니다.
 - `~/.claude/settings.json`에 다음을 병합합니다.
   - PreToolUse gate 훅, SessionStart 훅(`conductor-resume.sh`), Notification 훅(`notify-decision.sh`)
   - `env.BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS`
   - `promptCacheTtl`/`subagentPromptCacheTtl: 1h`
   - `attribution.commit`/`attribution.pr`(빈 문자열)
   - `attribution.sessionUrl: false`(커밋 trailer, PR 꼬리말, 세션 링크를 붙이지 않음)
-- 병합할 때 이미 값이 있으면 남기고 경고하며, 객체가 아닌 `attribution`은 건드리지 않습니다(백업을 남깁니다). 전역 `agent` 키는 쓰지 않습니다.
+- 병합할 때 이미 값이 있으면 남기고 경고합니다. 객체가 아닌 `attribution`은 건드리지 않고 경고합니다(백업을 남깁니다). 전역 `agent` 키는 쓰지 않습니다.
 
 ### 제거: `./install.sh --uninstall [--dry-run] [--force]`
 
-이 체크아웃이 설치한 것만 지웁니다(링크, 훅 항목, 다음 키: `promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 백업(`settings.json.bak.<ts>`, `agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`)은 남깁니다.
+이 체크아웃이 설치한 것만 지웁니다(링크, 훅 항목, 다음 키: `promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 백업(`settings.json.bak.<ts>`, `agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`)과 `~/.claude/projects`는 남깁니다.
 
 - `--dry-run`: 아무것도 바꾸지 않고 live-run 검사도 하지 않습니다. 실제 실행과 같은 `remove …` 줄, 경고, `keep key …` 줄을 출력합니다. 지울 것이 있으면 이어서 백업 목록(백업이 있을 때)과 힌트 두 줄을 출력하고 `dry run: nothing was changed`로 끝납니다. 지울 것이 없으면 `nothing to remove`만 출력하고 끝납니다.
 - `--force`: 살아 있는 `harness-run`이 있어도 지웁니다. 없으면 거부합니다(worker가 `harness-verify`를 잃습니다). 거부는 프로세스 목록에서 `harness-run <role> <id> <root>` 모양을 찾아 판단합니다. 이 모양은 스크립트가 첫 단어이거나 `bash` 같은 셸 다음 단어이고, 인자가 셋 이상인 것입니다. `vim harness-run`이나 인자 없는 `harness-run` 프로세스는 막지 않습니다.
@@ -160,7 +160,7 @@ harness: <링크> points into <작업 폴더>; run ./install.sh in <기본 폴�
 
 ### `harness status --json [--all] [--recent N]`
 
-작업 폴더의 worker 상태를 JSON 문서 하나로 stdout에 출력합니다. 읽기만 하며 아무것도 만들거나 고치거나 잠그지 않으므로 worker가 도는 중에도 안전합니다. 플래그가 없는 `harness status`의 출력은 그대로입니다. 폴더 셋 기준 실행 시간은 약 0.15초입니다.
+작업 폴더의 worker 상태를 JSON 문서 하나로 stdout에 출력합니다. 읽기만 하며 아무것도 만들거나 고치거나 잠그지 않으므로 worker가 도는 중에도 안전합니다. 플래그가 없는 `harness status`의 출력은 그대로입니다. 폴더 셋 기준 실행 시간은 약 0.15초입니다. mod가 꺼져 있으면 플래그 없는 `harness status`로 봅니다. 이 명령은 역할별 상태 한 줄(현재 폴더만)을 출력합니다.
 
 - `--json`: 현재 폴더의 문서를 출력합니다.
 - `--all`: `git worktree list`의 폴더 중 `.harness/asks/`가 있는 폴더를 모두 담습니다. 주 폴더가 먼저입니다. `--json` 없이 `--all`만 주면 usage 오류(exit 1)입니다.
