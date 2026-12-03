@@ -994,6 +994,10 @@ hv run all --base HEAD
 check "run all --base: passes" [ "$RC" -eq 0 ]
 hv has-pass
 check "run all --base: records nothing" [ "$RC" -eq 1 ]
+hv run --base HEAD
+check "run --base without all: passes" [ "$RC" -eq 0 ]
+hv has-pass
+check "run --base without all: records nothing" [ "$RC" -eq 1 ]
 hv run all
 hv has-pass
 check "run all on the same tree records" [ "$RC" -eq 0 ]
