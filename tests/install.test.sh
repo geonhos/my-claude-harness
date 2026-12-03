@@ -229,6 +229,23 @@ check "prune: no backup made for the pruned link" [ -z "$(ls -d "$T15"/claude/sk
 install_in "$T15"
 check "prune: second install prints no pruned line" [ "$(grep -c '^pruned dangling link ' "$T15/out.txt")" -eq 0 ]
 
+# #407: the checkout's claude/skills is gone, so the target's parent cannot be entered: only the two spellings
+# of that directory ($REPO as invoked, $REPO_P physical) count. A copy of the checkout, run through a symlink.
+T16=$(newdir prunegone); mkdir -p "$T16/co" "$T16/home/claude/skills"
+(cd "$REPO" && tar --exclude=./.git --exclude=./.harness --exclude=./claude/skills -cf - .) | (cd "$T16/co" && tar -xf -)
+ln -s "$T16/co" "$T16/via"
+T16P=$(cd "$T16/co" && pwd -P)
+ln -s "$T16/via/claude/skills/dead-logical" "$T16/home/claude/skills/dead-logical"     # $REPO spelling: pruned
+ln -s "$T16P/claude/skills/dead-physical" "$T16/home/claude/skills/dead-physical"      # $REPO_P spelling: pruned
+ln -s "$T16/co2/claude/skills/dead-foreign" "$T16/home/claude/skills/dead-foreign"     # another folder, parent gone: kept
+HOME="$T16/home" CLAUDE_DIR="$T16/home/claude" BIN_DIR="$T16/home/bin" GIT_IGNORE="$T16/home/gitignore" /bin/bash "$T16/via/install.sh" >"$T16/out.txt" 2>&1
+RC=$?
+check "prune, parent gone: rc 0" [ "$RC" -eq 0 ]
+check "prune, parent gone: premise: claude/skills absent" [ ! -e "$T16/co/claude/skills" ]
+check "prune, parent gone: link in the \$REPO spelling removed" [ ! -L "$T16/home/claude/skills/dead-logical" ]
+check "prune, parent gone: link in the \$REPO_P spelling removed" [ ! -L "$T16/home/claude/skills/dead-physical" ]
+check "prune, parent gone: link to another folder kept" [ -L "$T16/home/claude/skills/dead-foreign" ]
+
 # a moved checkout whose old path was Korean-named: its stale hooks are pruned too
 T12k=$(newdir movedko); mkdir -p "$T12k/claude" "$T12k/old/작업"
 (cd "$REPO" && tar --exclude=./.git --exclude=./.harness -cf - .) | (cd "$T12k/old/작업" && tar -xf -)
@@ -471,12 +488,12 @@ check "korean-writing checklist: sentence length is measured (#446)" says claude
 check "reviewer: Style never affects the VERDICT" grep -qF 'and never affect the VERDICT' "$REPO/claude/agents/reviewer.md"
 check "reviewer: Style bullets do not count toward the line limit" grep -qF 'Style bullets do not count toward the report'"'"'s line limit' "$REPO/claude/agents/reviewer.md"
 check "AGENTS.md: a PR that does not close its issue writes Refs #N" grep -qF 'writes `Refs #N`' "$REPO/AGENTS.md"
-check "README: a PR that does not close its issue writes Refs #N" grep -qF 'Refs #N' "$REPO/README.md"
+check "README: a PR that does not close its issue writes Refs #N" grep -qF 'issue를 닫지 않는 PR은 `Refs #N`' "$REPO/README.md"
 for _f in analyst implementer reviewer; do
   check "$_f prompt: report names denied tool calls" grep -qF 'If a tool call was denied, name what was denied and what you did instead (or that you did nothing).' "$REPO/claude/agents/$_f.md"
 done
-check "conductor: verify failure asked only on the same step and error twice" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/agents/conductor.md"
-check "harness: the verify FAIL next: line asks only on the same step and error twice" grep -qF 'two consecutive /implement rounds fail at the same step with the same error' "$REPO/bin/harness"
+check "conductor: verify failure asked only after two consecutive rounds, same step and error" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/agents/conductor.md"
+check "harness: the verify FAIL next: line names two consecutive rounds, same step and error" grep -qF 'two consecutive /implement rounds fail at the same step with the same error' "$REPO/bin/harness"
 check "conductor: ask list names the repeated verify failure" grep -qF "a verify failure that repeats (exit 5)" "$REPO/claude/agents/conductor.md"
 check "no old two-FAIL rule in claude/" bash -c '! grep -rEq "consecutive (review )?FAILs|2 such rounds|2 failed rounds" "$1"' _ "$REPO/claude"
 check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent prompt or skill change' "$REPO/claude/agents/conductor.md"

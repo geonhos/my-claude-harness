@@ -32,7 +32,7 @@ cd ~/workspace/my-claude-harness
   - `agents`에서는 `agents/<이름>.bak.<타임스탬프>`로 백업하고 새로 링크합니다.
   - `skills`에서는 `skills.bak/<이름>.<타임스탬프>`로 백업하고 새로 링크합니다.
   - `~/.local/bin`에서는 백업 없이 덮어씁니다.
-- `skills`의 끊어진 링크는 대상의 디렉터리(`dirname`)를 실제 경로로 풉니다. 그 값이 이 체크아웃의 `claude/skills`와 정확히 같으면 `pruned dangling link …` 줄을 출력하고 지웁니다. 경로를 다른 표기로 적었어도 같은 것으로 봅니다. 그 디렉터리도 이미 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills`(논리 경로와 `pwd -P` 경로) 두 표기만 같은 것으로 봅니다. 다른 체크아웃의 `claude/skills`나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크는 건드리지 않습니다. 일반 디렉터리와 살아 있는 링크도 건드리지 않습니다.
+- `skills`의 끊어진 링크는 대상에서 마지막 `/` 앞 부분을 실제 경로로 풉니다. 그 값이 이 체크아웃의 `claude/skills`와 정확히 같으면 `pruned dangling link …` 줄을 출력하고 지웁니다. 경로를 다른 표기로 적었어도 같은 것으로 봅니다. 그 디렉터리도 이미 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills`(논리 경로와 `pwd -P` 경로) 두 표기만 같은 것으로 봅니다. 다른 체크아웃의 `claude/skills`나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크는 건드리지 않습니다. 일반 디렉터리와 살아 있는 링크도 건드리지 않습니다.
 
 ## 레포에 적용
 
@@ -58,7 +58,7 @@ claude                  # 평소처럼 시작합니다
   - 최상위나 `permissions`가 객체가 아닌 경우
   - `permissions.deny`가 배열이 아닌 경우
 - allow 규칙 `Bash(harness)`, `Bash(harness *)`도 같은 파일에 추가합니다. ask 규칙 `Bash(harness * --force*)`(#316)와 `Bash(gh pr merge*)`(#413)도 추가합니다. allow 규칙이 없으면 conductor의 `harness` 호출이 모두 auto 모드 분류기로 갑니다. 분류기는 `harness lane rm`을 53번 중 3번 막았고 `harness wait`·`status`는 판정 없이 두 번 막았습니다. ask 규칙은 `--force`가 붙은 호출(`lane rm --force`, `close --force`, `-C <dir>` 형태 포함)을 사용자에게 묻습니다. worker는 같은 파일을 읽지만 `harness ask`, `-C`, `lane`, `close`는 `--disallowedTools`로 막혀 있습니다(deny가 allow보다 우선합니다). `harness status`, `report`, `metrics`, `wiki-lint`는 worker도 실행할 수 있습니다. 기존 `allow`·`ask` 항목은 유지하고 빠진 규칙만 덧붙입니다. `permissions.allow`나 `permissions.ask`가 배열이 아니면 init이 실패합니다.
-- 이 규칙은 안전벨트이지 샌드박스가 아닙니다(결정 0021). 다음 형태는 걸리지 않습니다: `git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag(`git push -ud origin x`). 파일 하나를 되돌리는 `git restore <file>`·`git checkout -- <file>`은 막지 않습니다. `Read(.env.*)`는 `.env.example` 편집도 막습니다. `&&`로 이은 명령은 한 부분만 걸려도 통째로 거부됩니다.
+- 이 규칙은 안전벨트이지 샌드박스가 아닙니다(결정 0021). 다음 형태는 걸리지 않습니다: `git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag(`git push -ud origin x`), `git`의 절대 경로(`/usr/bin/git push --force`). 파일 하나를 되돌리는 `git restore <file>`·`git checkout -- <file>`은 막지 않습니다. `Read(.env.*)`는 `.env.example` 편집도 막습니다. `&&`로 이은 명령은 한 부분만 걸려도 통째로 거부됩니다.
 - `.harness/`(리포트, 로그, 진행 기록, 설정)는 git에 들어가지 않습니다. `harness init`이 git 제외 목록에 추가합니다.
 - `AGENTS.md`에 작업 규칙 블록(`<!-- harness:rules begin -->` … `<!-- harness:rules end -->`)을 씁니다. 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
 - GitHub 저장소에 `follow-up`, `needs-user`, `wiki` 라벨이 없으면 `gh label create`로 만듭니다. 라벨이 없으면 `gh issue create --label`이 실패하기 때문입니다. 이미 있는 라벨은 색과 설명을 바꾸지 않습니다. 이 단계는 주 폴더에서만 돌고 `harness lane`의 작업 폴더에서는 돌지 않습니다. `gh`, git 저장소, remote 중 하나가 없으면 라벨을 만들지 않습니다. `gh` 호출이 실패하거나 10초 안에 답하지 않아도 만들지 않습니다. 이때는 이유를 한 줄 출력하고 init을 계속합니다.

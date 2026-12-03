@@ -63,7 +63,7 @@ install도 같은 규칙으로 정리합니다.
 - 싣는 이름의 자리에 다음 링크가 있으면 `agents`·`skills`에서는 백업하고(`agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`) 새로 링크합니다. `~/.local/bin`에서는 백업 없이 덮어씁니다.
   - 살아 있는 다른 체크아웃의 링크
   - 끊어졌지만 U2 모양이 아닌 링크
-- `~/.claude/skills`의 끊어진 링크는 대상의 디렉터리(`dirname`)를 U1과 같이 `pwd -P`로 풀어 비교합니다. 결과가 정확히 `<이 체크아웃>/claude/skills`이면(접두 일치가 아닙니다) `pruned dangling link <path> -> <target>`을 출력하고 지웁니다. 그 디렉터리가 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills` 두 표기만 같은 것으로 봅니다.
+- `~/.claude/skills`의 끊어진 링크는 대상에서 마지막 `/` 앞 부분을 U1과 같이 `pwd -P`로 풀어 비교합니다. 결과가 정확히 `<이 체크아웃>/claude/skills`이면(접두 일치가 아닙니다) `pruned dangling link <path> -> <target>`을 출력하고 지웁니다. 그 디렉터리가 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills` 두 표기만 같은 것으로 봅니다.
   - 이 정리에서 건드리지 않는 것(`agents`와 `bin`은 정리하지 않습니다):
     - 다른 체크아웃이나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크
     - 일반 디렉터리
@@ -129,7 +129,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
 
 ## CLI
 
-`harness help`, `--help`, `-h`는 usage를 stdout에 출력하고 exit 0입니다(`-C <dir>` 뒤에서도 같습니다). `harness`를 인자 없이 실행하거나 모르는 명령을 주면 usage를 stderr에 출력하고 exit 1입니다. 전체 usage는 다음 명령을 보여 줍니다(`init`, `ask`, `wait`, `report`, `status`, `metrics`, `wiki-lint`, `close`, `lane`). exit code는 `bin/harness` 머리 주석에 있습니다(`ask`/`report` 0-6, `wait` 0·3·4; 6은 lint/test 키가 없고 `HARNESS_VERIFY_UNCONFIGURED=fail`일 때만입니다). 작업 폴더에서 한 ask와 close도 주 폴더에 `.harness/asks`가 있으면 그 `progress.jsonl`에 `lane` 필드를 달고 함께 기록됩니다. 브랜치가 `feat|fix|docs/<n>-*` 꼴이면 `lane` 값은 접두사와 첫 `-` 사이의 글자입니다. 이 꼴의 `<n>`은 숫자로 시작하고 뒤에 `-`가 하나라도 있어야 합니다. `feat/12abc-x`면 `12abc`입니다. 그 밖의 브랜치나 detached HEAD면 폴더 이름입니다. 그래서 `harness lane rm` 뒤에도 `harness metrics`에 남습니다.
+`harness help`, `--help`, `-h`는 usage를 stdout에 출력하고 exit 0입니다(`-C <dir>` 뒤에서도 같습니다). `ask`, `report`, `wait`, `status`, `lane`, `init`, `close`, `wiki-lint`, `metrics` 바로 뒤의 `--help`와 `-h`도 같습니다. `lane ls`와 `lane rm` 바로 뒤에서도 같습니다. `harness`를 인자 없이 실행하거나 모르는 명령을 주면 usage를 stderr에 출력하고 exit 1입니다. 전체 usage는 다음 명령을 보여 줍니다(`init`, `ask`, `wait`, `report`, `status`, `metrics`, `wiki-lint`, `close`, `lane`). exit code는 `bin/harness` 머리 주석에 있습니다(`ask`/`report` 0-6, `wait` 0·3·4; 6은 lint/test 키가 없고 `HARNESS_VERIFY_UNCONFIGURED=fail`일 때만입니다). 작업 폴더에서 한 ask와 close도 주 폴더에 `.harness/asks`가 있으면 그 `progress.jsonl`에 `lane` 필드를 달고 함께 기록됩니다. 브랜치가 `feat|fix|docs/<n>-*` 꼴이면 `lane` 값은 접두사와 첫 `-` 사이의 글자입니다. 이 꼴의 `<n>`은 숫자로 시작하고 뒤에 `-`가 하나라도 있어야 합니다. `feat/12abc-x`면 `12abc`입니다. 그 밖의 브랜치나 detached HEAD면 폴더 이름입니다. 그래서 `harness lane rm` 뒤에도 `harness metrics`에 남습니다.
 
 `ask`, `wait`, `report`는 exit 2-6에서 `next:` 줄도 냅니다. 출력 위치는 stdout입니다. conductor가 다음에 할 일을 적은 줄입니다. harness가 알 수 없는 부분은 `your call`로 표시합니다. 기본값 `warn`에서 검증이 `unconfigured`면 exit 0입니다. 이때는 `next:` 줄을 stderr에 출력합니다.
 
@@ -201,7 +201,7 @@ harness: <링크> points into <작업 폴더>; run ./install.sh in <기본 폴�
 |------|------|------|
 | `recent[].ts` | string | 기록 시각(UTC, ISO 8601) |
 | `recent[].agent` | string | 역할 |
-| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`입니다. 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>` |
+| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`입니다. 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>`. band와 다른 경우가 둘 있습니다. 하나는 폴더 이름이 숫자뿐이고 브랜치가 `feat\|fix\|docs/<n>-*` 꼴이 아닌 작업 폴더입니다. `recent`는 `#<폴더 이름>`, band는 브랜치 이름(detached HEAD면 폴더 이름)입니다. 다른 하나는 `feat/021-x`처럼 번호가 0으로 시작하는 브랜치입니다. `recent`는 `#021`, band는 `#21`입니다 |
 | `recent[].exit` | number\|null | ask의 exit code |
 | `recent[].verify` | string\|null | implementer의 검증 결과. 그 밖의 역할은 `null` |
 | `recent[].dur_s` | number\|null | 실행 시간(초) |
