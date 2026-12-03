@@ -534,7 +534,7 @@ test('pane: a digit opens the detail, `b` goes back, `q` closes the pane', async
   await ui.press({ key: runKey ?? 'missing' }) // a finished run
   t = await texts(ui)
   expect(t).toContain('지시: 구현 검토')
-  expect(t).toContain('exit 5 · verify fail')
+  expect(t).toContain('failed · exit 5 · verify fail')
   await ui.press({ key: 'close' })
   expect(r.st.panes).toEqual([])
   await ui.unmount()

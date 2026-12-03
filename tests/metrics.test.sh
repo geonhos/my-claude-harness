@@ -200,6 +200,27 @@ export HARNESS_NOW=$NOW
 run metrics --json
 check "cost sum ignores a copied usage-error row" [ "$(printf '%s' "$OUT" | jq -r '.current.by_runner["analyst/headless"].cost_usd_sum')" = 1.5 ]
 
+# --keep: cost_usd of a resumed row is the session total so far; metrics counts each run's own cost (#441)
+msetup
+mkdir -p .harness
+cat > .harness/progress.jsonl <<'EOF'
+{"ts":"2026-09-10T10:00:00Z","agent":"implementer","exit":0,"dur_s":90,"runner":"headless","session":"s3","resume":false,"cost_usd":1}
+{"ts":"2026-10-10T10:00:00Z","agent":"analyst","exit":0,"dur_s":90,"runner":"headless","session":"s1","resume":false,"cost_usd":1.25}
+{"ts":"2026-10-10T11:00:00Z","agent":"reviewer","exit":0,"dur_s":90,"runner":"headless","session":"s2","resume":false,"cost_usd":2}
+{"ts":"2026-10-11T10:00:00Z","agent":"analyst","exit":0,"dur_s":90,"runner":"headless","session":"s1","resume":true,"cost_usd":2.25}
+{"ts":"2026-10-11T11:00:00Z","agent":"reviewer","exit":0,"dur_s":90,"runner":"headless","session":"s2","resume":true,"cost_usd":0.5}
+{"ts":"2026-10-12T10:00:00Z","agent":"analyst","exit":4,"dur_s":90,"runner":"headless","session":"s1","resume":true,"cost_usd":null}
+{"ts":"2026-10-12T11:00:00Z","agent":"implementer","exit":0,"dur_s":90,"runner":"headless","session":"s3","resume":true,"cost_usd":1.5}
+{"ts":"2026-10-13T10:00:00Z","agent":"analyst","exit":0,"dur_s":90,"runner":"headless","session":"s1","resume":true,"cost_usd":2.5}
+EOF
+export HARNESS_NOW=$NOW
+run metrics --json
+J=$OUT
+check "keep: a session's fresh and resumed rows sum to its last total" [ "$(jv '.current.by_runner["analyst/headless"].cost_usd_sum')" = 2.5 ]
+check "keep: the median is over each run's own cost" [ "$(jv '.current.by_runner["analyst/headless"].cost_usd_median')" = 1 ]
+check "keep: the earlier total is found in the previous window" [ "$(jv '"\(.current.by_runner["implementer/headless"].cost_usd_sum) \(.prev.by_runner["implementer/headless"].cost_usd_sum)"')" = "0.5 1" ]
+check "keep: a total lower than the one before is counted as it is" [ "$(jv '.current.by_runner["reviewer/headless"].cost_usd_sum')" = 2.5 ]
+
 # unconfigured verify gate (#324): counted per role, text row only when > 0
 msetup; export HARNESS_NOW=$NOW
 mkdir -p .harness

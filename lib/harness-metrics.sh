@@ -107,6 +107,18 @@ cmd_metrics() {
     def day: strftime("%Y-%m-%d");
     def parsed: split("\n") | map(fromjson? | select(type == "object"))
       | map(. + {t: (try (.ts | fromdateiso8601) catch null)}) | map(select(.t != null));
+    # old usage-error rows (before #246) copied the exit.json of the previous run: duration 0, negative startup_s
+    def copied: .dur_s == 0 and (.startup_s | type == "number" and . < 0);
+    # cost_usd of a resumed (--keep) run is the session total so far (claude total_cost_usd): its own cost is
+    # that minus the session total of the row before. Done at read time, so rows already written count right too.
+    # Takes every ask row in file order (before the window filter); a total lower than the one before stays as it is.
+    def own_cost: reduce .[] as $r ({last: {}, out: []};
+        (($r.session | strings) // "") as $s
+        | if $s == "" or ($r.cost_usd | type) != "number" or ($r | copied) then .out += [$r]
+          else .last[$s] as $p
+          | .out += [if $r.resume == true and $p != null and $r.cost_usd >= $p then $r + {cost_usd: ($r.cost_usd - $p)} else $r end]
+          | .last[$s] = $r.cost_usd end)
+      | .out;
     # stopped = the first failed ask row written within 10 s after a `close --force` row (reason force_kill) of its
     # role (and the same lane, or both none): an intended stop, not a failure. One close stops one row, so an
     # unrelated ask that fails in the same window stays abnormal (the close row carries no ask_id: the time is the join)
@@ -116,10 +128,8 @@ cmd_metrics() {
       | ($k | map(. as $c | [$a | to_entries[]
             | select(.value.exit != 0 and .value.agent == $c.role and (.value.lane // "") == ($c.lane // "")
                      and (.value.t - $c.t) >= 0 and (.value.t - $c.t) <= 10) | .key] | first // empty)) as $stop
-      | $a | to_entries | map(.key as $i | .value + {stopped: ($stop | any(. == $i))});
+      | $a | own_cost | to_entries | map(.key as $i | .value + {stopped: ($stop | any(. == $i))});
     def abn: .exit != null and .exit != 0 and .exit != 5 and .exit != 6 and (.stopped | not);
-    # old usage-error rows (before #246) copied the exit.json of the previous run: duration 0, negative startup_s
-    def copied: .dur_s == 0 and (.startup_s | type == "number" and . < 0);
     def role_stat($rs):
       { asks: ($rs | length),
           lane_asks: ($rs | map(select(.lane != null)) | length),
