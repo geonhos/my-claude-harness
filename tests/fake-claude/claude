@@ -12,6 +12,8 @@
 #   maxturns  error_max_turns (rc 1)       slow<N> sleeps N*0.1s, then success
 #   hang      sleeps until killed (TERM -> rc 143)   nostart  rc 127, no output
 #   junk      non-JSON and unknown event types mixed in, then success
+#   hangstop  starts a child in its own process group that traps TERM and stops itself (pid in
+#             $FAKE_DIR/stopped.pid); on TERM waits for that child to end, then rc 143
 # argv (%q) and stdin go to $FAKE_LOG; $FAKE_DIR/claude.n counts runs (session sess-<n>).
 set -u
 : "${FAKE_LOG:?}"; : "${FAKE_DIR:?}"
@@ -35,6 +37,14 @@ if [ -n "$resume" ] && [ "${FAKE_CLAUDE_RESUME_MISSING:-}" = 1 ]; then   # real 
 fi
 [ "$mode" != hangterm ] || { trap '' TERM; while :; do sleep 0.1; done; }   # ignores TERM: only KILL stops it
 [ "$mode" != hangpre ] || { trap 'exit 143' TERM; while :; do sleep 0.1; done; }
+if [ "$mode" = hangstop ]; then
+  set -m
+  /bin/bash -c 'trap "exit 143" TERM; kill -STOP $$; while :; do sleep 0.1; done' &
+  c=$!
+  echo "$c" > "$FAKE_DIR/stopped.pid"
+  trap 'i=0; while [ $i -lt 600 ] && kill -0 $c 2>/dev/null; do sleep 0.1; i=$((i + 1)); done; exit 143' TERM
+  while :; do sleep 0.1; done
+fi
 ev() { printf '%s\n' "$1"; }
 ev '{"type":"system","subtype":"hook_started","hook_event":"Stop","hook_name":"Stop"}'
 ev '{"type":"system","subtype":"init","model":"fake-model","permissionMode":"'"${FAKE_PERM:-auto}"'","cwd":"'"$PWD"'","session_id":"'"$sid"'"}'
