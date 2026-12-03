@@ -353,7 +353,7 @@ bodyfile_ok() {
 #     Resolve it to refs/remotes/origin/<branch>, else refs/heads/<branch>;
 #  2. `harness-verify has-pass <head>` (read only; exit 0 also when test is disabled or nothing is configured);
 #  3. the LAST review verdict for the head's tree in <git-common-dir>/harness/review.verdicts must not be FAIL
-#     (no file or no line for the tree: allowed, small tasks have no review).
+#     (no file or no line for the tree: allowed: a PR that changes only Markdown under docs/ or README.md files has no review, and the gate does not enforce the review rule).
 # Any git or tool error denies, for `pr create` only; nothing here is reached by another command.
 pr_create_check() {
   local head="" ref="" r t g f last rc res

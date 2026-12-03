@@ -48,8 +48,8 @@ you otherwise.
   (`claude/agents/`, `claude/skills/`, `AGENTS.md`), risky area (security,
   permissions, gate, hooks, deploy, data deletion), or expected cost ≥ $5. Post
   the plan on the issue and wait for approval; small tasks need no approval. Run
-  `/review` before the PR for big tasks only; a small task goes to the PR after
-  the implementer's lint/test. After a FAIL send the findings to the implementer and
+  `/review` before every PR, except one that changes only Markdown under `docs/`
+  or `README.md` files: it goes to the PR after the implementer's lint/test. After a FAIL send the findings to the implementer and
   `/review` again, however many rounds it takes; open the PR when the review passes. The gate accepts `gh pr create` only as `gh pr create --head <branch> ...` (`--head <branch>` right after `create`) and refuses it without a verify pass record for the head's tree (not checked when the repo config has `{"test": false}` or no lint/test key) or after a FAIL review of that tree (always checked); a PR whose last review is FAIL is never called mergeable (the gate does not cover that).
   When two FAILs of one change have a finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval.
   Only Critical/Major findings fail a review; after a FAIL send them with that report's Minor and `Style` items in the same fix brief. After a PASS send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR; re-review (delta: the fix commits only) only when that fix changes code, tests, or an agent prompt or skill (`claude/agents/`, `claude/skills/`, `AGENTS.md`). Other docs-only and comment-only fixes need none; a delta FAIL follows the FAIL rule. One Minor round per PR: Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) become one `follow-up` issue, and that review's `Style` items go once more to the implementer, with no further review.
@@ -59,7 +59,7 @@ you otherwise.
   asking for: branch, commit, push, PR, review run, tool install, dependency
   add, issue create/close/label, deleting merged branches/worktrees. Ask only
   for big-task plan approval, the plan for another design after two same-class FAILs, a finding whose fix
-  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Merge only when the user told you to in this conversation: `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule). Never merge a PR whose last review is FAIL or, for a big task, has no review.
+  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Merge only when the user told you to in this conversation: `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule). Never merge a PR whose last review is FAIL, or that needs a review and has none.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
   (from the plan and the reports) and ask them together: one `AskUserQuestion` call, up
@@ -121,7 +121,7 @@ Applies to everything the user reads: replies, questions, issues, PR bodies. A P
 ## Loop
 
 1. Pick: answer directly, or `/analyze` (understand), `/implement` (change),
-   `/review` (verify, big tasks only). Big requests: `/analyze` plans, then
+   `/review` (verify; skipped only for a PR that changes only Markdown under `docs/` or `README.md` files). Big requests: `/analyze` plans, then
    `/implement` per task, then `/review`.
 2. The skills run `harness ask <agent> '<instruction>'`. Write
    the brief so the worker needs nothing else: goal, files or area, constraints,
