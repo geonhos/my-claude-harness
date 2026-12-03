@@ -63,7 +63,7 @@ install도 같은 규칙으로 정리합니다.
 - 싣는 이름의 자리에 다음 링크가 있으면 `agents`·`skills`에서는 백업하고(`agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`) 새로 링크합니다. `~/.local/bin`에서는 백업 없이 덮어씁니다.
   - 살아 있는 다른 체크아웃의 링크
   - 끊어졌지만 U2 모양이 아닌 링크
-- `~/.claude/skills`의 끊어진 링크는 대상에서 마지막 `/` 앞 부분을 U1과 같이 `pwd -P`로 풀어 비교합니다. 결과가 정확히 `<이 체크아웃>/claude/skills`이면(접두 일치가 아닙니다) `pruned dangling link <path> -> <target>`을 출력하고 지웁니다. 그 디렉터리가 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills` 두 표기만 같은 것으로 봅니다.
+- `~/.claude/skills`의 끊어진 링크는 대상에서 마지막 `/` 앞부분을 U1과 같이 `pwd -P`로 풀어 비교합니다. 결과가 정확히 `<이 체크아웃>/claude/skills`이면(접두 일치가 아닙니다) `pruned dangling link <path> -> <target>`을 출력하고 지웁니다. 그 디렉터리가 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills` 두 표기만 같은 것으로 봅니다.
   - 이 정리에서 건드리지 않는 것(`agents`와 `bin`은 정리하지 않습니다):
     - 다른 체크아웃이나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크
     - 일반 디렉터리
@@ -97,7 +97,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
     - `permissions`가 객체가 아님
     - `permissions.deny`·`allow`·`ask`가 배열이 아님
   - `--shared`면 두 파일을 모두 먼저 검사합니다. 다른 `agent` 값은 오류가 아닙니다(그대로 두고 알립니다).
-- `harness ask`는 `.claude/settings.local.json`에 deny·allow·ask 규칙이 하나라도 없으면 stderr에 한 줄 경고하고 계속 진행합니다. 경고는 `harness init`을 다시 실행하라는 안내이고, 체크아웃 경로가 들어갑니다. `-C <lane>`이면 그 폴더의 파일을 봅니다. 규칙은 보안 경계가 아니라 일반적인 호출만 막습니다. 그래서 우회할 수 있습니다(`git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag).
+- `harness ask`는 `.claude/settings.local.json`에 deny·allow·ask 규칙이 하나라도 없으면 stderr에 한 줄 경고하고 계속 진행합니다. 경고는 `harness init`을 다시 실행하라는 안내이고, 체크아웃 경로가 들어갑니다. `-C <lane>`이면 그 폴더의 파일을 봅니다. 규칙은 보안 경계가 아니라 일반적인 호출만 막습니다. 그래서 다음과 같은 형태는 검사가 다루지 못합니다: `git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag, `git`의 절대 경로(`/usr/bin/git push --force`).
 - `harness ask`는 `~/.claude/settings.json`, 저장소의 `.claude/settings.json`, `.claude/settings.local.json`의 훅 명령에서 스크립트 경로(앞의 `~`, `$HOME`, `$CLAUDE_PROJECT_DIR` 확장, 심링크 따라감)를 확인합니다. `conductor-gate`가 있어야 할 파일이 없거나 읽을 수 없으면 `harness ask`가 시작을 거부합니다(exit 1). 이때 설정 파일, 경로, 고치는 방법(`./install.sh`)을 알립니다. 다른 훅이 없으면 경고 한 줄만 내고 계속합니다. 경로가 아닌 명령은 건너뛰고, 훅이 하나도 없으면(harness를 쓰지 않는 설정) 거부하지 않습니다.
 - 작업 규칙 블록(결정 0016, #243). `AGENTS.md`에 `harness:rules` 블록을 씁니다(마커는 `<!-- harness:rules begin -->`, `<!-- harness:rules end -->`). 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
 - GitHub 라벨(#390). 라벨이 없는 저장소에서는 `gh issue create --label`이 실패합니다. 그래서 init이 라벨 세 개를 만듭니다.

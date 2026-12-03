@@ -32,7 +32,7 @@ cd ~/workspace/my-claude-harness
   - `agents`에서는 `agents/<이름>.bak.<타임스탬프>`로 백업하고 새로 링크합니다.
   - `skills`에서는 `skills.bak/<이름>.<타임스탬프>`로 백업하고 새로 링크합니다.
   - `~/.local/bin`에서는 백업 없이 덮어씁니다.
-- `skills`의 끊어진 링크는 대상에서 마지막 `/` 앞 부분을 실제 경로로 풉니다. 그 값이 이 체크아웃의 `claude/skills`와 정확히 같으면 `pruned dangling link …` 줄을 출력하고 지웁니다. 경로를 다른 표기로 적었어도 같은 것으로 봅니다. 그 디렉터리도 이미 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills`(논리 경로와 `pwd -P` 경로) 두 표기만 같은 것으로 봅니다. 다른 체크아웃의 `claude/skills`나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크는 건드리지 않습니다. 일반 디렉터리와 살아 있는 링크도 건드리지 않습니다.
+- `skills`의 끊어진 링크는 대상에서 마지막 `/` 앞부분을 실제 경로로 풉니다. 그 값이 이 체크아웃의 `claude/skills`와 정확히 같으면 `pruned dangling link …` 줄을 출력하고 지웁니다. 경로를 다른 표기로 적었어도 같은 것으로 봅니다. 그 디렉터리도 이미 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills`(논리 경로와 `pwd -P` 경로) 두 표기만 같은 것으로 봅니다. 다른 체크아웃의 `claude/skills`나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크는 건드리지 않습니다. 일반 디렉터리와 살아 있는 링크도 건드리지 않습니다.
 
 ## 레포에 적용
 

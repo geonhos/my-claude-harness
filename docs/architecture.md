@@ -75,7 +75,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌립니
   - git 저장소가 아니거나 state id가 baseline과 같으면 건너뜁니다.
   - 작업 트리와 설정에 맞는 pass 기록이 이미 있으면 아래 분류보다 먼저 `pass`/`reused`로 끝냅니다. 이 기록은 `harness-verify run`이나 앞선 Stop이 남긴 것입니다. 이때 lint와 test 명령은 돌리지 않으며, `docs/`만 바꾼 ask도 기록이 있으면 같습니다.
   - 변경이 `docs/`나 `.harness/`뿐이면 건너뛰고, `docs/wiki`면 `wiki-lint`만 돕니다.
-  - 위에 해당하지 않고 `lint`와 `test` 키가 둘 다 없으면 `unconfigured`로 기록하고 stop을 허용합니다. `HARNESS_VERIFY_UNCONFIGURED`(기본 `warn`)는 Stop이 아니라 `harness ask`의 exit code를 정합니다.
+  - 위에 해당하지 않고 `lint`와 `test` 키가 둘 다 없으면 `unconfigured`로 기록합니다. 이때 stop은 허용합니다. `HARNESS_VERIFY_UNCONFIGURED`(기본 `warn`)는 Stop이 아니라 `harness ask`의 exit code를 정합니다.
   - 그 밖에는 리포트를 `.pending`으로 숨기고 바뀐 파일에 lint, test를 돌립니다. 통과하면 리포트를 복원합니다. 실패하면 시도 횟수를 올려 끝 40줄과 함께 block합니다.
   - 상한에 닿으면 리포트를 복원하고 `result: fail`로 stop을 허용합니다.
 - `PreToolUse`(Bash): `harness-verify pushguard`는 명령 원문에 `push`와 `--no-veri`가 함께 있으면 deny합니다. 명령을 해석하지 않는 문자열 검사입니다. 그래서 `git commit --no-verify -m x && git push`도 deny합니다.
