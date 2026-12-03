@@ -412,8 +412,8 @@ done
 check "conductor: review before every PR, docs-only exception (#459)" says "$C" 'Run `/review` before every PR, except one that changes only Markdown under `docs/` or `README.md` files: it goes to the PR after the implementer'"'"'s lint/test.'
 check "review skill: every PR, docs-only exception (#459)" says "$R" 'Run it before every PR, except one that changes only Markdown under `docs/` or `README.md` files: it goes to the PR after the implementer'"'"'s lint/test.'
 check "implement skill: every PR, docs-only exception (#459)" says claude/skills/implement/SKILL.md 'Follow with `/review` before the PR, except when the PR changes only Markdown under `docs/` or `README.md` files: open that PR after the implementer'"'"'s lint/test pass'
-check "conductor: Loop names the same review scope (#459)" says "$C" '`/review` (verify; skipped only for a PR of `docs/` Markdown or `README.md` files alone)'
-check "no big-tasks-only review rule in claude/ (#459)" bash -c '! grep -rqi "big tasks only" "$1"' _ "$REPO/claude"
+check "conductor: Loop names the same review scope (#459)" says "$C" '`/review` (verify; skipped only for a PR that changes only Markdown under `docs/` or `README.md` files)'
+check "no old review scope in claude/, hooks included (#459)" bash -c '! grep -rqiE "big tasks only|small tasks have no review" "$1"' _ "$REPO/claude"
 for f in "$C" "$R" AGENTS.md claude/templates/agents-rules.md; do
   check "$f: names needs-user (#441)" says "$f" 'needs-user'
 done

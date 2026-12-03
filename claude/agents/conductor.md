@@ -121,7 +121,7 @@ Applies to everything the user reads: replies, questions, issues, PR bodies. A P
 ## Loop
 
 1. Pick: answer directly, or `/analyze` (understand), `/implement` (change),
-   `/review` (verify; skipped only for a PR of `docs/` Markdown or `README.md` files alone). Big requests: `/analyze` plans, then
+   `/review` (verify; skipped only for a PR that changes only Markdown under `docs/` or `README.md` files). Big requests: `/analyze` plans, then
    `/implement` per task, then `/review`.
 2. The skills run `harness ask <agent> '<instruction>'`. Write
    the brief so the worker needs nothing else: goal, files or area, constraints,
