@@ -358,6 +358,12 @@ HARNESS_ROLE=worker FAKE_CLAUDE_MODE=success PATH="$FAKE_CLAUDE:$HERE/../bin:$PA
 EOS
   perl -e 'alarm 15; exec @ARGV' script -q /dev/null /bin/bash "$WORK/tty.sh" </dev/null >/dev/null 2>&1
   check "tty tostop: the run finished normally (not stopped, not watchdog-killed)" jqt '.rc == 0 and .killed == null' .harness/asks/analyst.exit.json
+  # a stopped run outlives script(1): harness-run removes its pid file only when it ends, so one that is
+  # still there names a live runner and a possibly stopped (state T) pipeline group (#418)
+  if [ -f .harness/asks/analyst.pid ] && read -r tid trun tpg < .harness/asks/analyst.pid && [ "$tid" = "TTY-$$" ]; then
+    kill -CONT -- "$trun" "-$tpg" 2>/dev/null
+    kill -KILL -- "$trun" "-$tpg" 2>/dev/null     # by pid and group id, never by pattern
+  fi
 else
   echo "skip: tty tostop (no script(1) with the BSD syntax)"
 fi

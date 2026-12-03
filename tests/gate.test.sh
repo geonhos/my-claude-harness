@@ -817,8 +817,6 @@ expect deny  $C "task output empty claude- suffix" "$(lb "cat /private/tmp/claud
 expect deny  $C "task output other project slug"   "$(lb 'cat /private/tmp/claude-test70/other-proj/sess/tasks/abc.output')"
 expect deny  $C "task output slug prefix only"     "$(lb "cat $TD-other/sess/tasks/abc.output")"
 expect deny  $C "task output slug via dotdot"     "$(lb "cat $TD/sess/tasks/../../../other-proj/sess/tasks/abc.output")"
-rm -rf "/private/tmp/claude-/$SLUG" "$TD-other"
-rmdir /private/tmp/claude- 2>/dev/null
 # #109: every rule resolves paths through canon; a '..' or symlink variant stays denied
 ln -s ../bin "$LR/main/docs/lnk"; ln -s ../bin/harness "$LR/main/docs/lnk.md"
 ln -s ../bin "$LR/main/.harness/lnk"; ln -s ../bin/harness "$LR/main/.harness/lnk.md"
