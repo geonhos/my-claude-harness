@@ -5,6 +5,10 @@ HARNESS="$HERE/../bin/harness"
 pass=0
 fail=0
 
+# `harness init` creates GitHub labels (#390), so no suite may find the real gh: the fake one is on PATH
+# for all of them (a suite with its own fake puts that one ahead).
+export PATH="$HERE/fake-gh:$PATH"
+
 # hinit — make the current dir a harness checkout (what `harness init` does, minus the agent
 # settings); ask refuses without it. Leaves OUT/RC alone.
 hinit() { env -u HARNESS_ROLE /bin/bash "$HARNESS" init --no-agent >/dev/null 2>&1; }

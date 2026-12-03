@@ -49,7 +49,7 @@ usage:
   harness status [--json [--all [--recent N]]]   (--json: worker state of this folder as one JSON document; --all: every work folder of the repository; --recent N: the N newest finished runs, N at most 12 digits; above 1000 is read as 1000)
   harness [-C DIR] <command> ...
   harness lane   <issue#> [slug] [--type feat|fix|docs] | ls | rm <issue#|path> [--force]
-  harness init   [--no-agent] [--shared]   (once per repo: makes it a harness checkout, writes the deny, allow and ask rules and the rules block in AGENTS.md; ask refuses without it)
+  harness init   [--no-agent] [--shared]   (once per repo: makes it a harness checkout, writes the deny, allow and ask rules, the rules block in AGENTS.md and the GitHub labels; ask refuses without it)
   harness close  <agent> [--force]
   harness wiki-lint [DIR]
   harness metrics [--since YYYY-MM-DD] [--json]
@@ -961,6 +961,62 @@ rules_apply() {
   return 0
 }
 
+# --- issue labels (#390) ---
+# The labels the harness files issues with: `name colour description` per line. init creates the missing ones
+# without --force, so a label the repository already has keeps its colour and description.
+HARNESS_LABELS='follow-up D93F0B Found by the harness, left for a later change
+needs-user D93F0B A human must read or act on this issue
+wiki F9D0C4 Wiki inbox: lessons from worker reports'
+
+# labels_gh ARGS... — gh with no prompt and no stdin, killed after HARNESS_LABEL_TIMEOUT_S (default 10) s,
+# then rc 124. KILL to its process group: gh (Go) ignores SIGALRM, and its git child would hold the output pipe.
+labels_gh() {
+  GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0 perl -e '
+    my $t = shift; my $p = fork; defined $p or die "fork: $!\n";
+    if (!$p) { setpgrp(0, 0); exec @ARGV; die "exec: $!\n" }
+    my $stop = sub { kill "KILL", -$p; kill "KILL", $p; exit $_[0] };
+    $SIG{ALRM} = sub { $stop->(124) }; $SIG{INT} = $SIG{TERM} = $SIG{HUP} = sub { $stop->(130) };
+    alarm $t; waitpid $p, 0; exit($? ? ($? >> 8 || 1) : 0)' "${HARNESS_LABEL_TIMEOUT_S:-10}" gh "$@" </dev/null
+}
+
+# labels_apply — create the missing HARNESS_LABELS in the repository of the cwd: one line for what was created
+# (or that all are there), one when something could not be; never fails. Silent and without a gh call in a work
+# folder: it shares the primary's repository, and `harness lane` runs init in every new one.
+labels_apply() {
+  local why="" have err="" name color desc all="" missing="" made="" rc=0
+  if git rev-parse --git-dir >/dev/null 2>&1; then lane_in_primary || return 0; fi
+  while read -r name color desc; do all="${all:+$all, }$name"; done <<EOF
+$HARNESS_LABELS
+EOF
+  if ! command -v gh >/dev/null 2>&1; then why="gh not found"
+  elif ! git rev-parse --git-dir >/dev/null 2>&1; then why="not a git repository"
+  elif [ -z "$(git remote)" ]; then why="no git remote"
+  elif ! err=$(mktemp "${TMPDIR:-/tmp}/harness-labels.XXXXXX"); then why="cannot create a temp file"
+  else
+    have=$(labels_gh label list --limit 1000 --json name --jq '.[].name' 2>"$err") || rc=$?
+    if [ "$rc" = 0 ]; then
+      while read -r name color desc; do
+        ! grep -qixF -e "$name" <<<"$have" || continue   # label names are case-insensitive on GitHub
+        # after the first failure no further call: an unanswering gh costs one timeout, not four
+        if [ "$rc" = 0 ]; then labels_gh label create "$name" --color "$color" --description "$desc" >/dev/null 2>"$err" || rc=$?; fi
+        if [ "$rc" = 0 ]; then made="${made:+$made, }$name"; else missing="${missing:+$missing, }$name"; fi
+      done <<EOF
+$HARNESS_LABELS
+EOF
+    else missing=$all; fi
+    if [ "$rc" = 124 ]; then why="gh did not answer in ${HARNESS_LABEL_TIMEOUT_S:-10} s"
+    elif [ "$rc" != 0 ]; then
+      why=$(grep -m1 . "$err")
+      [ -n "$why" ] || why="gh exit $rc"
+    fi
+    rm -f "$err"
+  fi
+  [ -z "$made" ] || echo "created GitHub labels: $made"
+  if [ -n "$why" ]; then echo "note: GitHub labels ${missing:-$all} not created: $why"
+  elif [ -z "$made" ]; then echo "GitHub labels $all present"; fi
+  return 0
+}
+
 # cmd_init [--no-agent] [--shared] — make the current repo (git toplevel, else the cwd) a harness
 # checkout: .harness/asks/, the default config, "agent": "conductor" and "autoCompactWindow": 400000 (an existing
 # value is kept) in .claude/settings.local.json
@@ -969,7 +1025,7 @@ rules_apply() {
 # harness-made path (.harness/, settings.local.json(.bak), agent-memory, docs/superpowers)
 # in .git/info/exclude when git does not already ignore it. AGENTS.md gets the harness rules block
 # (rules_apply; the file it creates is excluded unless --shared; in a work folder it never leaves a git-visible
-# change; CLAUDE.md is never edited). Idempotent. Fails (exit 1, nothing created or changed) when a settings
+# change; CLAUDE.md is never edited). The primary folder also gets the issue labels (labels_apply). Idempotent. Fails (exit 1, nothing created or changed) when a settings
 # file it must write is unmergeable (settings_problem) or AGENTS.md has a broken rules block (rules_problem).
 cmd_init() {
   [ "${HARNESS_ROLE:-}" != worker ] || die "harness init is for the conductor; a worker (HARNESS_ROLE=worker) does not set up checkouts"
@@ -1032,6 +1088,7 @@ cmd_init() {
       else echo "note: could not add $a to git's exclude file" >&2; fi
     done
   fi
+  labels_apply
   # #324: an implementer ask with no lint/test key ends `unconfigured`; say so at setup, once
   if command -v harness-verify >/dev/null 2>&1 && ! harness-verify detect --quiet; then
     echo "harness init: verify gate unconfigured: put {\"test\": \"<cmd>\"} (or {\"test\": false} for no verification) in .claude/harness.json"

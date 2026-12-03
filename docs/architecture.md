@@ -26,6 +26,7 @@ flowchart LR
 - deny 규칙 9개를 설정에 넣습니다.
 - `AGENTS.md`에 harness 규칙 블록을 만들거나 덧붙입니다.
 - `.harness/` 등을 `.git/info/exclude`에 넣습니다.
+- 주 폴더면 GitHub 저장소에 `follow-up`, `needs-user`, `wiki` 라벨 중 없는 것을 만듭니다.
 
 훅은 `lib/harness-root.sh`의 `harness_root`로 체크아웃 루트를 찾습니다. 루트가 없으면 아무것도 하지 않습니다.
 
