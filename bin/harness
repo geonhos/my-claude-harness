@@ -723,7 +723,7 @@ EOF
   return 0
 }
 
-# The worker deny set (#165, decision 0014; extended by #413 and #426, decision 0021), one rule per line; `harness init` adds the missing
+# The worker deny set (#165, decision 0014; extended by #413, decision 0021), one rule per line; `harness init` adds the missing
 # ones to .claude/settings.local.json, `harness ask` warns when any is absent. The only place
 # that names the blocked commands (the implementer prompt does not).
 # `:**` not `:*`: a trailing `:*` is Claude Code's legacy prefix form and never matched (probe, #413).
@@ -745,7 +745,6 @@ HARNESS_DENY_RULES='[
   "Bash(git push *--delete*)",
   "Bash(git push -d*)",
   "Bash(git push * -d*)",
-  "Bash(git push +*)",
   "Bash(git push * +*)",
   "Bash(git push * :**)",
   "Read(~/.config/gh/**)",

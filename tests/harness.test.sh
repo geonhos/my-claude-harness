@@ -402,7 +402,7 @@ check "README quotes the headless caps (60 / 90 min)" bash -c 'grep -q "headless
 # --- harness init / checkout marker (decision 0010) ---
 ALLOW_JSON='["Bash(harness)","Bash(harness *)"]'
 ASK_JSON='["Bash(harness * --force*)","Bash(gh pr merge*)"]'
-DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)","Bash(git checkout -- .)","Bash(git checkout .)","Bash(git restore .)","Bash(git stash drop*)","Bash(git stash clear*)","Bash(git push *--delete*)","Bash(git push -d*)","Bash(git push * -d*)","Bash(git push +*)","Bash(git push * +*)","Bash(git push * :**)","Read(~/.config/gh/**)","Read(~/.gnupg/**)","Read(~/.npmrc)","Read(~/.git-credentials)"]'
+DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)","Bash(git checkout -- .)","Bash(git checkout .)","Bash(git restore .)","Bash(git stash drop*)","Bash(git stash clear*)","Bash(git push *--delete*)","Bash(git push -d*)","Bash(git push * -d*)","Bash(git push * +*)","Bash(git push * :**)","Read(~/.config/gh/**)","Read(~/.gnupg/**)","Read(~/.npmrc)","Read(~/.git-credentials)"]'
 OLD_DENY_JSON='["Bash(git reset *--hard*)","Bash(git clean *)","Bash(git push *--force*)","Bash(git push -f*)","Bash(git push * -f*)","Read(.env)","Read(.env.*)","Read(~/.ssh/**)","Read(~/.aws/**)"]'
 OLD_ASK_JSON='["Bash(harness * --force*)"]'
 setup; rm -rf .harness
@@ -477,7 +477,6 @@ setup; rm -rf .harness .claude
 run init
 check "init deny: settings.local.json has exactly the harness deny rules in order" [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$DENY_JSON" ]
 check "init deny: output lists the added rules" grep -qF 'Bash(git clean *)' <<<"$OUT"
-check "init deny: writes the leading +refspec rule (#426)" grep -qxF 'Bash(git push +*)' <(jq -r '.permissions.deny[]' .claude/settings.local.json)
 M1=$(mtime .claude/settings.local.json)
 sleep 1.1
 run init
@@ -636,17 +635,6 @@ jq -n --argjson d "$DENY_JSON" --argjson a "$ALLOW_JSON" --argjson k "$ASK_JSON"
 hrun ask analyst "q"
 check "ask: all three lists present: no warning (#316)" not_grep "permission rules" <<<"$OUT"
 check "ask (complete): the ask ran" [ -s "$FAKE_LOG" ]
-# #426: a checkout initialised before it has every rule but the leading +refspec one: warned, then init appends only that one
-PREV_DENY_JSON=$(jq -c '. - ["Bash(git push +*)"]' <<<"$DENY_JSON")
-setup; export FAKE_REPORT_CMD="$(REPORT_HOOK analyst)"
-jq -n --argjson d "$PREV_DENY_JSON" --argjson a "$ALLOW_JSON" --argjson k "$ASK_JSON" '{permissions:{deny:$d,allow:$a,ask:$k}}' > .claude/settings.local.json
-hrun ask analyst "q"
-check "ask warns: no leading +refspec rule (#426)" grep -q "lacks harness permission rules" <<<"$OUT"
-run init
-check "init before #426: the new rule is appended, the rest kept (#426)" [ "$(jq -c .permissions.deny .claude/settings.local.json)" = "$(jq -c '. + ["Bash(git push +*)"]' <<<"$PREV_DENY_JSON")" ]
-check "init before #426: output names only the new rule (#426)" grep -qE 'added deny rules: Bash\(git push \+\*\)[;)]' <<<"$OUT"
-hrun ask analyst "q"
-check "ask after init (#426): no warning" not_grep "permission rules" <<<"$OUT"
 # the warning names the checkout; under -C it is that checkout's own file that is checked
 setup; export FAKE_CLAUDE_MODE=success; export FAKE_REPORT_CMD="$(REPORT_HOOK analyst)"
 LANE="$WORK/lane1"; mkdir -p "$LANE/.harness/asks" "$LANE/.claude"
