@@ -1,11 +1,11 @@
 # harness 레퍼런스
 
-설치가 바꾸는 것, `harness init`, CLI 전체, 워커 상한, 설정 키, conductor 게이트. 개요와 빠른 시작은 [README](../README.md), 구조는 [architecture.md](architecture.md), 함정과 결정은 [wiki/index.md](wiki/index.md).
+설치가 바꾸는 것, `harness init`, CLI 전체, worker 상한, 설정 키, conductor gate. 개요와 빠른 시작은 [README](../README.md), 구조는 [architecture.md](architecture.md), 함정과 결정은 [wiki/index.md](wiki/index.md)에 있습니다.
 
 ## 요구 사항과 설치
 
 - macOS, `/bin/bash` 3.2면 충분 · `jq` · `gh` · Claude Code ≥ 2.1.277 · `PATH`에 `~/.local/bin`
-- `install.sh`는 `jq`만 확인합니다. Claude Code 버전과 `gh`는 직접 확인하세요.
+- `install.sh`는 `jq`만 확인합니다. Claude Code 버전과 `gh`는 직접 확인해야 합니다.
 
 ```bash
 git clone https://github.com/geonhos/my-claude-harness ~/workspace/my-claude-harness
@@ -16,60 +16,99 @@ cd ~/workspace/my-claude-harness
 `install.sh`는 여러 번 실행해도 결과가 같습니다.
 
 - `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/<이름>.<타임스탬프>`로 옮깁니다).
-- `claude/skills/korean-writing/`은 conductor와 워커가 모두 쓰는 한국어 작성 스킬입니다(결정 0015). 나머지 스킬 넷은 conductor 전용입니다.
+- `claude/skills/korean-writing/`은 conductor와 worker가 모두 쓰는 한국어 작성 스킬입니다(결정 0015). 나머지 스킬 넷은 conductor 전용입니다.
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다. `lib/`는 링크 없이 실제 경로로 찾습니다.
-- `~/.claude/settings.json`에 PreToolUse 게이트 훅, SessionStart 훅(`conductor-resume.sh`), Notification 훅(`notify-decision.sh`), `env.BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS`, `promptCacheTtl`/`subagentPromptCacheTtl: 1h`, `attribution.commit`/`attribution.pr`(빈 문자열)과 `attribution.sessionUrl: false`(커밋 trailer, PR 꼬리말, 세션 링크를 붙이지 않음)를 병합합니다. 이미 값이 있으면 남기고 경고하며, 객체가 아닌 `attribution`은 건드리지 않습니다(백업을 남깁니다). 전역 `agent` 키는 쓰지 않습니다.
+- `~/.claude/settings.json`에 다음을 병합합니다.
+  - PreToolUse gate 훅, SessionStart 훅(`conductor-resume.sh`), Notification 훅(`notify-decision.sh`)
+  - `env.BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS`
+  - `promptCacheTtl`/`subagentPromptCacheTtl: 1h`
+  - `attribution.commit`/`attribution.pr`(빈 문자열)
+  - `attribution.sessionUrl: false`(커밋 trailer, PR 꼬리말, 세션 링크를 붙이지 않음)
+- 병합할 때 이미 값이 있으면 남기고 경고하며, 객체가 아닌 `attribution`은 건드리지 않습니다(백업을 남깁니다). 전역 `agent` 키는 쓰지 않습니다.
 
 ### 제거: `./install.sh --uninstall [--dry-run] [--force]`
 
 이 체크아웃이 설치한 것만 지웁니다(링크, 훅 세 개, 키 일곱 개: `promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 백업(`settings.json.bak.<ts>`, `agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`)은 남깁니다.
 
 - `--dry-run`: 아무것도 바꾸지 않고 live-run 검사도 하지 않습니다. 실제 실행과 같은 `remove …` 줄, 경고, `keep key …` 줄을 출력합니다. 지울 것이 있으면 이어서 백업 목록(백업이 있을 때)과 힌트 두 줄을 출력하고 `dry run: nothing was changed`로 끝납니다. 지울 것이 없으면 `nothing to remove`만 출력하고 끝납니다.
-- `--force`: 살아 있는 `harness-run`이 있어도 지웁니다. 없으면 거부합니다(워커가 `harness-verify`를 잃습니다). 거부는 프로세스 목록에서 `harness-run <role> <id> <root>` 모양(스크립트가 첫 단어이거나 `bash` 같은 셸 다음 단어이고 인자가 셋 이상)을 찾아 판단합니다. `vim harness-run`이나 인자 없는 `harness-run` 프로세스는 막지 않습니다.
+- `--force`: 살아 있는 `harness-run`이 있어도 지웁니다. 없으면 거부합니다(worker가 `harness-verify`를 잃습니다). 거부는 프로세스 목록에서 `harness-run <role> <id> <root>` 모양을 찾아 판단합니다. 이 모양은 스크립트가 첫 단어이거나 `bash` 같은 셸 다음 단어이고, 인자가 셋 이상인 것입니다. `vim harness-run`이나 인자 없는 `harness-run` 프로세스는 막지 않습니다.
 - 인자가 틀리거나 `settings.json`이 객체 JSON이 아니면 아무것도 바꾸지 않고 실패합니다. `settings.json`이 없으면 링크만 처리합니다.
 - 지울 것이 없으면 `nothing to remove`를 출력하고 끝납니다.
 
 소유 규칙(`install.sh`의 install 정리와 `--uninstall`이 같은 함수를 씁니다):
 
-- U1: `agents/`, `skills/`, `~/.local/bin`의 심링크 중 대상이 `$REPO/`로 시작하거나, 같은 폴더를 다른 경로(심링크된 상위 폴더, `/tmp`와 `/private/tmp`)로 가리키는 것을 지웁니다(저장소에서 지워진 이름도 포함). 같은 폴더를 가리키는 훅 경로도 이 체크아웃의 것으로 봅니다.
+- U1: `agents/`, `skills/`, `~/.local/bin`의 심링크 중 다음을 지웁니다(저장소에서 지워진 이름도 포함).
+  - 대상이 `$REPO/`로 시작하는 것
+  - 같은 폴더를 다른 경로(심링크된 상위 폴더, `/tmp`와 `/private/tmp`)로 가리키는 것
+
+  같은 폴더를 가리키는 훅 경로도 이 체크아웃의 것으로 봅니다.
 - U2: 끊어진 링크는 그 이름이 이 체크아웃에 있고 대상 끝이 `/claude/agents/<n>.md`, `/claude/skills/<n>`, `/bin/<n>`으로 같을 때만 지웁니다. 다른 dotfiles 저장소를 가리키는 끊어진 링크는 남습니다.
 - U3: 이 체크아웃 밖의 존재하는 경로를 가리키는 링크(작업 폴더, 다른 클론)는 남기고 `installed from <path>; run its install.sh --uninstall`로 경고합니다. 일반 파일과 디렉터리는 건드리지 않습니다.
-- U4: 훅 항목은 `.command`가 `$REPO/claude/hooks/<b>`와 같거나, 같은 세 이름으로 끝나는 절대 경로인데 파일이 없을 때만 지웁니다. 존재하는 다른 체크아웃의 경로는 경고하고 남깁니다. 인자·따옴표가 있거나 이름이 다른 명령은 건드리지 않습니다. 항목이 비면 그 항목과 빈 이벤트 배열도 지웁니다. `$REPO`와 정확히 같은 명령은 경로에 어떤 문자가 있어도 지웁니다. 옛 경로에 공백이나 셸 특수문자가 있던 오래된 훅은 래퍼 명령과 구별되지 않아 남습니다. 직접 지웁니다.
+- U4: 훅 항목은 `.command`가 `$REPO/claude/hooks/<b>`와 같거나, 같은 세 이름으로 끝나는 절대 경로인데 파일이 없을 때만 지웁니다. 존재하는 다른 체크아웃의 경로는 경고하고 남깁니다. 인자·따옴표가 있거나 이름이 다른 명령은 건드리지 않습니다. 항목이 비면 그 항목과 빈 이벤트 배열도 지웁니다. `$REPO`와 정확히 같은 명령은 경로에 어떤 문자가 있어도 지웁니다. 옛 경로에 공백이나 셸 특수문자가 있던 오래된 훅은 래퍼 명령과 구별되지 않아 남습니다. 직접 지워야 합니다.
 - U5: 키 일곱 개는 값이 install 값과 같을 때만 지웁니다. 다르면 남기고 알립니다. 사용자가 install 전에 같은 값을 직접 넣어 두었어도(예: 자기 `attribution.sessionUrl: false`) 값이 같으면 지웁니다. `env`와 `attribution`은 `{}`가 될 때만 지웁니다. 객체가 아닌 `attribution`(예: `false`)은 건드리지 않고 `keep key attribution (not an object; left untouched)` 줄로 알립니다.
 
-install도 같은 규칙으로 정리합니다. 끊어진 harness 링크(U2 모양)는 백업 없이 바꾸고, U4의 오래된 훅 항목은 지우고, 다른 존재하는 체크아웃의 훅은 경고만 합니다. 싣는 이름의 자리에 있는 링크가 살아 있는 다른 체크아웃의 링크이거나 끊어졌어도 U2 모양이 아니면 `agents`·`skills`에서는 백업하고(`agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`) 새로 링크하고, `~/.local/bin`에서는 백업 없이 덮어씁니다. 또 `~/.claude/skills`의 끊어진 링크는 대상의 디렉터리(`dirname`)를 U1과 같이 `pwd -P`로 풀었을 때 정확히 `<이 체크아웃>/claude/skills`이면(접두 일치가 아닙니다) `pruned dangling link <path> -> <target>`을 출력하고 지웁니다. 그 디렉터리가 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills` 두 표기만 같은 것으로 봅니다. 다른 체크아웃이나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크, 일반 디렉터리, 살아 있는 링크는 건드리지 않습니다(`agents`와 `bin`은 정리하지 않습니다). 그래서 `mv` 뒤 `./install.sh`만으로 옮길 수 있습니다([wiki](wiki/how-to/move-checkout.md)).
+install도 같은 규칙으로 정리합니다.
+
+- 끊어진 harness 링크(U2 모양)는 백업 없이 바꿉니다.
+- U4의 오래된 훅 항목은 지우고, 다른 존재하는 체크아웃의 훅은 경고만 합니다.
+- 싣는 이름의 자리에 다음 링크가 있으면 `agents`·`skills`에서는 백업하고(`agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`) 새로 링크합니다. `~/.local/bin`에서는 백업 없이 덮어씁니다.
+  - 살아 있는 다른 체크아웃의 링크
+  - 끊어졌지만 U2 모양이 아닌 링크
+- `~/.claude/skills`의 끊어진 링크는 대상의 디렉터리(`dirname`)를 U1과 같이 `pwd -P`로 풀어 비교합니다. 결과가 정확히 `<이 체크아웃>/claude/skills`이면(접두 일치가 아닙니다) `pruned dangling link <path> -> <target>`을 출력하고 지웁니다. 그 디렉터리가 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills` 두 표기만 같은 것으로 봅니다.
+  - 이 정리에서 건드리지 않는 것(`agents`와 `bin`은 정리하지 않습니다):
+    - 다른 체크아웃이나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크
+    - 일반 디렉터리
+    - 살아 있는 링크
+
+그래서 `mv` 뒤 `./install.sh`만으로 옮길 수 있습니다([wiki](wiki/how-to/move-checkout.md)).
 
 ## 저장소마다 `harness init`
 
-harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(체크아웃 표시)와 `.claude/settings.local.json`(사용자별, 추적 안 됨)에 `"agent": "conductor"`, `"autoCompactWindow": 400000`, worker deny 규칙과 harness allow·ask 규칙을 만듭니다.
+harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치는 `.harness/asks/`(체크아웃 표시)와 `.claude/settings.local.json`(사용자별, 추적 안 됨)입니다. 만드는 것은 `"agent": "conductor"`, `"autoCompactWindow": 400000`, worker deny 규칙과 harness allow·ask 규칙입니다.
 
 - `--shared`: `agent` 키를 커밋되는 `.claude/settings.json`에 씁니다(deny 규칙은 아래대로 로컬에 남습니다). 이미 다른 `agent`가 있으면 그대로 두고 알립니다. 기존 파일은 `.bak`을 한 번 남기고 심링크는 유지합니다.
 - `--no-agent`: `agent`와 `autoCompactWindow` 키를 쓰지 않습니다. deny 규칙은 그래도 씁니다.
-- `autoCompactWindow`(결정 0018, #276). conductor 세션이 자동 압축을 시작하는 컨텍스트 크기(토큰)입니다. 값은 400000이고 `agent`와 같은 파일(기본은 `.claude/settings.local.json`, `--shared`면 `.claude/settings.json`)에 씁니다. conductor 세션 전용이라, 그 파일이 다른 `agent`를 두고 있으면 쓰지 않고 이유를 한 줄 출력합니다. 그 파일에 이미 값이 있으면 그대로 두고 "autoCompactWindow already N"만 출력하며, 다시 실행해도 바뀌는 것이 없습니다. 추적되는 `.claude/settings.json`에 값이 있으면(팀 값) 로컬 설정이 그것을 덮어쓰므로 로컬 파일에는 쓰지 않고 `.claude/settings.json: autoCompactWindow already N`만 출력합니다. 작업 폴더(`harness lane`)는 git에 보이는 변경을 만들지 않으므로, 주 폴더가 `--shared`여도 거기서는 추적되는 `settings.json`이 아니라 `.claude/settings.local.json`에 씁니다(추적되는 `settings.json`에 이미 값이 있거나 거기에 다른 `agent`가 있으면 쓰지 않습니다). 로컬 설정이 프로젝트 설정보다 우선합니다. worker는 `lib/harness-headless.sh`가 설정하는 환경 변수 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=160000`을 그대로 쓰며, 환경 변수가 설정 키보다 우선합니다. 상수는 `bin/harness`의 `HARNESS_ACW`입니다.
-- worker deny 규칙(결정 0014, #165). 항상 `.claude/settings.local.json`의 `permissions.deny`에 쓰고 `--shared`여도 커밋하지 않습니다. 끄는 플래그는 없고 init을 실행할 때마다 빠진 규칙을 다시 채웁니다. 순서대로: `Bash(git reset *--hard*)`, `Bash(git clean *)`, `Bash(git push *--force*)`, `Bash(git push -f*)`, `Bash(git push * -f*)`, `Read(.env)`, `Read(.env.*)`, `Read(~/.ssh/**)`, `Read(~/.aws/**)`. 결정 0021(#413)이 열네 개를 덧붙입니다: `Bash(git checkout -- .)`, `Bash(git checkout .)`, `Bash(git restore .)`, `Bash(git stash drop*)`, `Bash(git stash clear*)`, `Bash(git push *--delete*)`, `Bash(git push -d*)`, `Bash(git push * -d*)`, `Bash(git push * +*)`, `Bash(git push * :**)`, `Read(~/.config/gh/**)`, `Read(~/.gnupg/**)`, `Read(~/.npmrc)`, `Read(~/.git-credentials)`. 끝이 `:*`인 규칙은 Claude Code가 예전 접두사 형식으로 읽어 매칭되지 않으므로 `:**`로 씁니다(`claude -p` probe로 확인). `rm -rf` 규칙은 `/tmp` 정리를 막으므로 없습니다. 상수는 `bin/harness`의 `HARNESS_DENY_RULES` 하나입니다.
-- harness allow·ask 규칙(결정 0014, #316). deny 규칙과 같이 항상 `.claude/settings.local.json`의 `permissions.allow`와 `permissions.ask`에 쓰고 `--shared`, `--no-agent`와 상관없습니다. allow: `Bash(harness)`, `Bash(harness *)`. ask: `Bash(harness * --force*)`, `Bash(gh pr merge*)`(#413: conductor의 merge마다 사용자에게 확인을 받습니다. `--admin`은 gate가 거부합니다). 중간의 `*`는 공백을 포함해 매칭되므로(deny 규칙 `Bash(git push *--force*)`와 같은 방식) `harness lane rm 12 --force`, `harness -C /x lane rm 12 --force`, `harness close analyst --force`가 모두 걸리고 ask가 allow보다 우선합니다. 이 규칙은 인라인 지시문에 ` --force`가 들어 있는 `harness ask`도 막으므로 그런 문장은 브리프 파일에 둡니다. worker는 같은 파일을 읽지만 `bin/harness-run`이 `--disallowedTools`로 `Bash(harness ask *)`, `Bash(harness -C *)`, `Bash(harness lane *)`, `Bash(harness close *)`를 막습니다(deny가 allow보다 우선). 상수는 `bin/harness`의 `HARNESS_ALLOW_RULES`, `HARNESS_ASK_RULES`입니다.
-- 병합: 기존 `permissions.deny`·`allow`·`ask` 항목은 유지하고 빠진 규칙만 덧붙입니다. 바꿀 것이 없으면 쓰지 않고 "deny rules present"와 "allow and ask rules present"만 출력합니다. 쓸 때는 `.bak`을 한 번만 남깁니다. 쓸 파일이 병합 불가(JSON이 아님, 비어 있음, 최상위가 객체가 아님, `permissions`가 객체가 아님, `permissions.deny`·`allow`·`ask`가 배열이 아님)이면 init은 아무것도 만들지 않고 파일을 그대로 둔 채(`.bak` 없음) 파일 이름과 원인을 stderr에 출력하고 exit 1로 실패합니다. `--shared`면 두 파일을 모두 먼저 검사합니다. 다른 `agent` 값은 오류가 아닙니다(그대로 두고 알립니다).
-- `harness ask`는 `.claude/settings.local.json`에 deny·allow·ask 규칙이 하나라도 없으면 stderr에 한 줄 경고하고 계속 진행합니다(`harness init`을 다시 실행하라는 안내, 경고에 체크아웃 경로가 들어갑니다. `-C <lane>`이면 그 폴더의 파일을 봅니다). 규칙은 보안 경계가 아니라 일반적인 호출만 막으므로 우회할 수 있습니다(`git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag).
-- `harness ask`는 `~/.claude/settings.json`, 저장소의 `.claude/settings.json`, `.claude/settings.local.json`의 hook 명령에서 스크립트 경로(앞의 `~`, `$HOME`, `$CLAUDE_PROJECT_DIR` 확장, 심링크 따라감)를 확인합니다. `conductor-gate`가 있어야 할 파일이 없거나 읽을 수 없으면 `harness ask`가 시작을 거부하고(exit 1) 설정 파일, 경로, 고치는 방법(`./install.sh`)을 알립니다. 다른 hook이 없으면 경고 한 줄만 내고 계속합니다. 경로가 아닌 명령은 건너뛰고, hook이 하나도 없으면(harness를 쓰지 않는 설정) 거부하지 않습니다.
-- 작업 규칙 블록(결정 0016, #243). `AGENTS.md`에 `harness:rules` 블록을 씁니다(마커는 `<!-- harness:rules begin -->`, `<!-- harness:rules end -->`). 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않으므로, 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
-- init하지 않은 저장소에서는 게이트·resume 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다.
-- 되돌리기(저장소별, `--uninstall`은 하지 않습니다): `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지웁니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`.
+- `autoCompactWindow`(결정 0018, #276). conductor 세션이 자동 압축을 시작하는 컨텍스트 크기(토큰)입니다.
+  - 값은 400000이고 `agent`와 같은 파일(기본은 `.claude/settings.local.json`, `--shared`면 `.claude/settings.json`)에 씁니다.
+  - conductor 세션 전용이라, 그 파일이 다른 `agent`를 두고 있으면 쓰지 않고 이유를 한 줄 출력합니다.
+  - 그 파일에 이미 값이 있으면 그대로 두고 "autoCompactWindow already N"만 출력합니다. 다시 실행해도 바뀌는 것이 없습니다.
+  - 추적되는 `.claude/settings.json`에 값(팀 값)이 있으면 로컬 파일에는 쓰지 않습니다. 로컬 설정이 그 값을 덮어쓰기 때문입니다. 이때는 `.claude/settings.json: autoCompactWindow already N`만 출력합니다.
+  - 작업 폴더(`harness lane`)는 git에 보이는 변경을 만들지 않습니다. 그래서 주 폴더가 `--shared`여도 거기서는 추적되는 `settings.json`이 아니라 `.claude/settings.local.json`에 씁니다. 다만 추적되는 `settings.json`에 이미 값이 있거나 거기에 다른 `agent`가 있으면 쓰지 않습니다.
+  - 로컬 설정이 프로젝트 설정보다 우선합니다.
+  - worker는 `lib/harness-headless.sh`가 설정하는 환경 변수 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=160000`을 그대로 씁니다. 환경 변수가 설정 키보다 우선합니다.
+  - 상수는 `bin/harness`의 `HARNESS_ACW`입니다.
+- worker deny 규칙(결정 0014, #165). 항상 `.claude/settings.local.json`의 `permissions.deny`에 쓰고 `--shared`여도 커밋하지 않습니다. 끄는 플래그는 없고 init을 실행할 때마다 빠진 규칙을 다시 채웁니다. 순서대로: `Bash(git reset *--hard*)`, `Bash(git clean *)`, `Bash(git push *--force*)`, `Bash(git push -f*)`, `Bash(git push * -f*)`, `Read(.env)`, `Read(.env.*)`, `Read(~/.ssh/**)`, `Read(~/.aws/**)`. 결정 0021(#413)이 열네 개를 덧붙입니다: `Bash(git checkout -- .)`, `Bash(git checkout .)`, `Bash(git restore .)`, `Bash(git stash drop*)`, `Bash(git stash clear*)`, `Bash(git push *--delete*)`, `Bash(git push -d*)`, `Bash(git push * -d*)`, `Bash(git push * +*)`, `Bash(git push * :**)`, `Read(~/.config/gh/**)`, `Read(~/.gnupg/**)`, `Read(~/.npmrc)`, `Read(~/.git-credentials)`. 끝이 `:*`인 규칙은 Claude Code가 예전 접두사 형식으로 읽어 매칭되지 않습니다. 그래서 `:**`로 씁니다(`claude -p` probe로 확인). `rm -rf` 규칙은 `/tmp` 정리를 막으므로 없습니다. 상수는 `bin/harness`의 `HARNESS_DENY_RULES` 하나입니다.
+- harness allow·ask 규칙(결정 0014, #316). deny 규칙과 같이 항상 `.claude/settings.local.json`의 `permissions.allow`와 `permissions.ask`에 쓰고 `--shared`, `--no-agent`와 상관없습니다. allow: `Bash(harness)`, `Bash(harness *)`. ask: `Bash(harness * --force*)`, `Bash(gh pr merge*)`(#413: conductor의 merge마다 사용자에게 확인을 받습니다. `--admin`은 gate가 거부합니다). 중간의 `*`는 공백을 포함해 매칭됩니다(deny 규칙 `Bash(git push *--force*)`와 같은 방식). 그래서 `harness lane rm 12 --force`, `harness -C /x lane rm 12 --force`, `harness close analyst --force`가 모두 걸립니다. ask가 allow보다 우선합니다. 이 규칙은 인라인 지시문에 ` --force`가 들어 있는 `harness ask`도 막습니다. 그런 문장은 brief 파일에 둬야 합니다. worker는 같은 파일을 읽지만 `bin/harness-run`이 `--disallowedTools`로 `Bash(harness ask *)`, `Bash(harness -C *)`, `Bash(harness lane *)`, `Bash(harness close *)`를 막습니다(deny가 allow보다 우선). 상수는 `bin/harness`의 `HARNESS_ALLOW_RULES`, `HARNESS_ASK_RULES`입니다.
+- 병합: 기존 `permissions.deny`·`allow`·`ask` 항목은 유지하고 빠진 규칙만 덧붙입니다. 바꿀 것이 없으면 쓰지 않습니다. 이때 출력은 "deny rules present"와 "allow and ask rules present"뿐입니다. 쓸 때는 `.bak`을 한 번만 남깁니다.
+  - 쓸 파일을 병합할 수 없으면 init은 아무것도 만들지 않고 파일을 그대로 둡니다(`.bak` 없음). 파일 이름과 원인을 stderr에 출력하고 exit 1로 실패합니다.
+  - 병합할 수 없는 경우:
+    - JSON이 아님
+    - 비어 있음
+    - 최상위가 객체가 아님
+    - `permissions`가 객체가 아님
+    - `permissions.deny`·`allow`·`ask`가 배열이 아님
+  - `--shared`면 두 파일을 모두 먼저 검사합니다. 다른 `agent` 값은 오류가 아닙니다(그대로 두고 알립니다).
+- `harness ask`는 `.claude/settings.local.json`에 deny·allow·ask 규칙이 하나라도 없으면 stderr에 한 줄 경고하고 계속 진행합니다. 경고는 `harness init`을 다시 실행하라는 안내이고, 체크아웃 경로가 들어갑니다. `-C <lane>`이면 그 폴더의 파일을 봅니다. 규칙은 보안 경계가 아니라 일반적인 호출만 막습니다. 그래서 우회할 수 있습니다(`git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag).
+- `harness ask`는 `~/.claude/settings.json`, 저장소의 `.claude/settings.json`, `.claude/settings.local.json`의 훅 명령에서 스크립트 경로(앞의 `~`, `$HOME`, `$CLAUDE_PROJECT_DIR` 확장, 심링크 따라감)를 확인합니다. `conductor-gate`가 있어야 할 파일이 없거나 읽을 수 없으면 `harness ask`가 시작을 거부합니다(exit 1). 이때 설정 파일, 경로, 고치는 방법(`./install.sh`)을 알립니다. 다른 훅이 없으면 경고 한 줄만 내고 계속합니다. 경로가 아닌 명령은 건너뛰고, 훅이 하나도 없으면(harness를 쓰지 않는 설정) 거부하지 않습니다.
+- 작업 규칙 블록(결정 0016, #243). `AGENTS.md`에 `harness:rules` 블록을 씁니다(마커는 `<!-- harness:rules begin -->`, `<!-- harness:rules end -->`). 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
+- init하지 않은 저장소에서는 gate·resume 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다.
+- 되돌리기(저장소별, `--uninstall`은 하지 않습니다): `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다.
 
 ## conductor 루프
 
 1. init한 저장소에서 평소처럼 `claude`를 시작합니다. 터미널이면 충분합니다.
-2. 일반 질문은 conductor가 바로 답합니다. 소스를 읽거나 고치려 하면 게이트가 호출을 거부하고(사유에 쓸 스킬 이름이 있습니다), conductor가 `/analyze` 조사 · `/implement` 변경 · `/review` 검토를 호출합니다. 직접 `/implement …`처럼 쳐도 됩니다.
-3. 스킬이 `harness ask <worker> '<instruction>'`을 백그라운드(`run_in_background: true`)로 `timeout: 7200000`과 함께 돌립니다. Bash 기본 제한이 10분이라 이 값을 주지 않으면 끊깁니다. 기본 대기 시간이 워커의 실행 상한과 같아서 run이 끝나는 순간 ask가 돌아오고 완료 알림이 conductor를 깨웁니다. 리포트(`.harness/reports/<worker>.md`, 40줄 이하)가 출력됩니다.
-4. 재시작·compaction 뒤에는 `harness wait <worker>`로 다시 붙습니다. Stop hook의 리포트 강제와 검증 루프는 [architecture.md](architecture.md) §4. 노트북 절전으로 시계가 크게 건너뛰면 마감도 그만큼 늦춥니다.
-5. 진행은 `harness status`로 봅니다. 인자 오류를 빼면 매 ask는 `.harness/log/`와 `progress.jsonl`에 기록되고, SessionStart 훅이 `progress.md`를 conductor 컨텍스트에 넣습니다. goal 줄은 한 문단짜리 `.harness/goal.md`로 정합니다.
+2. 일반 질문은 conductor가 바로 답합니다. 소스를 읽거나 고치려 하면 gate가 호출을 거부합니다(사유에 쓸 스킬 이름이 있습니다). 그러면 conductor가 `/analyze` 조사 · `/implement` 변경 · `/review` 검토를 호출합니다. 직접 `/implement …`처럼 쳐도 됩니다.
+3. 스킬이 `harness ask <worker> '<instruction>'`을 백그라운드(`run_in_background: true`)로 `timeout: 7200000`과 함께 돌립니다. Bash 기본 제한이 10분이라 이 값을 주지 않으면 끊깁니다. 기본 대기 시간은 worker의 실행 상한과 같습니다. 그래서 실행이 끝나는 순간 ask가 돌아오고 완료 알림이 conductor를 깨웁니다. 리포트(`.harness/reports/<worker>.md`, 40줄 이하)가 출력됩니다.
+4. 재시작·compaction 뒤에는 `harness wait <worker>`로 다시 붙습니다. Stop 훅의 리포트 강제와 검증 루프는 [architecture.md](architecture.md) §4에 있습니다. 노트북 절전으로 시계가 크게 건너뛰면 마감도 그만큼 늦춥니다.
+5. 진행은 `harness status`로 봅니다. 인자 오류를 빼면 매 ask는 `.harness/log/`와 `progress.jsonl`에 기록됩니다. SessionStart 훅이 `progress.md`를 conductor 컨텍스트에 넣습니다. goal 줄은 한 문단짜리 `.harness/goal.md`로 정합니다.
 
 ## CLI
 
-`harness help`, `--help`, `-h`는 usage를 stdout에 출력하고 exit 0입니다(`-C <dir>` 뒤에서도 같습니다). `harness`를 인자 없이 실행하거나 모르는 명령을 주면 usage를 stderr에 출력하고 exit 1입니다. 전체 usage는 다음 명령을 보여 줍니다(`init`, `ask`, `wait`, `report`, `status`, `metrics`, `wiki-lint`, `close`, `lane`). exit code는 `bin/harness` 머리 주석에 있습니다(`ask`/`report` 0-6, `wait` 0·3·4; 6은 lint/test 키가 없고 `HARNESS_VERIFY_UNCONFIGURED=fail`일 때만입니다). 작업 폴더에서 한 ask와 close도 주 폴더에 `.harness/asks`가 있으면 그 `progress.jsonl`에 `lane` 필드를 달고 함께 기록됩니다. `lane` 값은 브랜치가 `feat|fix|docs/<n>-*` 꼴이면(`<n>`은 숫자로 시작하고 뒤에 `-`가 하나라도 있어야 합니다) 접두사와 첫 `-` 사이의 글자입니다. `feat/12abc-x`면 `12abc`입니다. 그 밖의 브랜치나 detached HEAD면 폴더 이름입니다. 그래서 `harness lane rm` 뒤에도 `harness metrics`에 남습니다.
+`harness help`, `--help`, `-h`는 usage를 stdout에 출력하고 exit 0입니다(`-C <dir>` 뒤에서도 같습니다). `harness`를 인자 없이 실행하거나 모르는 명령을 주면 usage를 stderr에 출력하고 exit 1입니다. 전체 usage는 다음 명령을 보여 줍니다(`init`, `ask`, `wait`, `report`, `status`, `metrics`, `wiki-lint`, `close`, `lane`). exit code는 `bin/harness` 머리 주석에 있습니다(`ask`/`report` 0-6, `wait` 0·3·4; 6은 lint/test 키가 없고 `HARNESS_VERIFY_UNCONFIGURED=fail`일 때만입니다). 작업 폴더에서 한 ask와 close도 주 폴더에 `.harness/asks`가 있으면 그 `progress.jsonl`에 `lane` 필드를 달고 함께 기록됩니다. 브랜치가 `feat|fix|docs/<n>-*` 꼴이면 `lane` 값은 접두사와 첫 `-` 사이의 글자입니다. 이 꼴의 `<n>`은 숫자로 시작하고 뒤에 `-`가 하나라도 있어야 합니다. `feat/12abc-x`면 `12abc`입니다. 그 밖의 브랜치나 detached HEAD면 폴더 이름입니다. 그래서 `harness lane rm` 뒤에도 `harness metrics`에 남습니다.
 
 ### `harness status --json [--all] [--recent N]`
 
-작업 폴더의 워커 상태를 JSON 문서 하나로 stdout에 출력합니다. 읽기만 하며 아무것도 만들거나 고치거나 잠그지 않으므로 워커가 도는 중에도 안전합니다. 플래그가 없는 `harness status`의 출력은 그대로입니다. 폴더 셋 기준 실행 시간은 약 0.15초입니다.
+작업 폴더의 worker 상태를 JSON 문서 하나로 stdout에 출력합니다. 읽기만 하며 아무것도 만들거나 고치거나 잠그지 않으므로 worker가 도는 중에도 안전합니다. 플래그가 없는 `harness status`의 출력은 그대로입니다. 폴더 셋 기준 실행 시간은 약 0.15초입니다.
 
 - `--json`: 현재 폴더의 문서를 출력합니다.
 - `--all`: `git worktree list`의 폴더 중 `.harness/asks/`가 있는 폴더를 모두 담습니다. 주 폴더가 먼저입니다. `--json` 없이 `--all`만 주면 usage 오류(exit 1)입니다.
@@ -93,17 +132,17 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 | `started_at` | number\|null | 시작 시각(epoch 초) |
 | `elapsed_s` | number\|null | `running`이면 시작부터 지금까지, `exited`면 `exit.json`의 실행 시간. `dead`는 `null` |
 | `idle_s` | number\|null | `running`일 때 현재 ask의 스트림이 마지막으로 바뀐 뒤 지난 초. 스트림이 생기기 전의 시작 구간과 `exited`, `dead`는 `null` |
-| `turns` | number\|null | assistant 턴 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
-| `ctx` | number\|null | 컨텍스트 토큰 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
-| `model` | string\|null | 모델. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`이고, 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다(이전 ask의 로그가 남아 있어도 읽지 않습니다) |
-| `brief_title` | string\|null | 브리프의 제목 줄. 세 상태 모두 같습니다 |
-| `now` | string\|null | `running`일 때 워커가 지금 하는 일(마지막 텍스트나 도구 호출, 120자까지). `exited`와 `dead`는 `null` |
-| `title_ko` | string\|null | 브리프 첫 `## ` 제목 위의 `Title-ko: <한글>` 줄. 없거나 비어 있으면 `null` |
-| `steps` | array | 브리프 `## Steps`의 `{"n": number, "text": string, "ko": string\|null}`. `ko`는 항목 끝 `[ko: <한글>]`의 이름이고 없으면 `null`. `text`에는 `[ko: …]` 꼬리가 없습니다. 없으면 `[]` |
-| `step` | number\|null | 현재 단계. 현재 ask의 스트림 전체에서 마지막 `STEP <n>` 표시의 번호입니다. 표시는 assistant text 블록 안에서 `STEP <숫자>`만 있는 줄이고, 뒤에 공백이나 탭이 올 수 있습니다. 도구 입력, 도구 결과, 프롬프트, thinking 안의 줄은 표시가 아닙니다. 번호가 1보다 작거나 `steps` 개수보다 크면 그 표시는 무시하고 앞의 유효한 표시를 씁니다. 표시가 없거나 `steps`가 `[]`이면 `null`입니다. 현재 ask의 스트림이 생기기 전(`.stream`이 아직 이전 ask를 가리키는 시작 구간)에도 `null`입니다. 앞의 0은 허용하고(`STEP 007`은 7), 서브에이전트 메시지(`parent_tool_use_id`가 null이 아닌 것)는 세지 않으며, worker 자신의 text 안 코드 블록에 있는 표시 줄은 셉니다. 새 ask(`--keep` 포함)는 `null`에서 시작하고, `exited`와 `dead`는 마지막 표시를 그대로 둡니다. `running`이면 관례로 앞 단계는 완료, 이 번호는 진행 중, 뒤는 대기입니다. `exited`와 `dead`의 값은 지난 표시입니다. 진행 중인 단계로 읽지 않고, 이 값으로 완료 여부를 판단하지 않습니다 |
-| `verify` | string\|null | 세 상태 모두 현재 ask의 스트림의 Stop hook 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null`. 시작 직후 현재 ask의 스트림이 생기기 전에도 `null` |
+| `turns` | number\|null | assistant 턴 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`입니다. 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다. 이전 ask의 로그가 남아 있어도 읽지 않습니다 |
+| `ctx` | number\|null | 컨텍스트 토큰 수. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`입니다. 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다. 이전 ask의 로그가 남아 있어도 읽지 않습니다 |
+| `model` | string\|null | 모델. 세 상태 모두 현재 ask의 스트림에서 읽습니다. 현재 ask의 스트림이 없으면 `null`입니다. 새 ask가 시작된 직후 `.stream`이 아직 이전 ask를 가리키는 동안에도 `null`입니다. 이전 ask의 로그가 남아 있어도 읽지 않습니다 |
+| `brief_title` | string\|null | brief의 제목 줄. 세 상태 모두 같습니다 |
+| `now` | string\|null | `running`일 때 worker가 지금 하는 일(마지막 텍스트나 도구 호출, 120자까지). `exited`와 `dead`는 `null` |
+| `title_ko` | string\|null | brief 첫 `## ` 제목 위의 `Title-ko: <한글>` 줄. 없거나 비어 있으면 `null` |
+| `steps` | array | brief `## Steps`의 `{"n": number, "text": string, "ko": string\|null}`. `ko`는 항목 끝 `[ko: <한글>]`의 이름이고 없으면 `null`. `text`에는 `[ko: …]` 꼬리가 없습니다. 없으면 `[]` |
+| `step` | number\|null | 현재 단계. 현재 ask의 스트림 전체에서 마지막 `STEP <n>` 표시의 번호입니다. 표시는 assistant text 블록 안에서 `STEP <숫자>`만 있는 줄이고, 뒤에 공백이나 탭이 올 수 있습니다. 도구 입력, 도구 결과, 프롬프트, thinking 안의 줄은 표시가 아닙니다. 번호가 1보다 작거나 `steps` 개수보다 크면 그 표시는 무시하고 앞의 유효한 표시를 씁니다. 표시가 없거나 `steps`가 `[]`이면 `null`입니다. 현재 ask의 스트림이 생기기 전(`.stream`이 아직 이전 ask를 가리키는 시작 구간)에도 `null`입니다. 앞의 0은 허용합니다(`STEP 007`은 7). 서브에이전트 메시지(`parent_tool_use_id`가 null이 아닌 것)는 세지 않습니다. worker 자신의 text 안 코드 블록에 있는 표시 줄은 셉니다. 새 ask(`--keep` 포함)는 `null`에서 시작하고, `exited`와 `dead`는 마지막 표시를 그대로 둡니다. `running`이면 관례로 앞 단계는 완료, 이 번호는 진행 중, 뒤는 대기입니다. `exited`와 `dead`의 값은 지난 표시입니다. 진행 중인 단계로 읽지 않고, 이 값으로 완료 여부를 판단하지 않습니다 |
+| `verify` | string\|null | 세 상태 모두 현재 ask의 스트림의 Stop 훅 검증이 `running`, `pass`, `fail`이면 그 값, 아니면 `null`. 시작 직후 현재 ask의 스트림이 생기기 전에도 `null` |
 | `exit` | object\|null | 상태가 `exited`일 때만 `{rc, result, cost_usd, duration_s, verdict}`. `running`과 `dead`는 `null`. `--keep`으로 재개한 실행의 `cost_usd`는 session 누적값입니다. 실행별 값처럼 합산하지 않습니다 |
-| `exit.verdict` | string\|null | reviewer가 `exited`이고 `.harness/reports/reviewer.md`가 `.current`보다 오래되지 않았으며 마지막 비어 있지 않은 줄이 정확히 `VERDICT: PASS` 또는 `VERDICT: FAIL`일 때 `PASS` 또는 `FAIL`. 그 밖에는 줄 끝의 CR을 포함해 `null` |
+| `exit.verdict` | string\|null | 다음을 모두 만족하면 `PASS` 또는 `FAIL`. (1) reviewer가 `exited`. (2) `.harness/reports/reviewer.md`가 `.current`보다 오래되지 않음. (3) 마지막 비어 있지 않은 줄이 정확히 `VERDICT: PASS` 또는 `VERDICT: FAIL`. 그 밖에는 줄 끝의 CR을 포함해 `null` |
 
 `recent`는 끝난 실행 가운데 가장 새로운 `N`개를 새것부터 담은 배열입니다. 주 폴더의 `.harness/progress.jsonl` 끝에서 읽으며, 작업 폴더의 실행도 끝날 때 그 파일에 복사되므로 한 번씩만 나옵니다. 모양은 `tests/fixtures/status-v1-recent.json`입니다. `progress.jsonl`이 1 MiB를 넘으면 `.gz`로 회전하는데(`HARNESS_JSONL_MAX`), `recent`는 `.gz` 파일을 읽지 않습니다. 회전 직후에는 새 실행이 쌓일 때까지 `N`건보다 적게 나올 수 있습니다.
 
@@ -111,18 +150,18 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 |------|------|------|
 | `recent[].ts` | string | 기록 시각(UTC, ISO 8601) |
 | `recent[].agent` | string | 역할 |
-| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`, 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>` |
+| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`입니다. 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>` |
 | `recent[].exit` | number\|null | ask의 exit code |
 | `recent[].verify` | string\|null | implementer의 검증 결과. 그 밖의 역할은 `null` |
 | `recent[].dur_s` | number\|null | 실행 시간(초) |
-| `recent[].summary` | string\|null | 보고서 제목 줄 |
-| `recent[].title_ko`, `steps`, `step` | | 위 워커 필드와 같은 뜻이며, 실행이 끝날 때 한 번 계산해 `progress.jsonl` 행에 기록한 값입니다. 끝난 실행의 `step`은 마지막 표시이며 진행 중인 단계가 아닙니다. 이 필드가 생기기 전의 행은 `null`, `[]`, `null`입니다 |
+| `recent[].summary` | string\|null | 리포트 제목 줄 |
+| `recent[].title_ko`, `steps`, `step` | | 위 worker 필드와 같은 뜻이며, 실행이 끝날 때 한 번 계산해 `progress.jsonl` 행에 기록한 값입니다. 끝난 실행의 `step`은 마지막 표시이며 진행 중인 단계가 아닙니다. 이 필드가 생기기 전의 행은 `null`, `[]`, `null`입니다 |
 
-`progress.jsonl`의 ask 행은 `title_ko`, `steps`, `step`을 더 가집니다. 값은 `harness status --json`과 같은 코드로 끝날 때 계산합니다. 브리프에 `## Steps`가 없으면 `steps`는 `[]`, 표시가 없으면 `step`은 `null`입니다.
+`progress.jsonl`의 ask 행은 `title_ko`, `steps`, `step`을 더 가집니다. 값은 `harness status --json`과 같은 코드로 끝날 때 계산합니다. brief에 `## Steps`가 없으면 `steps`는 `[]`, 표시가 없으면 `step`은 `null`입니다.
 
 상태 규칙은 다음 순서로 정합니다.
 
-1. `running`: 워커 pid가 살아 있습니다. 또는 실행한 지 15초 안이고 이 ask의 pid 파일이 아직 없는 경우입니다(시작 유예).
+1. `running`: worker pid가 살아 있습니다. 또는 실행한 지 15초 안이고 이 ask의 pid 파일이 아직 없는 경우입니다(시작 유예).
 2. `exited`: `exit.json`의 `ask_id`가 현재 ask와 같습니다. 다른 ask의 `exit.json`은 무시합니다.
 3. `dead`: 위 둘이 아닙니다. pid가 없고 맞는 `exit.json`도 없습니다.
 
@@ -130,18 +169,21 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 
 ### mod `harness-workers`
 
-`mods/harness-workers/`(결정 0019, #305)는 `harness status --json --all`의 version 1만 읽어 conductor 프롬프트 위에 워커 진행을 그리는 Claude Code mod입니다. 계약 테스트가 `tests/fixtures/status-v1.json`으로 파서를 확인합니다(`tests/mod.test.sh`).
+`mods/harness-workers/`는 Claude Code mod입니다(결정 0019, #305). conductor 프롬프트 위에 worker 진행을 그립니다. 읽는 것은 `harness status --json --all`의 version 1뿐입니다. 계약 테스트가 `tests/fixtures/status-v1.json`으로 파서를 확인합니다(`tests/mod.test.sh`).
 
 ## 워커, 모델, 상한
 
-워커는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 돌리고, 완료는 `.harness/asks/<role>.exit.json`(프로세스 종료)입니다. 마감 시간에 run을 죽이지 않고 exit 4로 돌려줍니다. 한 번의 실행 상한은 `headless_max_minutes`(기본 60, implementer 90)이고, 이 키는 직접 만든 `.harness/config.json`에 두며(파일이 없으면 기본값) 설정하면 implementer를 포함한 모든 역할에 적용되고 환경변수 `HARNESS_HL_MAX_S`(초)가 이를 덮어씁니다. `--keep`이 아니면 매번 새 세션입니다. 원본 스트림 `.harness/log/*.jsonl`은 게이트가 conductor의 읽기를 막습니다.
+worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 돌리고, 완료는 `.harness/asks/<role>.exit.json`(프로세스 종료)입니다. 마감 시간에 실행을 죽이지 않고 exit 4로 돌려줍니다. 한 번의 실행 상한은 `headless_max_minutes`(기본 60, implementer 90)입니다. 이 키는 직접 만든 `.harness/config.json`에 두며, 파일이 없으면 기본값입니다. 키를 설정하면 implementer를 포함한 모든 역할에 적용됩니다. 환경 변수 `HARNESS_HL_MAX_S`(초)가 이 값을 덮어씁니다. `--keep`이 아니면 매번 새 세션입니다. 원본 스트림 `.harness/log/*.jsonl`은 gate가 conductor의 읽기를 막습니다.
 
-모든 역할(결정 0009, #166)의 러너는 `--permission-mode auto --permission-prompts none`으로 고정됩니다. 거부된 도구 호출은 `exit.json`의 `denied[]`에 남고, 리포트 없이 거부만 있으면 exit 2입니다. 워커 세션(`HARNESS_ROLE=worker`)에서는 `harness ask`가 exit 1로 거부됩니다(중첩 위임 방지).
+모든 역할(결정 0009, #166)의 러너는 `--permission-mode auto --permission-prompts none`으로 고정됩니다. 거부된 도구 호출은 `exit.json`의 `denied[]`에 남고, 리포트 없이 거부만 있으면 exit 2입니다. worker 세션(`HARNESS_ROLE=worker`)에서는 `harness ask`가 exit 1로 거부됩니다(중첩 위임 방지).
 
 ## 설정
 
-- `.harness/config.json`의 최상위 키 `headless_max_minutes`(분; 파일은 직접 만드는 선택 사항이고 없으면 기본값을 씁니다; 모든 역할의 실행 상한, `HARNESS_HL_MAX_S` 초 단위 환경변수가 우선). run은 항상 백그라운드(로그 `.harness/asks/<role>.runner.log`)이고, 진행은 harness-workers band나 `harness status`로 봅니다.
-- 로그 정리(ask가 끝날 때마다): `HARNESS_LOG_KEEP`(기본 200개), `HARNESS_LOG_DAYS`(14일), `HARNESS_JSONL_MAX`(`progress.jsonl` 압축 기준, 바이트, 기본 1 MB).
+- `.harness/config.json`의 최상위 키 `headless_max_minutes`(분)는 모든 역할의 실행 상한입니다. 파일은 직접 만드는 선택 사항이고, 없으면 기본값을 씁니다. 초 단위 환경 변수 `HARNESS_HL_MAX_S`가 우선합니다. 실행은 항상 백그라운드(로그 `.harness/asks/<role>.runner.log`)이고, 진행은 harness-workers band나 `harness status`로 봅니다.
+- 로그 정리(ask가 끝날 때마다):
+  - `HARNESS_LOG_KEEP`(기본 200개)
+  - `HARNESS_LOG_DAYS`(14일)
+  - `HARNESS_JSONL_MAX`(`progress.jsonl` 압축 기준, 바이트, 기본 1 MB)
 - 검증 명령은 명시적인 설정에서만 가져오고, 키마다 먼저 찾은 쪽이 이깁니다: `.harness/verify.local.json` > `.claude/harness.json`. 언어는 감지하지 않습니다. 없는 키(또는 `null`)는 그 단계를 건너뜁니다. lint와 test 키가 둘 다 없으면 건너뛰는 대신 결과가 `unconfigured`입니다. 이 저장소는 `{"test": "./install.sh --test"}`를 씁니다. `harness-verify detect`가 해석된 설정을 출력합니다.
 
 ```json
@@ -157,10 +199,10 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. `.harness/asks/`(�
 | `maxAttempts` | 위와 같음 | `harness-verify`(`max_attempts`) | 3 (양의 정수가 아니면 3) |
 | `app` | 위와 같음 | `harness-verify detect`가 출력만 하고, 다른 단계는 읽지 않습니다. | `null` |
 | `lane_setup` | `.claude/harness.json`만 | `harness lane`이 새 work folder에서 `sh -c`로 실행합니다(`lib/harness-lane.sh`). | 없음: 실행하지 않습니다. |
-| `headless_max_minutes` | `.harness/config.json` | `hl_max_s`(`lib/harness-headless.sh`) | implementer 90분, 나머지 60분. 환경변수 `HARNESS_HL_MAX_S`(초)가 먼저입니다. |
+| `headless_max_minutes` | `.harness/config.json` | `hl_max_s`(`lib/harness-headless.sh`) | implementer 90분, 나머지 60분. 환경 변수 `HARNESS_HL_MAX_S`(초)가 먼저입니다. |
 
 ## conductor가 직접 할 수 있는 일, 한계
 
-허용 목록(쓰기는 `docs/**/*.md`와 `.harness/`, Bash는 호출마다 단순 명령 하나)은 [architecture.md](architecture.md) §3과 `claude/agents/conductor.md`의 "You may run directly"에 있습니다.
+허용 목록은 [architecture.md](architecture.md) §3과 `claude/agents/conductor.md`의 "You may run directly"에 있습니다. 쓰기는 `docs/**/*.md`와 `.harness/`이고, Bash는 호출마다 단순 명령 하나입니다.
 
-그 밖의 호출은 거부됩니다. 한계: 게이트는 기본 파일/셸 도구만 막고, 파일을 읽는 다른 MCP 서버는 막지 못합니다. 경로는 심링크를 푼 뒤 한 번 더 검사합니다. jq가 없거나 훅 입력을 파싱하지 못하면 게이트는 모든 호출을 거부합니다(fail closed). 판단은 훅 입력의 `agent_type`으로 하고, `agent_type`이 없거나 서브에이전트(`agent_id` 있음)일 때만 `HARNESS_ROLE=worker`가 게이트를 끕니다([결정 0010](wiki/decisions/0010-herdr-optional-gate-by-checkout.md)). instruction에 백틱이나 `$(`가 들어가면 작은따옴표로 감쌉니다. conductor 에이전트의 본문은 기본 시스템 프롬프트를 대체하므로(`--agent`의 동작) 동작 지침은 `claude/agents/conductor.md`에 있습니다.
+그 밖의 호출은 거부됩니다. 한계: gate는 기본 파일/셸 도구만 막고, 파일을 읽는 다른 MCP 서버는 막지 못합니다. 경로는 심링크를 푼 뒤 한 번 더 검사합니다. jq가 없거나 훅 입력을 파싱하지 못하면 gate는 모든 호출을 거부합니다(fail closed). 판단은 훅 입력의 `agent_type`으로 합니다. `HARNESS_ROLE=worker`가 gate를 끄는 것은 `agent_type`이 없거나 서브에이전트(`agent_id` 있음)일 때뿐입니다([결정 0010](wiki/decisions/0010-herdr-optional-gate-by-checkout.md)). instruction에 백틱이나 `$(`가 들어가면 작은따옴표로 감쌉니다. conductor agent의 본문은 기본 시스템 프롬프트를 대체합니다(`--agent`의 동작). 그래서 동작 지침은 `claude/agents/conductor.md`에 있습니다.
