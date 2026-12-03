@@ -21,6 +21,8 @@ cd ~/workspace/my-claude-harness
 ./install.sh        # 여러 번 실행해도 결과가 같습니다
 ```
 
+`install.sh`가 받는 인자는 `--test`, `--uninstall [--dry-run] [--force]`, `--help`(`-h`)입니다. 인자가 없으면 설치합니다. 모르는 인자나 남는 인자가 있으면 오류 한 줄과 usage를 stderr에 출력합니다. 이때 exit 1이고 아무것도 바꾸지 않습니다. `--help`와 `-h`는 usage만 출력합니다. 작업 폴더(`harness lane`)에서 설치하면 링크가 그 폴더를 가리키게 됩니다.
+
 `install.sh`가 하는 일:
 - `claude/agents/*.md`와 `claude/skills/*/`(한국어 작성 스킬 `korean-writing` 포함)를 `~/.claude/`에 심링크합니다.
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다.
@@ -30,7 +32,7 @@ cd ~/workspace/my-claude-harness
   - `agents`에서는 `agents/<이름>.bak.<타임스탬프>`로 백업하고 새로 링크합니다.
   - `skills`에서는 `skills.bak/<이름>.<타임스탬프>`로 백업하고 새로 링크합니다.
   - `~/.local/bin`에서는 백업 없이 덮어씁니다.
-- `skills`의 끊어진 링크는 대상의 디렉터리(`dirname`)를 실제 경로로 풉니다. 그 값이 이 체크아웃의 `claude/skills`와 정확히 같으면 `pruned dangling link …` 줄을 출력하고 지웁니다. 경로를 다른 표기로 적었어도 같은 것으로 봅니다. 그 디렉터리도 이미 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills`(논리 경로와 `pwd -P` 경로) 두 표기만 같은 것으로 봅니다. 다른 체크아웃의 `claude/skills`나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크는 건드리지 않습니다. 일반 디렉터리와 살아 있는 링크도 건드리지 않습니다.
+- `skills`의 끊어진 링크는 대상에서 마지막 `/` 앞부분을 실제 경로로 풉니다. 그 값이 이 체크아웃의 `claude/skills`와 정확히 같으면 `pruned dangling link …` 줄을 출력하고 지웁니다. 경로를 다른 표기로 적었어도 같은 것으로 봅니다. 그 디렉터리도 이미 없으면 `$REPO/claude/skills`와 `$REPO_P/claude/skills`(논리 경로와 `pwd -P` 경로) 두 표기만 같은 것으로 봅니다. 다른 체크아웃의 `claude/skills`나 이 체크아웃의 다른 디렉터리·하위 디렉터리를 가리키는 링크는 건드리지 않습니다. 일반 디렉터리와 살아 있는 링크도 건드리지 않습니다.
 
 ## 레포에 적용
 
@@ -56,7 +58,7 @@ claude                  # 평소처럼 시작합니다
   - 최상위나 `permissions`가 객체가 아닌 경우
   - `permissions.deny`가 배열이 아닌 경우
 - allow 규칙 `Bash(harness)`, `Bash(harness *)`도 같은 파일에 추가합니다. ask 규칙 `Bash(harness * --force*)`(#316)와 `Bash(gh pr merge*)`(#413)도 추가합니다. allow 규칙이 없으면 conductor의 `harness` 호출이 모두 auto 모드 분류기로 갑니다. 분류기는 `harness lane rm`을 53번 중 3번 막았고 `harness wait`·`status`는 판정 없이 두 번 막았습니다. ask 규칙은 `--force`가 붙은 호출(`lane rm --force`, `close --force`, `-C <dir>` 형태 포함)을 사용자에게 묻습니다. worker는 같은 파일을 읽지만 `harness ask`, `-C`, `lane`, `close`는 `--disallowedTools`로 막혀 있습니다(deny가 allow보다 우선합니다). `harness status`, `report`, `metrics`, `wiki-lint`는 worker도 실행할 수 있습니다. 기존 `allow`·`ask` 항목은 유지하고 빠진 규칙만 덧붙입니다. `permissions.allow`나 `permissions.ask`가 배열이 아니면 init이 실패합니다.
-- 이 규칙은 안전벨트이지 샌드박스가 아닙니다(결정 0021). 다음 형태는 걸리지 않습니다: `git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag(`git push -ud origin x`). 파일 하나를 되돌리는 `git restore <file>`·`git checkout -- <file>`은 막지 않습니다. `Read(.env.*)`는 `.env.example` 편집도 막습니다. `&&`로 이은 명령은 한 부분만 걸려도 통째로 거부됩니다.
+- 이 규칙은 안전벨트이지 샌드박스가 아닙니다(결정 0021). 다음 형태는 걸리지 않습니다: `git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag(`git push -ud origin x`), `git`의 절대 경로(`/usr/bin/git push --force`). 파일 하나를 되돌리는 `git restore <file>`·`git checkout -- <file>`은 막지 않습니다. `Read(.env.*)`는 `.env.example` 편집도 막습니다. `&&`로 이은 명령은 한 부분만 걸려도 통째로 거부됩니다.
 - `.harness/`(리포트, 로그, 진행 기록, 설정)는 git에 들어가지 않습니다. `harness init`이 git 제외 목록에 추가합니다.
 - `AGENTS.md`에 작업 규칙 블록(`<!-- harness:rules begin -->` … `<!-- harness:rules end -->`)을 씁니다. 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
 - GitHub 저장소에 `follow-up`, `needs-user`, `wiki` 라벨이 없으면 `gh label create`로 만듭니다. 라벨이 없으면 `gh issue create --label`이 실패하기 때문입니다. 이미 있는 라벨은 색과 설명을 바꾸지 않습니다. 이 단계는 주 폴더에서만 돌고 `harness lane`의 작업 폴더에서는 돌지 않습니다. `gh`, git 저장소, remote 중 하나가 없으면 라벨을 만들지 않습니다. `gh` 호출이 실패하거나 10초 안에 답하지 않아도 만들지 않습니다. 이때는 이유를 한 줄 출력하고 init을 계속합니다.
@@ -126,7 +128,7 @@ cd ~/workspace/my-claude-harness
 4. `harness -C <폴더> ask implementer '...'`로 구현합니다. lint·test를 통과해야 리포트가 나옵니다.
 5. PR은 크기와 관계없이 열기 전에 `/review`를 거칩니다. `docs/` 아래의 Markdown과 `README.md` 파일만 바꾸는 PR은 예외입니다. `README.md` 파일은 저장소의 어느 폴더에 있어도 해당합니다. Critical/Major가 있으면 FAIL입니다. FAIL을 고친 뒤에는 `/review`를 다시 합니다. 한 변경의 리뷰가 같은 종류의 결함으로 두 번 FAIL할 수 있습니다. 그러면 conductor는 같은 설계 안의 수정을 더 보내지 않습니다. 먼저 `/analyze`로 그 종류의 결함이 생기지 않는 설계를 찾습니다. 그 결과를 계획으로 보여 주고 승인을 기다립니다. FAIL 뒤에 conductor는 그 리뷰의 Minor와 Style 항목도 수정 요청에 함께 넣습니다. PASS 뒤에는 reviewer의 Minor와 Style 항목을 고칩니다. conductor가 두 항목을 implementer에게 한 번 함께 보냅니다. 이 수정은 같은 PR에 담습니다. 수정 커밋의 재리뷰에는 조건이 있습니다. 그 수정이 코드, 테스트, agent 프롬프트나 스킬(`claude/agents/`, `claude/skills/`, `AGENTS.md`)을 바꿀 때만 재리뷰합니다. 그 밖의 문서나 주석만 고친 수정은 재리뷰하지 않습니다. 이 round는 PR마다 한 번입니다. 남은 Minor는 `follow-up` issue 하나로 남깁니다. 남은 Minor는 두 가지입니다. 하나는 implementer가 범위 안에서 고치지 못한 것입니다. 다른 하나는 이 round 뒤에 통과한 리뷰에서 나온 것입니다. 그 통과한 리뷰의 Style 항목은 implementer에게 한 번 더 보냅니다. 이 수정은 다시 리뷰하지 않습니다. conductor gate는 `gh pr create --head <branch> ...` 형태만 받습니다. `--head <branch>`는 `create` 바로 뒤에 적어야 합니다. gate는 PR head 트리에 통과 기록이 없으면 거부합니다. 그 트리의 마지막 리뷰가 FAIL이어도 거부합니다. 거부된 PR은 사용자가 자기 터미널에서 엽니다.
 6. conductor가 PR을 만듭니다(본문에 `Fixes #N`, issue를 닫지 않는 PR은 `Refs #N`). merge는 사용자가 하거나, 사용자가 시킨 대로 conductor가 `gh pr merge <n> --squash`로 합니다. 이때 ask 규칙이 매번 사용자에게 확인을 받고, gate는 `--admin`을 거부합니다.
-7. merge 뒤 `harness lane rm <issue#>`가 폴더와 브랜치를 지웁니다. PR이 merge 또는 close되고 미푸시 커밋이 없을 때만 지워집니다. ignored 파일이 사라질 때도 거부합니다. PR이 merge됐으면 원격 브랜치도 지웁니다. 진행 기록은 주 폴더의 `progress.jsonl`에 이미 있으므로 지워지지 않습니다.
+7. merge 뒤 `harness lane rm <issue#>`가 폴더와 브랜치를 지웁니다. PR이 merge 또는 close되고 미푸시 커밋이 없을 때만 지워집니다. ignored 파일이 사라질 때도 거부합니다. PR이 merge됐으면 원격 브랜치도 지웁니다. `~/.claude/agents`, `~/.claude/skills`, `~/.local/bin`의 링크가 그 폴더를 가리켜도 거부합니다. 이때는 주 폴더에서 `./install.sh`를 실행한 뒤 다시 지웁니다. `--force`는 이 검사를 건너뜁니다. 진행 기록은 주 폴더의 `progress.jsonl`에 이미 있으므로 지워지지 않습니다.
 
 `follow-up` 라벨은 harness가 찾았고 PR에 담을 수 없는 항목에 붙입니다. flake 기록, 범위 밖의 버그, reminder, 위 5번에서 남은 Minor가 해당합니다. 사용자를 기다리는 항목(미룬 결정, 필요한 사용자 조치)도 해당합니다. 사람이 읽거나 조치해야 하는 issue에는 `needs-user` 라벨을 붙입니다. 대상은 세 가지입니다. 첫째는 작업을 막는 버그입니다. 둘째는 필요한 사용자 조치입니다. 셋째는 지금은 작업을 막지 않고 날짜나 사건을 기다리는 결정입니다. harness가 찾은 항목이면 `follow-up`과 `needs-user`를 모두 붙입니다. 그래서 열린 task 목록에는 나오지 않습니다. task issue에도 사용자를 기다리는 동안 `needs-user`를 붙일 수 있습니다. 작업을 막는 결정은 issue로 남기지 않고 conductor가 바로 묻습니다. 사용자는 `gh issue list --label needs-user`로 확인합니다. 사용자가 답하거나 조치하면 conductor가 라벨을 뗍니다.
 

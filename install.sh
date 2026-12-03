@@ -5,6 +5,7 @@
 # `--uninstall [--dry-run] [--force]` removes what this checkout installed (links, the three hooks, the
 # seven settings keys when still at their install value) and nothing else; --dry-run only lists, --force
 # skips the live harness-run guard. Backups (settings.json.bak.<ts>, agents/<n>.bak.<ts>, skills.bak/<n>.<ts>) stay.
+# `--help`/`-h` prints the usage. Any other or extra argument is refused before anything is touched (#452).
 # Overridable for tests: CLAUDE_DIR, BIN_DIR; HARNESS_UNINSTALL_PS (file used instead of `ps` output)
 set -eu
 
@@ -20,6 +21,30 @@ MATCHER="Edit|Write|Read|Grep|Glob|Bash"
 
 die() { echo "install: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required but not on PATH"; }
+
+usage() {
+  cat <<'EOF'
+usage: install.sh                                    install this checkout into ~/.claude and ~/.local/bin
+       install.sh --test                             run the test suites; installs nothing
+       install.sh --uninstall [--dry-run] [--force]  remove what this checkout installed
+       install.sh --help | -h                        print this text
+EOF
+}
+bad_arg() { echo "install: unknown argument '$1'" >&2; usage >&2; exit 1; }
+
+# the whole command line is checked before anything is touched (#452: `--help` used to install the folder it
+# sat in). Only these shapes pass; $# decides, so an empty-string argument is not "no argument".
+if [ $# -gt 0 ]; then
+  case "$1" in
+    --test) [ $# -eq 1 ] || bad_arg "$2" ;;
+    --help|-h) [ $# -eq 1 ] || bad_arg "$2"; usage; exit 0 ;;
+    --uninstall)
+      for a in "${@:2}"; do
+        case "$a" in --dry-run|--force) ;; *) bad_arg "$a" ;; esac
+      done ;;
+    *) bad_arg "$1" ;;
+  esac
+fi
 
 # --- ownership rules shared by install (prune) and --uninstall -----------------------------------
 HOOK_BASES="conductor-gate.sh conductor-resume.sh notify-decision.sh"
@@ -221,7 +246,6 @@ if [ "${1:-}" = "--uninstall" ]; then
     case "$a" in
       --dry-run) dry=1 ;;
       --force) force=1 ;;
-      *) die "usage: install.sh --uninstall [--dry-run] [--force]" ;;
     esac
   done
   # validate before modifying anything (same checks as install); a missing settings.json means links only

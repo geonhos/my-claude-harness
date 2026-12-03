@@ -229,6 +229,23 @@ check "prune: no backup made for the pruned link" [ -z "$(ls -d "$T15"/claude/sk
 install_in "$T15"
 check "prune: second install prints no pruned line" [ "$(grep -c '^pruned dangling link ' "$T15/out.txt")" -eq 0 ]
 
+# #407: the checkout's claude/skills is gone, so the target's parent cannot be entered: only the two spellings
+# of that directory ($REPO as invoked, $REPO_P physical) count. A copy of the checkout, run through a symlink.
+T16=$(newdir prunegone); mkdir -p "$T16/co" "$T16/home/claude/skills"
+(cd "$REPO" && tar --exclude=./.git --exclude=./.harness --exclude=./claude/skills -cf - .) | (cd "$T16/co" && tar -xf -)
+ln -s "$T16/co" "$T16/via"
+T16P=$(cd "$T16/co" && pwd -P)
+ln -s "$T16/via/claude/skills/dead-logical" "$T16/home/claude/skills/dead-logical"     # $REPO spelling: pruned
+ln -s "$T16P/claude/skills/dead-physical" "$T16/home/claude/skills/dead-physical"      # $REPO_P spelling: pruned
+ln -s "$T16/co2/claude/skills/dead-foreign" "$T16/home/claude/skills/dead-foreign"     # another folder, parent gone: kept
+HOME="$T16/home" CLAUDE_DIR="$T16/home/claude" BIN_DIR="$T16/home/bin" GIT_IGNORE="$T16/home/gitignore" /bin/bash "$T16/via/install.sh" >"$T16/out.txt" 2>&1
+RC=$?
+check "prune, parent gone: rc 0" [ "$RC" -eq 0 ]
+check "prune, parent gone: premise: claude/skills absent" [ ! -e "$T16/co/claude/skills" ]
+check "prune, parent gone: link in the \$REPO spelling removed" [ ! -L "$T16/home/claude/skills/dead-logical" ]
+check "prune, parent gone: link in the \$REPO_P spelling removed" [ ! -L "$T16/home/claude/skills/dead-physical" ]
+check "prune, parent gone: link to another folder kept" [ -L "$T16/home/claude/skills/dead-foreign" ]
+
 # a moved checkout whose old path was Korean-named: its stale hooks are pruned too
 T12k=$(newdir movedko); mkdir -p "$T12k/claude" "$T12k/old/작업"
 (cd "$REPO" && tar --exclude=./.git --exclude=./.harness -cf - .) | (cd "$T12k/old/작업" && tar -xf -)
@@ -471,12 +488,12 @@ check "korean-writing checklist: sentence length is measured (#446)" says claude
 check "reviewer: Style never affects the VERDICT" grep -qF 'and never affect the VERDICT' "$REPO/claude/agents/reviewer.md"
 check "reviewer: Style bullets do not count toward the line limit" grep -qF 'Style bullets do not count toward the report'"'"'s line limit' "$REPO/claude/agents/reviewer.md"
 check "AGENTS.md: a PR that does not close its issue writes Refs #N" grep -qF 'writes `Refs #N`' "$REPO/AGENTS.md"
-check "README: a PR that does not close its issue writes Refs #N" grep -qF 'Refs #N' "$REPO/README.md"
+check "README: a PR that does not close its issue writes Refs #N" grep -qF 'issue를 닫지 않는 PR은 `Refs #N`' "$REPO/README.md"
 for _f in analyst implementer reviewer; do
   check "$_f prompt: report names denied tool calls" grep -qF 'If a tool call was denied, name what was denied and what you did instead (or that you did nothing).' "$REPO/claude/agents/$_f.md"
 done
-check "conductor: verify failure asked only on the same step and error twice" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/agents/conductor.md"
-check "harness: the verify FAIL next: line asks only on the same step and error twice" grep -qF 'two consecutive /implement rounds fail at the same step with the same error' "$REPO/bin/harness"
+check "conductor: verify failure asked only after two consecutive rounds, same step and error" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/agents/conductor.md"
+check "harness: the verify FAIL next: line names two consecutive rounds, same step and error" grep -qF 'two consecutive /implement rounds fail at the same step with the same error' "$REPO/bin/harness"
 check "conductor: ask list names the repeated verify failure" grep -qF "a verify failure that repeats (exit 5)" "$REPO/claude/agents/conductor.md"
 check "no old two-FAIL rule in claude/" bash -c '! grep -rEq "consecutive (review )?FAILs|2 such rounds|2 failed rounds" "$1"' _ "$REPO/claude"
 check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent prompt or skill change' "$REPO/claude/agents/conductor.md"
@@ -783,6 +800,59 @@ check "sessionUrl true warns" grep -qF 'install: kept attribution.sessionUrl (cu
 attr_case suB '{"attribution":{"sessionUrl":false}}'
 check "sessionUrl false kept as is" [ "$(jq -c .attribution.sessionUrl "$AS")" = false ]
 check "sessionUrl false: no warning" [ "$(grep -c 'install: kept' "$AD/out1.txt")" -eq 0 ]
+
+# --- argument check (#452): unknown or extra arguments install nothing --------------------------
+# arg_run ARGS...: install.sh in a fresh fake home (no CLAUDE_DIR/BIN_DIR), stdout and stderr apart
+# (never piped to head). HARNESS_TESTS_DIR is a scratch dir so a `--test` that gets through stays small.
+arg_run() {
+  AH=$(mktemp -d "$ROOT/args.XXXXXX"); mkdir "$AH/home" "$AH/suites"
+  printf '#!/bin/bash\necho suite-ran\n' > "$AH/suites/a.test.sh"
+  env -u CLAUDE_DIR -u BIN_DIR HOME="$AH/home" HARNESS_TESTS_DIR="$AH/suites" HARNESS_TEST_LOG="$AH/log" \
+    HARNESS_UNINSTALL_PS=/dev/null /bin/bash "$REPO/install.sh" "$@" >"$AH/out" 2>"$AH/err"
+  ARC=$?
+  OUT="rc=$ARC out=$(cat "$AH/out") err=$(cat "$AH/err")"
+}
+untouched() { [ -z "$(ls -A "$AH/home")" ]; }
+for a in --help -h; do
+  arg_run "$a"
+  check "args $a: exit 0" [ "$ARC" -eq 0 ]
+  check "args $a: usage on stdout" grep -q '^usage: install.sh' "$AH/out"
+  check "args $a: usage names --test" grep -qF 'install.sh --test' "$AH/out"
+  check "args $a: usage names --uninstall" grep -qF 'install.sh --uninstall [--dry-run] [--force]' "$AH/out"
+  check "args $a: nothing on stderr" [ ! -s "$AH/err" ]
+  check "args $a: nothing created" untouched
+done
+# bad_args LABEL ARGS...: one error line plus usage on stderr, exit 1, nothing created or run
+bad_args() {
+  local l=$1; shift
+  arg_run "$@"
+  check "args $l: exit 1" [ "$ARC" -eq 1 ]
+  check "args $l: error line first" grep -q '^install: unknown argument' <(head -n 1 "$AH/err")
+  check "args $l: usage on stderr" grep -q '^usage: install.sh' "$AH/err"
+  check "args $l: nothing on stdout" [ ! -s "$AH/out" ]
+  check "args $l: nothing created" untouched
+}
+bad_args "--bogus" --bogus
+bad_args "bare word" install
+bad_args "empty string" ""
+bad_args "--dry-run alone" --dry-run
+bad_args "--force alone" --force
+bad_args "--test x" --test x
+bad_args "--help --test" --help --test
+bad_args "-h x" -h x
+bad_args "--uninstall --bogus" --uninstall --bogus
+bad_args "--uninstall --help" --uninstall --help
+bad_args "--uninstall --dry-run x" --uninstall --dry-run x
+# the accepted forms still work
+arg_run
+check "args none: exit 0" [ "$ARC" -eq 0 ]
+check "args none: installs" [ -L "$AH/home/.local/bin/harness" ]
+arg_run --test
+check "args --test: runs the suites" [ "$ARC/$(grep -c '^suite-ran$' "$AH/out")" = 0/1 ]
+for a in "--uninstall" "--uninstall --dry-run" "--uninstall --force" "--uninstall --force --dry-run"; do
+  arg_run $a
+  check "args $a: accepted" [ "$ARC/$(grep -c '^nothing to remove$' "$AH/out")" = 0/1 ]
+done
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]
