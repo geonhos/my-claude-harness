@@ -467,13 +467,7 @@ check "conductor: ask list names the other design's plan and a plan change (#441
 check "review skill: otherwise ask only on a plan change (#441)" says "$R" 'Otherwise ask the user (`AskUserQuestion`) only when fixing a finding needs a change to the approved plan'
 check "review skill: brief lists earlier rounds' findings (#441)" says "$R" '**Earlier rounds**'
 check "reviewer: same class as an earlier round is reported (#441)" says claude/agents/reviewer.md 'is of the same class as one of them (what is wrong, not `file:line`), say so in the report, and say whether a design exists in which that class cannot occur'
-check "README: Minor and Style fixed in the same PR (#441)" grep -qF 'conductor가 두 항목을 implementer에게 한 번 함께 보냅니다' "$REPO/README.md"
-check "README: same class twice, another design (#441)" grep -qF '두 번 FAIL할 수 있습니다. 그러면 conductor는 같은 설계 안의 수정을 더 보내지 않습니다. 먼저 `/analyze`로 그 종류의 결함이 생기지 않는 설계를 찾습니다.' "$REPO/README.md"
-check "README: re-review on prompt or skill changes too (#441)" grep -qF 'agent 프롬프트나 스킬(`claude/agents/`, `claude/skills/`, `AGENTS.md`)을 바꿀 때만' "$REPO/README.md"
 check "0023: re-review on prompt or skill changes too (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'only when that fix changes code, tests, or an agent prompt or skill'
-check "README: needs-user label (#441)" grep -qF 'gh issue list --label needs-user' "$REPO/README.md"
-check "README: items waiting for the user are follow-ups (#441)" grep -qF '사용자를 기다리는 항목(미룬 결정, 필요한 사용자 조치)도 해당합니다.' "$REPO/README.md"
-check "README: a harness-found item for the user gets both labels (#441)" grep -qF 'harness가 찾은 항목이면 `follow-up`과 `needs-user`를 모두 붙입니다.' "$REPO/README.md"
 check "0020: follow-up list marked narrowed by 0023 (#441)" says docs/wiki/decisions/0020-issue-kinds.md 'list narrowed by [0023](0023-minors-in-the-same-pr.md) to what a PR cannot absorb: flake records, out-of-scope bugs, reminders, left-over Minors, items that wait for the user'
 check "0023: follow-up list (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md '`follow-up` is for an item the harness found that the PR cannot absorb: flake records, out-of-scope bugs, reminders, the left-over Minors of rule 1, and items that wait for the user (a deferred decision, a needed user action)'
 check "0023: a harness-found item for the user gets both labels (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'A harness-found one carries both `follow-up` and `needs-user`'

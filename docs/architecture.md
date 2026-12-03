@@ -23,7 +23,7 @@ flowchart LR
 설정은 `install.sh`의 두 작업이 전부입니다. `~/.claude/settings.json`에 훅을 쓰고, `agents/`, `skills/`, `bin/`을 `~/.claude`와 `~/.local/bin`에 심볼릭 링크합니다. 저장소마다 `harness init`이 다음을 합니다.
 
 - `.harness/asks/`와 `agent = conductor`를 만듭니다.
-- deny 규칙 23개를 설정에 넣습니다.
+- deny 규칙을 설정에 넣습니다.
 - `AGENTS.md`에 harness 규칙 블록을 만들거나 덧붙입니다.
 - `.harness/` 등을 `.git/info/exclude`에 넣습니다.
 - 주 폴더면 GitHub 저장소에 `follow-up`, `needs-user`, `wiki` 라벨 중 없는 것을 만듭니다.

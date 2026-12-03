@@ -25,8 +25,8 @@ cd ~/workspace/my-claude-harness
 그 밖의 인자와 남는 인자(`--test x`, `--help --test`, 빈 문자열)는 거부합니다. `install: unknown argument '<인자>'` 한 줄과 usage를 stderr에 출력하고 exit 1입니다. 이 검사는 파일을 옮기거나 링크하거나 백업하기 전에 합니다.
 
 - `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/<이름>.<타임스탬프>`로 옮깁니다).
-- `claude/skills/korean-writing/`은 conductor와 worker가 모두 쓰는 한국어 작성 스킬입니다(결정 0015). 나머지 스킬 넷은 conductor 전용입니다.
-- `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다. `lib/`는 링크 없이 실제 경로로 찾습니다.
+- `claude/skills/korean-writing/`은 conductor와 worker가 모두 쓰는 한국어 작성 스킬입니다(결정 0015). 나머지 스킬은 conductor 전용입니다.
+- `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다. `lib/`는 링크 없이 실제 경로로 찾습니다. 작업 폴더(`harness lane`)에서 설치하면 링크가 그 폴더를 가리키게 됩니다.
 - `~/.claude/settings.json`에 다음을 병합합니다.
   - PreToolUse gate 훅, SessionStart 훅(`conductor-resume.sh`), Notification 훅(`notify-decision.sh`)
   - `env.BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS`
@@ -37,7 +37,7 @@ cd ~/workspace/my-claude-harness
 
 ### 제거: `./install.sh --uninstall [--dry-run] [--force]`
 
-이 체크아웃이 설치한 것만 지웁니다(링크, 훅 세 개, 키 일곱 개: `promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 백업(`settings.json.bak.<ts>`, `agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`)은 남깁니다.
+이 체크아웃이 설치한 것만 지웁니다(링크, 훅 항목, 다음 키: `promptCacheTtl`, `subagentPromptCacheTtl`, `env.BASH_DEFAULT_TIMEOUT_MS`, `env.BASH_MAX_TIMEOUT_MS`, `attribution.commit`, `attribution.pr`, `attribution.sessionUrl`). 백업(`settings.json.bak.<ts>`, `agents/<n>.bak.<ts>`, `skills.bak/<n>.<ts>`)은 남깁니다.
 
 - `--dry-run`: 아무것도 바꾸지 않고 live-run 검사도 하지 않습니다. 실제 실행과 같은 `remove …` 줄, 경고, `keep key …` 줄을 출력합니다. 지울 것이 있으면 이어서 백업 목록(백업이 있을 때)과 힌트 두 줄을 출력하고 `dry run: nothing was changed`로 끝납니다. 지울 것이 없으면 `nothing to remove`만 출력하고 끝납니다.
 - `--force`: 살아 있는 `harness-run`이 있어도 지웁니다. 없으면 거부합니다(worker가 `harness-verify`를 잃습니다). 거부는 프로세스 목록에서 `harness-run <role> <id> <root>` 모양을 찾아 판단합니다. 이 모양은 스크립트가 첫 단어이거나 `bash` 같은 셸 다음 단어이고, 인자가 셋 이상인 것입니다. `vim harness-run`이나 인자 없는 `harness-run` 프로세스는 막지 않습니다.
@@ -53,8 +53,8 @@ cd ~/workspace/my-claude-harness
   같은 폴더를 가리키는 훅 경로도 이 체크아웃의 것으로 봅니다.
 - U2: 끊어진 링크는 그 이름이 이 체크아웃에 있고 대상 끝이 `/claude/agents/<n>.md`, `/claude/skills/<n>`, `/bin/<n>`으로 같을 때만 지웁니다. 다른 dotfiles 저장소를 가리키는 끊어진 링크는 남습니다.
 - U3: 이 체크아웃 밖의 존재하는 경로를 가리키는 링크(작업 폴더, 다른 클론)는 남기고 `installed from <path>; run its install.sh --uninstall`로 경고합니다. 일반 파일과 디렉터리는 건드리지 않습니다.
-- U4: 훅 항목은 `.command`가 `$REPO/claude/hooks/<b>`와 같거나, 같은 세 이름으로 끝나는 절대 경로인데 파일이 없을 때만 지웁니다. 존재하는 다른 체크아웃의 경로는 경고하고 남깁니다. 인자·따옴표가 있거나 이름이 다른 명령은 건드리지 않습니다. 항목이 비면 그 항목과 빈 이벤트 배열도 지웁니다. `$REPO`와 정확히 같은 명령은 경로에 어떤 문자가 있어도 지웁니다. 옛 경로에 공백이나 셸 특수문자가 있던 오래된 훅은 래퍼 명령과 구별되지 않아 남습니다. 직접 지워야 합니다.
-- U5: 키 일곱 개는 값이 install 값과 같을 때만 지웁니다. 다르면 남기고 알립니다. 사용자가 install 전에 같은 값을 직접 넣어 두었어도(예: 자기 `attribution.sessionUrl: false`) 값이 같으면 지웁니다. `env`와 `attribution`은 `{}`가 될 때만 지웁니다. 객체가 아닌 `attribution`(예: `false`)은 건드리지 않고 `keep key attribution (not an object; left untouched)` 줄로 알립니다.
+- U4: 훅 항목은 `.command`가 `$REPO/claude/hooks/<b>`와 같거나, 같은 `<b>` 이름으로 끝나는 절대 경로인데 파일이 없을 때만 지웁니다. 존재하는 다른 체크아웃의 경로는 경고하고 남깁니다. 인자·따옴표가 있거나 이름이 다른 명령은 건드리지 않습니다. 항목이 비면 그 항목과 빈 이벤트 배열도 지웁니다. `$REPO`와 정확히 같은 명령은 경로에 어떤 문자가 있어도 지웁니다. 옛 경로에 공백이나 셸 특수문자가 있던 오래된 훅은 래퍼 명령과 구별되지 않아 남습니다. 직접 지워야 합니다.
+- U5: 위 키는 값이 install 값과 같을 때만 지웁니다. 다르면 남기고 알립니다. 사용자가 install 전에 같은 값을 직접 넣어 두었어도(예: 자기 `attribution.sessionUrl: false`) 값이 같으면 지웁니다. `env`와 `attribution`은 `{}`가 될 때만 지웁니다. 객체가 아닌 `attribution`(예: `false`)은 건드리지 않고 `keep key attribution (not an object; left untouched)` 줄로 알립니다.
 
 install도 같은 규칙으로 정리합니다.
 
@@ -86,7 +86,8 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
   - 로컬 설정이 프로젝트 설정보다 우선합니다.
   - worker는 `lib/harness-headless.sh`가 설정하는 환경 변수 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=160000`을 그대로 씁니다. 환경 변수가 설정 키보다 우선합니다.
   - 상수는 `bin/harness`의 `HARNESS_ACW`입니다.
-- worker deny 규칙(결정 0014, #165). 항상 `.claude/settings.local.json`의 `permissions.deny`에 쓰고 `--shared`여도 커밋하지 않습니다. 끄는 플래그는 없고 init을 실행할 때마다 빠진 규칙을 다시 채웁니다. 순서대로: `Bash(git reset *--hard*)`, `Bash(git clean *)`, `Bash(git push *--force*)`, `Bash(git push -f*)`, `Bash(git push * -f*)`, `Read(.env)`, `Read(.env.*)`, `Read(~/.ssh/**)`, `Read(~/.aws/**)`. 결정 0021(#413)이 열네 개를 덧붙입니다: `Bash(git checkout -- .)`, `Bash(git checkout .)`, `Bash(git restore .)`, `Bash(git stash drop*)`, `Bash(git stash clear*)`, `Bash(git push *--delete*)`, `Bash(git push -d*)`, `Bash(git push * -d*)`, `Bash(git push * +*)`, `Bash(git push * :**)`, `Read(~/.config/gh/**)`, `Read(~/.gnupg/**)`, `Read(~/.npmrc)`, `Read(~/.git-credentials)`. 끝이 `:*`인 규칙은 Claude Code가 예전 접두사 형식으로 읽어 매칭되지 않습니다. 그래서 `:**`로 씁니다(`claude -p` probe로 확인). `rm -rf` 규칙은 `/tmp` 정리를 막으므로 없습니다. 상수는 `bin/harness`의 `HARNESS_DENY_RULES` 하나입니다.
+- worker deny 규칙(결정 0014, #165). 항상 `.claude/settings.local.json`의 `permissions.deny`에 쓰고 `--shared`여도 커밋하지 않습니다. 끄는 플래그는 없고 init을 실행할 때마다 빠진 규칙을 다시 채웁니다. 순서대로: `Bash(git reset *--hard*)`, `Bash(git clean *)`, `Bash(git push *--force*)`, `Bash(git push -f*)`, `Bash(git push * -f*)`, `Read(.env)`, `Read(.env.*)`, `Read(~/.ssh/**)`, `Read(~/.aws/**)`. 결정 0021(#413)이 다음 규칙을 덧붙입니다: `Bash(git checkout -- .)`, `Bash(git checkout .)`, `Bash(git restore .)`, `Bash(git stash drop*)`, `Bash(git stash clear*)`, `Bash(git push *--delete*)`, `Bash(git push -d*)`, `Bash(git push * -d*)`, `Bash(git push * +*)`, `Bash(git push * :**)`, `Read(~/.config/gh/**)`, `Read(~/.gnupg/**)`, `Read(~/.npmrc)`, `Read(~/.git-credentials)`. 끝이 `:*`인 규칙은 Claude Code가 예전 접두사 형식으로 읽어 매칭되지 않습니다. 그래서 `:**`로 씁니다(`claude -p` probe로 확인). `rm -rf` 규칙은 `/tmp` 정리를 막으므로 없습니다. 상수는 `bin/harness`의 `HARNESS_DENY_RULES` 하나입니다.
+- deny 규칙 `Read(.env.*)`는 `.env.example` 편집도 막습니다. `&&`로 이은 명령은 한 부분만 걸려도 통째로 거부됩니다. 파일 하나를 되돌리는 `git restore <file>`·`git checkout -- <file>`은 deny 규칙에 걸리지 않습니다.
 - harness allow·ask 규칙(결정 0014, #316). deny 규칙과 같이 항상 `.claude/settings.local.json`의 `permissions.allow`와 `permissions.ask`에 쓰고 `--shared`, `--no-agent`와 상관없습니다. allow: `Bash(harness)`, `Bash(harness *)`. ask: `Bash(harness * --force*)`, `Bash(gh pr merge*)`(#413: conductor의 merge마다 사용자에게 확인을 받습니다. `--admin`은 gate가 거부합니다). 중간의 `*`는 공백을 포함해 매칭됩니다(deny 규칙 `Bash(git push *--force*)`와 같은 방식). 그래서 `harness lane rm 12 --force`, `harness -C /x lane rm 12 --force`, `harness close analyst --force`가 모두 걸립니다. ask가 allow보다 우선합니다. 이 규칙은 인라인 지시문에 ` --force`가 들어 있는 `harness ask`도 막습니다. 그런 문장은 brief 파일에 둬야 합니다. worker는 같은 파일을 읽지만 `bin/harness-run`이 `--disallowedTools`로 `Bash(harness ask *)`, `Bash(harness -C *)`, `Bash(harness lane *)`, `Bash(harness close *)`를 막습니다(deny가 allow보다 우선). 상수는 `bin/harness`의 `HARNESS_ALLOW_RULES`, `HARNESS_ASK_RULES`입니다.
 - 병합: 기존 `permissions.deny`·`allow`·`ask` 항목은 유지하고 빠진 규칙만 덧붙입니다. 바꿀 것이 없으면 쓰지 않습니다. 이때 출력은 "deny rules present"와 "allow and ask rules present"뿐입니다. 쓸 때는 `.bak`을 한 번만 남깁니다.
   - 쓸 파일을 병합할 수 없으면 init은 아무것도 만들지 않고 파일을 그대로 둡니다(`.bak` 없음). 파일 이름과 원인을 stderr에 출력하고 exit 1로 실패합니다.
@@ -100,7 +101,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
 - `harness ask`는 `.claude/settings.local.json`에 deny·allow·ask 규칙이 하나라도 없으면 stderr에 한 줄 경고하고 계속 진행합니다. 경고는 `harness init`을 다시 실행하라는 안내이고, 체크아웃 경로가 들어갑니다. `-C <lane>`이면 그 폴더의 파일을 봅니다. 규칙은 보안 경계가 아니라 일반적인 호출만 막습니다. 그래서 다음과 같은 형태는 검사가 다루지 못합니다: `git -C <dir>` 형태, `git checkout HEAD -- .`, `git restore --source=HEAD --worktree .`, `sh -c`, 묶은 짧은 flag, `git`의 절대 경로(`/usr/bin/git push --force`).
 - `harness ask`는 `~/.claude/settings.json`, 저장소의 `.claude/settings.json`, `.claude/settings.local.json`의 훅 명령에서 스크립트 경로(앞의 `~`, `$HOME`, `$CLAUDE_PROJECT_DIR` 확장, 심링크 따라감)를 확인합니다. `conductor-gate`가 있어야 할 파일이 없거나 읽을 수 없으면 `harness ask`가 시작을 거부합니다(exit 1). 이때 설정 파일, 경로, 고치는 방법(`./install.sh`)을 알립니다. 다른 훅이 없으면 경고 한 줄만 내고 계속합니다. 경로가 아닌 명령은 건너뛰고, 훅이 하나도 없으면(harness를 쓰지 않는 설정) 거부하지 않습니다.
 - 작업 규칙 블록(결정 0016, #243). `AGENTS.md`에 `harness:rules` 블록을 씁니다(마커는 `<!-- harness:rules begin -->`, `<!-- harness:rules end -->`). 내용은 `claude/templates/agents-rules.md`입니다. 파일이 없으면 만들고 git 제외 목록에 넣으며, `--shared`면 제외하지 않습니다. 파일이 있으면 마커 밖의 글은 한 글자도 바꾸지 않고 블록만 덧붙이거나 갱신합니다. 마커가 깨져 있으면 init은 아무것도 바꾸지 않고 실패합니다. 작업 폴더(`harness lane`)에서는 git에 보이는 변경을 만들지 않습니다. `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 있으면 Claude Code가 `AGENTS.md`를 읽지 않습니다. 그래서 그 파일에 `@AGENTS.md` 줄을 넣으라고 stderr로 안내할 뿐 고치지 않습니다. 되돌리려면 블록을 지웁니다(init이 만든 파일이면 파일과 제외 목록의 `AGENTS.md` 줄도 지웁니다).
-- GitHub 라벨(#390). 라벨이 없는 저장소에서는 `gh issue create --label`이 실패합니다. 그래서 init이 라벨 세 개를 만듭니다.
+- GitHub 라벨(#390). 라벨이 없는 저장소에서는 `gh issue create --label`이 실패합니다. 그래서 init이 다음 라벨을 만듭니다.
   - `follow-up`(색 `D93F0B`), `needs-user`(색 `D93F0B`), `wiki`(색 `F9D0C4`)이며 설명은 영어입니다. 상수는 `bin/harness`의 `HARNESS_LABELS`입니다.
   - `gh label list`로 확인하고 없는 라벨만 `gh label create`로 만듭니다. `--force`는 쓰지 않으므로 있는 라벨의 색과 설명은 그대로입니다. 이름은 대소문자를 구별하지 않고 비교합니다.
   - 주 폴더에서만 돕니다. 작업 폴더(`harness lane`)에서는 `gh`를 부르지 않고 아무것도 출력하지 않습니다.
@@ -117,7 +118,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
     - `gh`가 stderr에 쓴 첫 줄(인증 안 됨, 오프라인, GitHub가 아닌 remote). stderr가 비어 있으면 `gh exit <코드>`
   - `gh` 호출 하나는 10초에서 끊고 입력을 묻지 않습니다. 첫 실패 뒤에는 `gh`를 더 부르지 않습니다. 이 단계 때문에 init이 실패하지 않습니다.
 - init하지 않은 저장소에서는 gate·resume 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다. 그 저장소의 세션은 일반 Claude Code 세션입니다.
-- 되돌리기(저장소별)는 `--uninstall`이 하지 않습니다. `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다. 그 세션에서는 gate가 꺼집니다. 그 세션은 기본 시스템 프롬프트와 모든 도구를 씁니다. GitHub에 만든 라벨은 남습니다.
+- 되돌리기(저장소별)는 `--uninstall`이 하지 않습니다. `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙과 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다. 그 세션에서는 gate가 꺼집니다. 그 세션은 기본 시스템 프롬프트와 모든 도구를 씁니다. GitHub에 만든 라벨은 남습니다.
 
 ## conductor 루프
 
@@ -201,7 +202,7 @@ harness: <링크> points into <작업 폴더>; run ./install.sh in <기본 폴�
 |------|------|------|
 | `recent[].ts` | string | 기록 시각(UTC, ISO 8601) |
 | `recent[].agent` | string | 역할 |
-| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`입니다. 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>`. band와 다른 경우가 둘 있습니다. 하나는 폴더 이름이 숫자뿐이고 브랜치가 `feat\|fix\|docs/<n>-*` 꼴이 아닌 작업 폴더입니다. `recent`는 `#<폴더 이름>`, band는 브랜치 이름(detached HEAD면 폴더 이름)입니다. 다른 하나는 `feat/021-x`처럼 번호가 0으로 시작하는 브랜치입니다. `recent`는 `#021`, band는 `#21`입니다 |
+| `recent[].folder` | string | 작업 폴더 표시. 작업 폴더에서 끝난 실행은 이슈 번호가 숫자로만 되어 있으면 `#<lane>`입니다. 아니면 band와 같은 표시(브랜치 이름, detached HEAD면 폴더 이름)입니다. 주 폴더는 `main`. 숫자가 아닌 id의 행이 `label` 없이 기록된 경우(이 필드가 생기기 전)는 `#<id>`. band와 다른 경우가 있습니다. 하나는 폴더 이름이 숫자뿐이고 브랜치가 `feat\|fix\|docs/<n>-*` 꼴이 아닌 작업 폴더입니다. `recent`는 `#<폴더 이름>`, band는 브랜치 이름(detached HEAD면 폴더 이름)입니다. 다른 하나는 `feat/021-x`처럼 번호가 0으로 시작하는 브랜치입니다. `recent`는 `#021`, band는 `#21`입니다 |
 | `recent[].exit` | number\|null | ask의 exit code |
 | `recent[].verify` | string\|null | implementer의 검증 결과. 그 밖의 역할은 `null` |
 | `recent[].dur_s` | number\|null | 실행 시간(초) |
@@ -214,7 +215,7 @@ harness: <링크> points into <작업 폴더>; run ./install.sh in <기본 폴�
 
 1. `running`: worker pid가 살아 있습니다. 또는 실행한 지 15초 안이고 이 ask의 pid 파일이 아직 없는 경우입니다(시작 유예).
 2. `exited`: `exit.json`의 `ask_id`가 현재 ask와 같습니다. 다른 ask의 `exit.json`은 무시합니다.
-3. `dead`: 위 둘이 아닙니다. pid가 없고 맞는 `exit.json`도 없습니다.
+3. `dead`: 위 어느 것도 아닙니다. pid가 없고 맞는 `exit.json`도 없습니다.
 
 버전 약속: 필드는 추가만 합니다. 이름을 바꾸거나 뜻을 바꾸면 `version`을 올립니다. 읽는 쪽은 모르는 필드를 무시해야 합니다.
 
@@ -254,7 +255,7 @@ worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 
 
 ## conductor가 직접 할 수 있는 일, 한계
 
-허용 목록은 [architecture.md](architecture.md) §3에 있습니다. conductor는 gate의 거부 사유(`claude/hooks/conductor-gate.sh`의 `MSG_BASH`)로도 목록을 봅니다. 쓰기는 `docs/**/*.md`와 `.harness/`이고, Bash는 호출마다 단순 명령 하나입니다.
+허용 목록은 [architecture.md](architecture.md) §3에 있습니다. conductor는 gate의 거부 사유(`claude/hooks/conductor-gate.sh`의 `MSG_BASH`)로도 목록을 봅니다. 쓰기는 `docs/**/*.md`와 `.harness/`이고, Bash는 호출마다 단순 명령 하나입니다. conductor gate가 거부한 PR은 사용자가 자기 터미널에서 엽니다. 거부 조건은 [architecture.md](architecture.md) §4에 있습니다.
 
 거부 사유에 없는 제한 일부는 `claude/agents/conductor.md`의 "You may run directly"에 있습니다. 두 곳이 모든 제한을 담지는 않습니다. 예를 들어 gate는 `git log -p`, `git log -G`, `git log -S`, `git status -v`도 거부합니다. 전체 판정 기준은 `claude/hooks/conductor-gate.sh`의 코드입니다. 거부해야 하는 명령의 회귀 목록은 `tests/gate-denied.list`에 있습니다.
 
