@@ -108,7 +108,7 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
     - `gh`가 stderr에 쓴 첫 줄(인증 안 됨, 오프라인, GitHub가 아닌 remote). stderr가 비어 있으면 `gh exit <코드>`
   - `gh` 호출 하나는 10초에서 끊고 입력을 묻지 않습니다. 첫 실패 뒤에는 `gh`를 더 부르지 않습니다. 이 단계 때문에 init이 실패하지 않습니다.
 - init하지 않은 저장소에서는 gate·resume 훅이 아무것도 하지 않고 `harness ask`는 거부됩니다. 그 저장소의 세션은 일반 Claude Code 세션입니다.
-- 되돌리기(저장소별, `--uninstall`은 하지 않습니다): `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다. 그 세션에서는 gate가 꺼집니다. 그 세션은 기본 시스템 프롬프트와 모든 도구를 씁니다. GitHub에 만든 라벨은 남습니다.
+- 되돌리기(저장소별)는 `--uninstall`이 하지 않습니다. `.harness/asks/`를 지우고, `agent` 키를 만든 settings 파일에서 지웁니다. deny 규칙 스물세 개와 allow·ask 규칙은 `.claude/settings.local.json`에 남으므로 직접 지워야 합니다. 이 규칙은 그 체크아웃의 모든 Claude Code 세션(conductor와 `--agent solo` 포함)에 적용됩니다. 세션 하나만 끄려면 `HARNESS_ROLE=worker claude --agent solo`를 씁니다. 그 세션에서는 gate가 꺼집니다. 그 세션은 기본 시스템 프롬프트와 모든 도구를 씁니다. GitHub에 만든 라벨은 남습니다.
 
 ## conductor 루프
 
