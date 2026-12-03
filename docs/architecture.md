@@ -99,7 +99,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌립니
   - `git-hooks/`에 링크가 없는 훅 이름은 implementer 환경에서 저장소의 훅으로 넘어가지 않습니다. git이 나중에 추가하는 이름과 git-p4의 `p4-*` 훅이 여기에 듭니다.
   - `jq`가 없으면 두 검사 모두 허용합니다.
   - implementer 환경에서 `git rev-parse --git-path hooks`는 harness의 `git-hooks`를 가리킵니다. 이 경로에 훅을 설치하는 도구는 저장소가 아니라 harness 체크아웃의 파일을 덮어쓸 수 있습니다. 이미 도는 실행은 이 변경을 알아채지 못하고, `harness-run`이 다음 implementer 시작을 거부합니다.
-- reviewer는 `harness-verify run all --base <ref>`를 돌립니다(`<ref>`는 merge-base main, 없으면 master). 리포트에는 `reviewed: <전체 sha>` 줄을 적고, 마지막 줄에 `VERDICT: PASS|FAIL`을 적습니다.
+- reviewer는 먼저 `harness-verify has-pass <head sha>`를 실행하고, exit 0이면 suite를 돌리지 않습니다. exit 1이나 2이거나 리뷰 대상에 commit하지 않은 변경이 있으면 `harness-verify run all`을 실행합니다. 리포트에는 `reviewed: <전체 sha>` 줄을 적고, 마지막 줄에 `VERDICT: PASS|FAIL`을 적습니다.
   - 두 줄이 모두 있으면 `finish_report`가 `review.verdicts`에 한 줄을 붙입니다. 파일은 `<git-common-dir>/harness/review.verdicts`이고 커밋하지 않습니다.
   - 줄의 형식은 `<sha의 tree> PASS|FAIL <epoch> <ask-id>`입니다.
   - `reviewed:` 줄이 없거나 sha를 풀 수 없으면 기록하지 않습니다. 이때 stderr에 한 줄만 냅니다(exit 코드는 그대로).
