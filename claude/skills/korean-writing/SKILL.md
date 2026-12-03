@@ -71,7 +71,8 @@ Enterprise "테크니컬 라이팅 10계명", Microsoft Korean style guide, MOLE
   more attributes.
 
 ## Checklist
-- Is any sentence long or wordy?
+- Before you finish, split each Korean paragraph you wrote or changed into sentences at the ending `.`, `?` or `!`, count the characters of each and split every sentence over 60; one that is long only because of a path or a command may stay.
+- Is any sentence wordy?
 - Can any word or sentence be read two ways?
 - Do subject and predicate agree?
 - Is there a needless passive, causative or translated phrase?

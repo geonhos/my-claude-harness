@@ -16,7 +16,7 @@ into `~/.claude` and `~/.local/bin`.
 ## Harness rules
 - No new mode or mechanism without removing one; a mechanism with no reader for two weeks is removed. Run `harness metrics` before proposing harness changes.
 - `bin/harness` sources `lib/` eagerly from an explicit list (wiki: `in-place-edit-breaks-running-scripts`).
-- Tests: `./install.sh --test` runs every suite in parallel (~70 s); all must pass before a commit. Workers run only the affected suite(s) while iterating; an implementer runs `harness-verify run` before `git push` (refused without a recorded pass for the pushed tree). Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
+- Tests: `./install.sh --test` runs every suite in parallel (~70 s); all must pass before a push. Workers run only the affected suite(s) while iterating; an implementer runs `harness-verify run` before `git push` (refused without a recorded pass for the pushed tree). Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
 - Shell: scripts must run on macOS default bash 3.2: no `declare -A`, `mapfile` or `${var^^}`; use awk for maps. BSD vs GNU `stat`/`date`: see the wiki troubleshooting pages.
 
 ## Wiki

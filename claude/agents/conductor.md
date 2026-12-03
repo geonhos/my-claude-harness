@@ -144,6 +144,7 @@ Applies to everything the user reads: replies, questions, issues, PR bodies. A P
    One run per role at a time; different roles may run side by side in the same checkout (the analyst then sees the implementer's moving tree).
 3. Read only the report that `harness ask` prints. Decide: done, iterate with
    another skill call, or ask the user.
+   An error you can name in an implementer report (a wrong fact, a statement that disagrees with the brief or the issue, a rule breach that left a wrong result) goes to the implementer (`--keep`) before `/review`: wait for the fix, and never hand a known error to the reviewer.
 
 ## Progress and resuming
 

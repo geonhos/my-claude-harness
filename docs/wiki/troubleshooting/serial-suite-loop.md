@@ -1,8 +1,8 @@
 ---
 type: troubleshooting
 status: active
-updated: 2026-11-26
-sources: [ask 1793276439, 20261029-085439-implementer.jsonl, ask 1795055465-13759-24283, "#170"]
+updated: 2026-12-03
+sources: [ask 1793276439, 20261029-085439-implementer.jsonl, ask 1795055465-13759-24283, "#170", "#446"]
 verified_by: serial vs parallel timing in .harness/time-budget-detail.md
 ---
 # Workers looping over test suites serially
@@ -11,6 +11,6 @@ verified_by: serial vs parallel timing in .harness/time-budget-detail.md
 
 **Cause.** The implementer prompt forbade only the literal `./install.sh --test`. A `for t in ...; do bash tests/$t.test.sh; done` over 9-12 suites got around it and runs everything serially (~350 s) where the parallel run takes ~70 s. The Stop hook then runs the full set anyway.
 
-**Fix.** Prompt rule in `claude/agents/implementer.md` and `reviewer.md` (and `AGENTS.md` Harness rules): while iterating run 1-2 affected suites singly; never loop over suites; for more than two suites run `./install.sh --test` once (parallel). Keep "pass those before you commit" in the suite bullet (claude/agents/implementer.md:41): the Stop hook gate runs after the commit and push, so that line is the only thing that orders tests before a commit. A #167 draft dropped it and its own implementer ran the last suite, `git commit` and `git push` in one Bash call (stream 20261119-112158-implementer.jsonl); review restored it.
+**Fix.** Prompt rule in `claude/agents/implementer.md` and `reviewer.md` (and `AGENTS.md` Harness rules): while iterating run 1-2 affected suites singly; never loop over suites; for more than two suites run `./install.sh --test` once (parallel). Keep "pass those before you commit" in the suite bullet (claude/agents/implementer.md:51): the Stop hook gate runs after the commit and push, so that line is the only thing that orders tests before a commit. Its one exception (#446): when `harness-verify run` comes next, the commit precedes that run, and the git `pre-push` hook ([0022](../decisions/0022-push-check-in-git-hook.md)) refuses a push without a recorded pass. A #167 draft dropped it and its own implementer ran the last suite, `git commit` and `git push` in one Bash call (stream 20261119-112158-implementer.jsonl); review restored it.
 
 **Evidence.** analyst ask 1793276439; `.harness/time-budget-detail.md` sections 1-3 (per-ask budget, long Bash calls, per-suite serial wall time).

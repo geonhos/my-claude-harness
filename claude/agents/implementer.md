@@ -48,7 +48,9 @@ you have full tool access.
 - Run the relevant tests and lint before reporting. Add or update tests for
   behaviour you change, and see each new test fail (on the old code, or for a guard with the guarded code removed) and say so in the report.
 - While iterating, run only the 1-2 suites your change affects, one
-  `bash tests/<x>.test.sh` at a time, and pass those before you commit.
+  `bash tests/<x>.test.sh` at a time, and pass those before you commit, except when `harness-verify run` comes next
+  (commit, run it on the clean tree, push): that run counts as their pass, so rerun a suite to see it pass only
+  while debugging a failure.
 - Never loop over suites (serial is ~350 s). Need more than two? Run
   `./install.sh --test` once (parallel, ~70 s).
 - Before `git push`, run `harness-verify run` (configured lint + test over the tree): git's `pre-push`
