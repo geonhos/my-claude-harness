@@ -46,10 +46,11 @@ claude                  # 평소처럼 시작합니다
 - 기본은 `.claude/settings.local.json`(사용자별, 추적 안 됨)에 `"agent": "conductor"`를 씁니다. `--shared`는 `agent` 키만 커밋되는 `.claude/settings.json`에 씁니다. `--no-agent`는 `agent` 키를 쓰지 않습니다.
 - `agent`와 같은 파일에 `"autoCompactWindow": 400000`도 씁니다. conductor 세션이 컨텍스트 40만 토큰 근처에서 자동 압축하게 하는 값입니다. 그 파일에 이미 값이 있거나 추적되는 `.claude/settings.json`에 값이 있으면 그 값을 존중해 쓰지 않습니다. 그 파일이 다른 `agent`를 두고 있거나 `--no-agent`면 쓰지 않습니다. 작업 폴더(`harness lane`)에서는 추적되는 `.claude/settings.json`에 이 키를 쓰지 않고 로컬 파일에 씁니다. 다만 추적되는 파일이 다른 `agent`를 두고 있으면 작업 폴더에서도 쓰지 않습니다. worker는 환경 변수로 16만 토큰을 씁니다.
 - worker deny 규칙 스물세 개를 옵션과 상관없이 항상 `.claude/settings.local.json`에 추가합니다. 목록은 [docs/reference.md](docs/reference.md)에 있고, 대상은 다음과 같습니다.
-  - `git reset *--hard*`, `git clean *`, force push 세 형태
-  - `git checkout .`·`git restore .`·`git stash drop`·`git stash clear`
-  - 원격 브랜치 삭제 형태(`--delete`, `-d`, `+ref`, `:ref`)
-  - `.env`·`.env.*`·`~/.ssh/**`·`~/.aws/**`·`~/.config/gh/**`·`~/.gnupg/**`·`~/.npmrc`·`~/.git-credentials` 읽기 차단
+  - reset·clean 규칙 2개: `git reset *--hard*`, `git clean *`
+  - force push 규칙 4개: `git push *--force*`, `git push -f*`, `git push * -f*`, `git push * +*`
+  - 작업 트리와 stash를 버리는 명령 규칙 5개: `git checkout -- .`·`git checkout .`·`git restore .`·`git stash drop*`·`git stash clear*`
+  - 원격 브랜치 삭제 규칙 4개: `git push *--delete*`, `git push -d*`, `git push * -d*`, `git push * :**`
+  - 읽기 차단 규칙 8개: `.env`·`.env.*`·`~/.ssh/**`·`~/.aws/**`·`~/.config/gh/**`·`~/.gnupg/**`·`~/.npmrc`·`~/.git-credentials`
 - 이 deny 규칙은 init을 실행한 체크아웃에만 생기고 끌 수 없습니다. 기존 `permissions` 항목은 유지하고 빠진 규칙만 덧붙입니다. 다음 경우에 init은 아무것도 만들지 않고 파일을 그대로 둔 채 이유를 stderr에 출력하고 실패합니다.
   - 쓸 파일이 JSON이 아니거나 비어 있는 경우
   - 최상위나 `permissions`가 객체가 아닌 경우

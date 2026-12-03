@@ -162,3 +162,4 @@
 - 2026-12-03 · implementer · #426 item 1 · decisions/0021: "Not enforced" lists absolute `git` paths, as 0014 does; no troubleshooting page affected
 - 2026-12-03 · implementer · #459 · decisions/0021 D2: every PR needs a review except a docs/README-Markdown-only one, replacing "for a big task"; no troubleshooting page affected
 - 2026-12-03 · implementer · #460 · decisions/0012 and how-to/release: the allowed-command list now lives in the gate's `MSG_BASH`, not in conductor.md "You may run directly"; no troubleshooting page affected
+- 2026-12-03 · implementer · #426 · decisions/0021: a leading `+ref` as the first argument is not a forced update, so no deny rule was added (23 rules, 14 of them from 0021); `+ref` after the repository is listed as a forced update, not a remote delete form; no troubleshooting page affected
