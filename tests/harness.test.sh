@@ -27,6 +27,18 @@ for h in --help -h help "-C $NOREPO --help" "-C $NOREPO -h" "-C $NOREPO help"; d
   check "harness $h: stderr empty" [ -z "$SERR" ]
 done
 check "usage lists help" grep -q "harness help | --help | -h" <<<"$SOUT"
+# #405: every subcommand takes --help/-h right after its name, before its checkout and worker guards
+for c in ask report wait status lane init close wiki-lint metrics "lane ls" "lane rm" "-C $NOREPO init"; do
+  for h in --help -h; do
+    hsplit $c $h
+    check "harness $c $h: rc 0" [ "$RC" -eq 0 ]
+    check "harness $c $h: usage on stdout" grep -q "^usage:" <<<"$SOUT"
+    check "harness $c $h: stderr empty" [ -z "$SERR" ]
+  done
+done
+# only that position: an instruction after a bare -- is passed on, not read as a help request
+hsplit ask analyst -- --help
+check "ask -- --help: not help (the worker guard answers)" bash -c '[ "$1" -eq 1 ] && grep -q conductor <<<"$2" && [ -z "$3" ]' _ "$RC" "$SERR" "$SOUT"
 hsplit
 check "no args: rc 1" [ "$RC" -eq 1 ]
 check "no args: usage on stderr, stdout empty" bash -c 'grep -q "^usage:" <<<"$1" && [ -z "$2" ]' _ "$SERR" "$SOUT"
@@ -162,12 +174,20 @@ KEEP=1 notes_case '- seen in bin/harness:1\n'
 check "legacy issue: lesson posted to the inbox" [ "$(lessons)" -eq 1 ]
 check "legacy issue: no comment on it" [ "$(comments 12 | grep -c .)" -eq 0 ]
 check "legacy issue: no issue created" [ "$(creates)" -eq 0 ]
+check "one inbox: no several-inboxes warning" not grep -q "open 'wiki inbox' issues" <<<"$OUT"
 # only the exact title is the inbox: with no inbox, an open "wiki inbox (2)" is not taken
 setup; : > "$FAKE_GH_LOG"; NOINBOX=1 gh_state
 printf '5\twiki inbox (2)\tOPEN\t%s\n' "$(ISOAGO 2)" >> "$FAKE_GH_DIR/issues.tsv"
 KEEP=1 notes_case '- seen in bin/harness:1\n'
 check "exact title: wiki inbox (2) is not taken, a new inbox is created" [ "$(creates)" -eq 1 ]
 check "exact title: wiki inbox (2) gets nothing" [ "$(comments 5 | grep -c .)" -eq 0 ]
+# #397: two open inboxes: the first listed one is taken, and one stderr line says so
+setup; : > "$FAKE_GH_LOG"; gh_state
+{ printf '388\twiki inbox\tOPEN\t%s\n' "$(ISOAGO 2)"; cat "$FAKE_GH_DIR/issues.tsv"; } > "$FAKE_GH_DIR/i.tmp" && mv "$FAKE_GH_DIR/i.tmp" "$FAKE_GH_DIR/issues.tsv"; : > "$FAKE_GH_DIR/comments-388.jsonl"
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "two inboxes: one warning naming the count and the chosen number" [ "$(grep -cx "harness: wiki: 2 open 'wiki inbox' issues; using #388" <<<"$OUT")" -eq 1 ]
+check "two inboxes: the first listed one gets the lesson" [ "$(lessons 388)" -eq 1 ]
+check "two inboxes: the other one gets nothing" [ "$(comments 387 | grep -c .)" -eq 0 ]
 
 # e. summary line: K and D with and without a `triaged ` checkpoint
 setup; : > "$FAKE_GH_LOG"; gh_state
@@ -185,11 +205,20 @@ check "summary, checkpoint: K counts lessons after it (recurred lines excluded),
 seed_comment 'triaged 2026-11-30: all done' 0
 KEEP=1 ask_case 1700000000-123-456 '- seen in bin/harness:1\n'
 check "summary: the newest checkpoint wins" grep -qx 'wiki: inbox #387: 0 lesson(s) added, 0 recurred (0 untriaged, 0 days since triage)' <<<"$OUT"
+# #397: only `triaged YYYY-MM-DD` is a checkpoint; a comment that merely starts with `triaged ` is not
+setup; : > "$FAKE_GH_LOG"; gh_state
+seed_comment $'old lesson (bin/harness:2)\n\nSource: analyst ask 1600000000-1-1, 2026-11-01' 9
+seed_comment 'triaged issues pile up when nobody reads them (bin/harness:3)' 2
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "summary: a dateless triaged line is no checkpoint" grep -qx 'wiki: inbox #387: 1 lesson(s) added, 0 recurred (2 untriaged, 10 days since triage)' <<<"$OUT"
 
 # f. status texts are dropped, lessons are kept
 notes_case '- Commit a622bba on feat/305-workers-mod, pushed (new remote branch, upstream set). One commit; no PR opened.\n- Commits: d1c2e39 (refactor open-watch), 6bd0c71 (feat status --json). Pushed: origin/feat/305-worker-status (new branch, tracking set). No PR opened.\n- commit 3b6c506 pushed to origin/feat/300-repo-readme-move-checkout-how (succeeded); no PR opened\n'
 check "status texts: gh not called" [ ! -s "$FAKE_GH_LOG" ]
 check "status texts: warns on 3 dropped" grep -q 'dropped 3 Notes bullet' <<<"$OUT"
+check "status texts: counted as task status" grep -q 'dropped 3 Notes bullet(s): 3 only task status, 0 without evidence ' <<<"$OUT"
+notes_case '- commit 3b6c506 pushed\n- no proof here at all\n- also unproven\n'
+check "dropped: the two rules are counted apart" grep -q 'dropped 3 Notes bullet(s): 1 only task status, 2 without evidence ' <<<"$OUT"
 notes_case '- Turning a 1:1 map into flatMap silently breaks every index taken from the source array (here findIndex on w.steps, used to slice the flattened lines): model.ts:399-400 at 12468e9.\n- stat -f is GNU-hostile (bin/harness:815)\n'
 check "lessons stay: both posted" [ "$(lessons)" -eq 2 ]
 

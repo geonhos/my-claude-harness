@@ -430,7 +430,7 @@ cmd_wait() {
 # id is the current ask, else exit.json's stream_log; a rotated stream is <raw>.gz
 hl_stream_of() {
   local a="$ASK_DIR/$1" raw cur
-  cur=$(hl_cur_id "$role")
+  cur=$(hl_cur_id "$1")
   raw=$(awk -v i="$cur" 'NR == 1 && $1 == i { print $2 }' "$a.stream" 2>/dev/null)
   [ -n "$raw" ] || raw=$(jq -r '.stream_log // empty' "$a.exit.json" 2>/dev/null)
   [ -n "$raw" ] || raw=$(awk 'NR == 1 { print $2 }' "$a.stream" 2>/dev/null)
