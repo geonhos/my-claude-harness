@@ -38,7 +38,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [Headless probes](how-to/headless-probes.md): neutral --agents agent for permission probes; clean, cheap claude -p generation call (active, 2026-11-22)
 - [Release](how-to/release.md): semver from v3.0.0, tag is the version, Korean release note, who runs git tag / gh release (active, 2026-12-03)
 - [Move the checkout](how-to/move-checkout.md): quit sessions, `mv`, `./install.sh`, carry `~/.claude/projects/<encoded>` and trust, `git worktree repair` for lanes (active, 2026-11-27)
-- [Per-issue work folders](how-to/work-folders.md): lane <issue#>/ls/rm, -C parallel asks, lane_setup, progress mirroring, risks (active, 2026-12-01)
+- [Per-issue work folders](how-to/work-folders.md): lane <issue#>/ls/rm, -C parallel asks, lane_setup, progress mirroring, risks (active, 2026-12-03)
 
 ## Decisions
 - [0001 Keep herdr panes](decisions/0001-keep-herdr-panes-despite-subagent-model.md): subagent model works; panes kept; superseded by 0011 (superseded, 2026-11-01)

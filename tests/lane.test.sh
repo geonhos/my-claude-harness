@@ -4,6 +4,7 @@
 set -u
 . "$(dirname "$0")/harness-lib.sh"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+unset CLAUDE_DIR BIN_DIR   # `lane rm` reads installed links under these; the fake HOME decides (#452)
 
 # fake gh: `issue view` prints $FAKE_GH_TITLE; `pr view <branch> -q Q` runs jq Q on the JSON in $GH_DIR/<branch with / -> _>
 GH_BIN=$(mktemp -d); GH_DIR=$(mktemp -d); WORKS="$WORKS $GH_BIN $GH_DIR"
@@ -405,6 +406,61 @@ lsetup
 hrun lane 32 no-local-cfg
 check "lane verify.local.json: absent in the primary, none created" [ ! -e "$BASE/repo-32/.harness/verify.local.json" ]
 check "lane verify.local.json: no config anywhere prints the unconfigured warning once, lane succeeds, no copy error" [ "$RC/$(grep -c 'verify gate unconfigured' <<<"$OUT")/$(grep -c 'could not copy' <<<"$OUT")" = "0/1/0" ]
+
+# 14. installed links into the work folder block `lane rm` (#452). The links live in a fake home only.
+lsetup
+SAVED_HOME=$FAKE_HOME; FAKE_HOME="$BASE/home"
+A="$FAKE_HOME/.claude/agents"; S="$FAKE_HOME/.claude/skills"; LB="$FAKE_HOME/.local/bin"
+mkdir -p "$A" "$S" "$LB"
+# merged_lane N: a work folder that passes every earlier refusal; sets D and B
+merged_lane() {
+  hrun lane "$1" l; D="$BASE/repo-$1"; B=feat/$1-l
+  setpr "$B" MERGED "$(git -C "$D" rev-parse HEAD)"
+}
+# refused LABEL LINK: `lane rm` names LINK on one line and keeps folder, branch and link
+refused() {
+  hrun lane rm "$D"
+  check "links $1: refused" [ "$RC" -ne 0 ]
+  check "links $1: one line naming the link" [ "$(grep -cF "$2 points into $D" <<<"$OUT")/$(grep -c . <<<"$OUT")" = 1/1 ]
+  check "links $1: says run ./install.sh in the primary" grep -qF "run ./install.sh in $BASE/repo" <<<"$OUT"
+  check "links $1: folder, branch and link kept" bash -c '[ -d "$1" ] && git show-ref -q --verify "refs/heads/$2" && [ -L "$3" ]' _ "$D" "$B" "$2"
+  rm -f "$2"
+}
+merged_lane 80
+ln -s "$D/.claude/harness.json" "$A/analyst.md"; refused "agents file link" "$A/analyst.md"
+ln -s "$D/.claude" "$S/analyze"; refused "skills dir link" "$S/analyze"
+ln -s "$D/.claude/harness.json" "$LB/harness"; refused "bin link" "$LB/harness"
+ln -s "$D" "$S/whole"; refused "link to the folder itself" "$S/whole"
+ln -s "$D/claude/gone" "$S/gone"; refused "dangling link into the folder" "$S/gone"
+ln -s "../../../repo-80/.claude/harness.json" "$A/rel.md"; refused "relative target" "$A/rel.md"
+ln -s "$BASE" "$BASE/alias"; ln -s "$BASE/alias/repo-80/.claude/harness.json" "$A/alias.md"; refused "symlinked parent" "$A/alias.md"
+ln -s "$D/.claude/harness.json" "$BASE/hop"; ln -s "$BASE/hop" "$LB/hop"; refused "chain of links" "$LB/hop"
+# the same folders through CLAUDE_DIR and BIN_DIR
+mkdir -p "$BASE/cd/skills" "$BASE/bd"
+export CLAUDE_DIR="$BASE/cd"; ln -s "$D/.claude" "$BASE/cd/skills/analyze"; refused "CLAUDE_DIR" "$BASE/cd/skills/analyze"
+unset CLAUDE_DIR
+export BIN_DIR="$BASE/bd"; ln -s "$D/.claude/harness.json" "$BASE/bd/harness"; refused "BIN_DIR" "$BASE/bd/harness"
+unset BIN_DIR
+# what does not block: links to the primary, to a sibling whose name extends the folder's, install.sh's
+# agents backups (still links into the folder after a reinstall in the primary), links elsewhere and plain files
+mkdir -p "$BASE/repo-800"; echo x > "$BASE/repo-800/f"
+ln -s "$BASE/repo/.claude/harness.json" "$A/analyst.md"; ln -s "$BASE/repo/.claude" "$S/analyze"
+ln -s "$BASE/repo/.claude/harness.json" "$LB/harness"; ln -s "$BASE/repo-800/f" "$LB/sibling"
+ln -s "$D/.claude/harness.json" "$A/analyst.md.bak.20261203101545"
+ln -s /nonexistent/x "$S/elsewhere"; echo plain > "$A/plain.md"
+hrun lane rm "$D"
+check "links not into the folder (primary, sibling, backup, elsewhere): rc 0" [ "$RC" -eq 0 ]
+check "links not into the folder: folder gone" test ! -d "$D"
+check "links not into the folder: links untouched" [ -L "$A/analyst.md" ]
+rm -f "$A"/* "$S"/* "$LB"/*
+# --force skips the check and edits nothing in the home folders
+merged_lane 81
+ln -s "$D/.claude/harness.json" "$A/analyst.md"
+hrun lane rm "$D" --force
+check "links --force: removes" [ "$RC" -eq 0 ]
+check "links --force: folder gone" test ! -d "$D"
+check "links --force: the link is left as it was" [ "$(readlink "$A/analyst.md")" = "$D/.claude/harness.json" ]
+FAKE_HOME=$SAVED_HOME
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

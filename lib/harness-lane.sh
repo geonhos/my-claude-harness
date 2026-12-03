@@ -99,6 +99,34 @@ lane_ignored_diff() {
       done
 }
 
+# lane_link_into <dir> — print the first installed symlink (~/.claude/agents, ~/.claude/skills, ~/.local/bin;
+# CLAUDE_DIR and BIN_DIR as in install.sh) that resolves into <dir>; 1 when none (#452). A dangling link counts
+# by its nearest existing folder. `*.bak.*` names are install.sh's backups of replaced links: nothing loads them.
+lane_link_into() {
+  local d l t q n
+  for d in "${CLAUDE_DIR:-$HOME/.claude}/agents" "${CLAUDE_DIR:-$HOME/.claude}/skills" "${BIN_DIR:-$HOME/.local/bin}"; do
+    for l in "$d"/*; do
+      [ -L "$l" ] || continue
+      case "${l##*/}" in *.bak.*) continue ;; esac
+      t=$l; n=0
+      while [ -L "$t" ] && [ $n -lt 32 ]; do
+        q=$(readlink "$t")
+        case "$q" in /*) t=$q ;; *) t=$(dirname "$t")/$q ;; esac
+        n=$((n + 1))
+      done
+      while [ ! -d "$t" ]; do t=$(dirname "$t"); done
+      t=$(CDPATH= cd -P "$t" 2>/dev/null && pwd -P) || continue
+      # -ef on each parent, not a string prefix: a sibling like <dir>-2 or another spelling of the case
+      while :; do
+        [ ! "$t" -ef "$1" ] || { printf '%s\n' "$l"; return 0; }
+        [ "$t" != / ] || break
+        t=$(dirname "$t")
+      done
+    done
+  done
+  return 1
+}
+
 lane_new() {
   [ "${HARNESS_ROLE:-}" != worker ] || die "harness lane is for the conductor"
   local issue="" slug="" type=feat prim dir base branch hint setup shared=""
@@ -153,7 +181,7 @@ lane_new() {
 
 lane_rm() {
   [ "${HARNESS_ROLE:-}" != worker ] || die "harness lane is for the conductor"
-  local force="" t="" row p b info="" st="" oid="" head n tab prim base lost
+  local force="" t="" row p b info="" st="" oid="" head n tab prim base lost link
   tab=$(printf '\t')
   while [ $# -gt 0 ]; do
     case "$1" in --force) force=1 ;; -*) usage ;; *) [ -z "$t" ] || usage; t=$1 ;; esac
@@ -178,6 +206,7 @@ lane_rm() {
     lost=$(lane_ignored_diff "$prim" "$p")
     [ -z "$lost" ] || die "ignored files would be lost in $p (--force to remove anyway):
 $lost"
+    ! link=$(lane_link_into "$p") || die "$link points into $p; run ./install.sh in $prim first (or --force)"
   else
     if [ -n "$oid" ] && git -C "$p" cat-file -e "$oid^{commit}" 2>/dev/null; then base=$oid
     else base=$(git -C "$p" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main); fi
