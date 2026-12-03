@@ -351,6 +351,31 @@ check "guard: the watchdog ran and finished" bash -c '! kill -0 "$0" 2>/dev/null
 check "guard: a live process without the run identity was not killed" kill -0 "$CPID"
 kill -KILL -- "-$PG" 2>/dev/null                  # test cleanup by group id, never by pattern
 
+# 16f. kill_tree continues what it TERMs (#448): a stopped process that handles TERM does not act on it until
+# CONT. claude waits for such a child of its own (its own process group, so no orphaned-group CONT from the
+# kernel); the kill is the TERM `close --force` sends the runner.
+hsetup
+rm -f "$FAKE_DIR/stopped.pid"
+hdirect hangstop 600
+hpar=$!                                           # hdirect's parent: it never reaps the runner
+gone() { local st; st=$(ps -o stat= -p "$1" | tr -d ' '); [ -z "$st" ] || [ "${st#Z}" != "$st" ]; }
+i=0; while [ $i -lt 50 ] && ! [ -s "$FAKE_DIR/stopped.pid" ]; do sleep 0.1; i=$((i + 1)); done
+SPID=$(cat "$FAKE_DIR/stopped.pid")
+i=0; while [ $i -lt 50 ] && ! ps -o stat= -p "$SPID" | grep -q '^T'; do sleep 0.1; i=$((i + 1)); done
+check "stopped: premise, claude's child is stopped" grep -q '^T' <(ps -o stat= -p "$SPID")
+kill -TERM "$RPID"
+i=0; while [ $i -lt 150 ] && ! { gone "$RPID" && gone "$CPID" && gone "$SPID"; }; do sleep 0.1; i=$((i + 1)); done
+check "stopped: the run ended" gone "$RPID"
+check "stopped: exit.json says killed by the signal" jqt '.killed == "signal"' .harness/asks/analyst.exit.json
+check "stopped: the stopped child ended" gone "$SPID"
+check "stopped: claude, which waited for it, ended" gone "$CPID"
+wait_no_runs "$RID"
+check "stopped: no harness-run process left" [ -z "$(live_runs "$RID")" ]
+# cleanup after a failure, by recorded pid: KILL ends a stopped process too
+for p in "$SPID" "$CPID" "$RPID"; do gone "$p" || kill -KILL "$p" 2>/dev/null; done
+for p in $(live_runs "$RID"); do kill -KILL "$p" 2>/dev/null; done
+kill "$hpar" 2>/dev/null; wait "$hpar" 2>/dev/null
+
 # 16e. set -m on a tty with tostop (a terminal watching the run): SIGTTOU must not stop the run
 if [ "$(perl -e 'alarm 5; exec @ARGV' script -q /dev/null /bin/echo ttyok </dev/null 2>/dev/null | tr -d '\r\004\b^D')" = ttyok ]; then
   hsetup
