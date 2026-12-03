@@ -549,8 +549,9 @@ kill $WA 2>/dev/null
 check "watchdog: an armed watchdog holds no captured stdout or stderr" [ "$WEL" -lt 10 ]
 sleep 100 >/dev/null 2>&1 & WT=$!
 watchdog "$WT" 1; _i=0
-while kill -0 "$WT" 2>/dev/null && [ "$_i" -lt 30 ]; do sleep 0.1; _i=$((_i+1)); done
-kill "$WT" 2>/dev/null; wait "$WT" 2>/dev/null; WRC=$?
+# the braces hide bash's "Killed" job notice, which any command after the KILL may print
+{ while kill -0 "$WT" && [ "$_i" -lt 30 ]; do sleep 0.1; _i=$((_i+1)); done
+  kill "$WT"; wait "$WT"; WRC=$?; } 2>/dev/null
 unwatch
 check "watchdog: kills a hung target after its timeout" [ "$WRC" -eq 137 ]
 mk_suites() {  # mk_suites DIR [failing|hanging]
