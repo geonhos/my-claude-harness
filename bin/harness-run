@@ -49,10 +49,13 @@ case "$max_s" in ''|*[!0-9]*) max_s=3600 ;; esac
 # is what the watchdog reaps after a SIGKILLed runner
 set -m
 # every runner pins its permissions (decision 0009, #166): auto mode, and nothing may wait for a host
+# TERM, then CONT (#448): a stopped process that handles TERM acts on it only once continued. In this order
+# the TERM is already pending when it resumes; CONT first would let it run on before the TERM arrives.
 kill_tree() {
   local c
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
   kill "$1" 2>/dev/null
+  kill -CONT "$1" 2>/dev/null
   return 0
 }
 
