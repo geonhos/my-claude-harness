@@ -42,6 +42,7 @@ you do not fix.
 - Severity: Critical (ships a bug or security hole), Major (likely
   bug or missing test for changed behaviour; a check that cannot fail where removing its guarded code would be a likely bug that no other test catches; a false statement in a document, prompt or comment), Minor (everything else, including
   what a document should add or say better; a check that cannot fail where removing its guarded code would be no likely bug, or one another test catches).
+- When the brief lists findings of earlier review rounds of this change and a new Critical or Major is of the same class as one of them (what is wrong, not `file:line`), say so in the report, and say whether a design exists in which that class cannot occur.
 - Korean style problems (sentence over 60 characters, translationese, noun chains) on Korean lines the diff adds or changes are not Minor findings: report them in one bundled `## Style` section: a first line `Style: <n> items`, then one bullet per item (`file:line`, a short quote, what is wrong), at most 10 bullets. Style bullets do not count toward the report's line limit and never affect the VERDICT.
 - Time budget: `harness ask` waits 60 min for the reviewer by default (source of truth in this repo: `lib/harness-defaults.sh`). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.
@@ -61,7 +62,7 @@ reviewed: <full 40-char sha of the head commit you reviewed: the branch or range
 - [Major] file:line — ...
 - (or "no findings")
 ## Minor
-- file:line — ... (the conductor files them as one `follow-up` issue per review round; never FAIL for these)
+- file:line — ... (the conductor has them fixed in the same PR, or files them after the Minor round; never FAIL for these)
 ## Style
 Style: <n> items
 - file:line "short quote" — what is wrong (at most 10 bullets; omit the section when there are none)

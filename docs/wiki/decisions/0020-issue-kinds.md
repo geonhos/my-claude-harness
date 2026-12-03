@@ -1,7 +1,7 @@
 ---
 type: decision
 status: active
-updated: 2026-11-30
+updated: 2026-12-03
 sources: ["#384", "#383", "#398", "eec0ea6"]
 verified_by: tests/install.test.sh
 ---
@@ -12,7 +12,7 @@ verified_by: tests/install.test.sh
 **Decision.** Decide the kind when the item is created; the first match wins.
 1. Text from a worker report's `## Notes` is a **lesson**: a comment on the one open issue titled exactly `wiki inbox` (label `wiki`). The inbox is never closed. `harness` files it; nobody files a lesson by hand as its own issue.
 2. The user asked for it: a **task**, an issue with no kind label. It closes when its PR merges (`Fixes #N`).
-3. Anything else the harness finds (review Minor, follow-up, flake record, open question, reminder): a **follow-up**, an issue labelled `follow-up`. A fix PR closes it; the conductor closes it as not planned with a one-line reason when it has had no comment or PR for 14 days. Review Minors: one issue per review round. A flake record is a follow-up with `flake` in the title; a recurrence is a comment on the same issue.
+3. Anything else the harness finds (review Minor, follow-up, flake record, open question, reminder; list narrowed by [0023](0023-minors-in-the-same-pr.md) to what a PR cannot absorb: flake records, out-of-scope bugs, reminders, left-over Minors, items that wait for the user): a **follow-up**, an issue labelled `follow-up`. A fix PR closes it; the conductor closes it as not planned with a one-line reason when it has had no comment or PR for 14 days (0023: not an issue that carries `needs-user`). Review Minors: one issue per review round (superseded by 0023: Minors are fixed in the same PR). A flake record is a follow-up with `flake` in the title; a recurrence is a comment on the same issue.
 
 Lesson triage:
 - A triage PR adds or extends wiki pages and references the inbox without `Fixes`. The triager then posts `triaged YYYY-MM-DD: promoted …, dropped …` on the inbox.
