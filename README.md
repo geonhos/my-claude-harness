@@ -21,6 +21,8 @@ cd ~/workspace/my-claude-harness
 ./install.sh        # 여러 번 실행해도 결과가 같습니다
 ```
 
+`install.sh`가 받는 인자는 `--test`, `--uninstall [--dry-run] [--force]`, `--help`(`-h`)입니다. 인자가 없으면 설치합니다. 모르는 인자나 남는 인자가 있으면 오류 한 줄과 usage를 stderr에 출력합니다. 이때 exit 1이고 아무것도 바꾸지 않습니다. `--help`와 `-h`는 usage만 출력합니다. 작업 폴더(`harness lane`)에서 설치하면 링크가 그 폴더를 가리키게 됩니다.
+
 `install.sh`가 하는 일:
 - `claude/agents/*.md`와 `claude/skills/*/`(한국어 작성 스킬 `korean-writing` 포함)를 `~/.claude/`에 심링크합니다.
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다.
@@ -123,7 +125,7 @@ cd ~/workspace/my-claude-harness
 4. `harness -C <폴더> ask implementer '...'`로 구현합니다. lint·test를 통과해야 리포트가 나옵니다.
 5. PR은 크기와 관계없이 열기 전에 `/review`를 거칩니다. `docs/` 아래의 Markdown과 `README.md` 파일만 바꾸는 PR은 예외입니다. `README.md` 파일은 저장소의 어느 폴더에 있어도 해당합니다. Critical/Major가 있으면 FAIL입니다. FAIL을 고친 뒤에는 `/review`를 다시 합니다. 한 변경의 리뷰가 같은 종류의 결함으로 두 번 FAIL할 수 있습니다. 그러면 conductor는 같은 설계 안의 수정을 더 보내지 않습니다. 먼저 `/analyze`로 그 종류의 결함이 생기지 않는 설계를 찾습니다. 그 결과를 계획으로 보여 주고 승인을 기다립니다. FAIL 뒤에 conductor는 그 리뷰의 Minor와 Style 항목도 수정 요청에 함께 넣습니다. PASS 뒤에는 reviewer의 Minor와 Style 항목을 고칩니다. conductor가 두 항목을 implementer에게 한 번 함께 보냅니다. 이 수정은 같은 PR에 담습니다. 수정 커밋의 재리뷰에는 조건이 있습니다. 그 수정이 코드, 테스트, agent 프롬프트나 스킬(`claude/agents/`, `claude/skills/`, `AGENTS.md`)을 바꿀 때만 재리뷰합니다. 그 밖의 문서나 주석만 고친 수정은 재리뷰하지 않습니다. 이 round는 PR마다 한 번입니다. 남은 Minor는 `follow-up` issue 하나로 남깁니다. 남은 Minor는 두 가지입니다. 하나는 implementer가 범위 안에서 고치지 못한 것입니다. 다른 하나는 이 round 뒤에 통과한 리뷰에서 나온 것입니다. 그 통과한 리뷰의 Style 항목은 implementer에게 한 번 더 보냅니다. 이 수정은 다시 리뷰하지 않습니다. conductor gate는 `gh pr create --head <branch> ...` 형태만 받습니다. `--head <branch>`는 `create` 바로 뒤에 적어야 합니다. gate는 PR head 트리에 통과 기록이 없으면 거부합니다. 그 트리의 마지막 리뷰가 FAIL이어도 거부합니다. 거부된 PR은 사용자가 자기 터미널에서 엽니다.
 6. conductor가 PR을 만듭니다(본문에 `Fixes #N`, issue를 닫지 않는 PR은 `Refs #N`). merge는 사용자가 하거나, 사용자가 시킨 대로 conductor가 `gh pr merge <n> --squash`로 합니다. 이때 ask 규칙이 매번 사용자에게 확인을 받고, gate는 `--admin`을 거부합니다.
-7. merge 뒤 `harness lane rm <issue#>`가 폴더와 브랜치를 지웁니다. PR이 merge 또는 close되고 미푸시 커밋이 없을 때만 지워집니다. ignored 파일이 사라질 때도 거부합니다. PR이 merge됐으면 원격 브랜치도 지웁니다. 진행 기록은 주 폴더의 `progress.jsonl`에 이미 있으므로 지워지지 않습니다.
+7. merge 뒤 `harness lane rm <issue#>`가 폴더와 브랜치를 지웁니다. PR이 merge 또는 close되고 미푸시 커밋이 없을 때만 지워집니다. ignored 파일이 사라질 때도 거부합니다. PR이 merge됐으면 원격 브랜치도 지웁니다. `~/.claude/agents`, `~/.claude/skills`, `~/.local/bin`의 링크가 그 폴더를 가리켜도 거부합니다. 이때는 기본 폴더에서 `./install.sh`를 실행한 뒤 다시 지웁니다. `--force`는 이 검사를 건너뜁니다. 진행 기록은 주 폴더의 `progress.jsonl`에 이미 있으므로 지워지지 않습니다.
 
 `follow-up` 라벨은 harness가 찾았고 PR에 담을 수 없는 항목에 붙입니다. flake 기록, 범위 밖의 버그, reminder, 위 5번에서 남은 Minor가 해당합니다. 사용자를 기다리는 항목(미룬 결정, 필요한 사용자 조치)도 해당합니다. 사람이 읽거나 조치해야 하는 issue에는 `needs-user` 라벨을 붙입니다. 대상은 세 가지입니다. 첫째는 작업을 막는 버그입니다. 둘째는 필요한 사용자 조치입니다. 셋째는 지금은 작업을 막지 않고 날짜나 사건을 기다리는 결정입니다. harness가 찾은 항목이면 `follow-up`과 `needs-user`를 모두 붙입니다. 그래서 열린 task 목록에는 나오지 않습니다. task issue에도 사용자를 기다리는 동안 `needs-user`를 붙일 수 있습니다. 작업을 막는 결정은 issue로 남기지 않고 conductor가 바로 묻습니다. 사용자는 `gh issue list --label needs-user`로 확인합니다. 사용자가 답하거나 조치하면 conductor가 라벨을 뗍니다.
 

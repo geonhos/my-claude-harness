@@ -13,7 +13,16 @@ cd ~/workspace/my-claude-harness
 ./install.sh
 ```
 
-`install.sh`는 여러 번 실행해도 결과가 같습니다.
+`install.sh`는 여러 번 실행해도 결과가 같습니다. 받는 인자는 다음이 전부입니다(#452).
+
+| 인자 | 동작 |
+|---|---|
+| 없음 | 설치합니다 |
+| `--test` | 테스트만 돌리고 설치하지 않습니다 |
+| `--uninstall [--dry-run] [--force]` | 아래 "제거"를 따릅니다 |
+| `--help`, `-h` | usage를 stdout에 출력하고 exit 0입니다. 아무것도 바꾸지 않습니다 |
+
+그 밖의 인자와 남는 인자(`--test x`, `--help --test`, 빈 문자열)는 거부합니다. `install: unknown argument '<인자>'` 한 줄과 usage를 stderr에 출력하고 exit 1입니다. 이 검사는 파일을 옮기거나 링크하거나 백업하기 전에 합니다.
 
 - `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/<이름>.<타임스탬프>`로 옮깁니다).
 - `claude/skills/korean-writing/`은 conductor와 worker가 모두 쓰는 한국어 작성 스킬입니다(결정 0015). 나머지 스킬 넷은 conductor 전용입니다.
@@ -107,6 +116,26 @@ harness를 쓰려는 저장소에서 한 번 실행합니다. 만드는 위치�
 `harness help`, `--help`, `-h`는 usage를 stdout에 출력하고 exit 0입니다(`-C <dir>` 뒤에서도 같습니다). `harness`를 인자 없이 실행하거나 모르는 명령을 주면 usage를 stderr에 출력하고 exit 1입니다. 전체 usage는 다음 명령을 보여 줍니다(`init`, `ask`, `wait`, `report`, `status`, `metrics`, `wiki-lint`, `close`, `lane`). exit code는 `bin/harness` 머리 주석에 있습니다(`ask`/`report` 0-6, `wait` 0·3·4; 6은 lint/test 키가 없고 `HARNESS_VERIFY_UNCONFIGURED=fail`일 때만입니다). 작업 폴더에서 한 ask와 close도 주 폴더에 `.harness/asks`가 있으면 그 `progress.jsonl`에 `lane` 필드를 달고 함께 기록됩니다. 브랜치가 `feat|fix|docs/<n>-*` 꼴이면 `lane` 값은 접두사와 첫 `-` 사이의 글자입니다. 이 꼴의 `<n>`은 숫자로 시작하고 뒤에 `-`가 하나라도 있어야 합니다. `feat/12abc-x`면 `12abc`입니다. 그 밖의 브랜치나 detached HEAD면 폴더 이름입니다. 그래서 `harness lane rm` 뒤에도 `harness metrics`에 남습니다.
 
 `ask`, `wait`, `report`는 exit 2-6에서 `next:` 줄도 냅니다. 출력 위치는 stdout입니다. conductor가 다음에 할 일을 적은 줄입니다. harness가 알 수 없는 부분은 `your call`로 표시합니다. 기본값 `warn`에서 검증이 `unconfigured`면 exit 0입니다. 이때는 `next:` 줄을 stderr에 출력합니다.
+
+### `harness lane rm <issue#|path> [--force]`
+
+작업 폴더와 로컬 브랜치를 지웁니다. 그 폴더에서 worker가 돌면 `--force`가 있어도 거부합니다. `--force`가 없으면 다음 경우에도 거부합니다.
+
+- detached HEAD인 경우
+- PR이 MERGED나 CLOSED가 아닌 경우
+- 로컬 HEAD가 PR의 head와 다른 경우
+- ignored 파일이 기본 폴더에 없거나 내용이 다른 경우
+- 설치 링크가 그 폴더를 가리키는 경우(#452)
+- 커밋하지 않은 변경이 있는 경우(`git worktree remove`가 거부합니다)
+
+설치 링크 검사는 `~/.claude/agents`, `~/.claude/skills`, `~/.local/bin`의 심링크를 봅니다. `CLAUDE_DIR`과 `BIN_DIR`이 있으면 `install.sh`처럼 그 값을 씁니다. 링크를 끝까지 따라간 실제 경로가 그 폴더 안이면 거부합니다. 끊어진 링크는 대상 경로에서 실제로 있는 가장 가까운 폴더로 판단합니다. `install.sh`가 남긴 백업(`*.bak.*`)은 보지 않습니다. 첫 링크 하나를 알리고 아무것도 지우지 않습니다.
+
+```
+harness: <링크> points into <작업 폴더>; run ./install.sh in <기본 폴더> first (or --force)
+```
+
+- 기본 폴더에 없는 이름의 링크는 `./install.sh`가 바꾸지 않습니다. 직접 지우거나 `--force`를 씁니다.
+- `settings.json`의 훅 경로는 이 검사가 보지 않습니다. 작업 폴더에서 설치한 적이 있으면 삭제 뒤에 `./install.sh`를 한 번 더 실행합니다. 그래야 끊어진 훅 항목이 지워집니다.
 
 ### `harness close <agent> [--force]`
 

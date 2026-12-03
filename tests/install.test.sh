@@ -784,5 +784,58 @@ attr_case suB '{"attribution":{"sessionUrl":false}}'
 check "sessionUrl false kept as is" [ "$(jq -c .attribution.sessionUrl "$AS")" = false ]
 check "sessionUrl false: no warning" [ "$(grep -c 'install: kept' "$AD/out1.txt")" -eq 0 ]
 
+# --- argument check (#452): unknown or extra arguments install nothing --------------------------
+# arg_run ARGS...: install.sh in a fresh fake home (no CLAUDE_DIR/BIN_DIR), stdout and stderr apart
+# (never piped to head). HARNESS_TESTS_DIR is a scratch dir so a `--test` that gets through stays small.
+arg_run() {
+  AH=$(mktemp -d "$ROOT/args.XXXXXX"); mkdir "$AH/home" "$AH/suites"
+  printf '#!/bin/bash\necho suite-ran\n' > "$AH/suites/a.test.sh"
+  env -u CLAUDE_DIR -u BIN_DIR HOME="$AH/home" HARNESS_TESTS_DIR="$AH/suites" HARNESS_TEST_LOG="$AH/log" \
+    HARNESS_UNINSTALL_PS=/dev/null /bin/bash "$REPO/install.sh" "$@" >"$AH/out" 2>"$AH/err"
+  ARC=$?
+  OUT="rc=$ARC out=$(cat "$AH/out") err=$(cat "$AH/err")"
+}
+untouched() { [ -z "$(ls -A "$AH/home")" ]; }
+for a in --help -h; do
+  arg_run "$a"
+  check "args $a: exit 0" [ "$ARC" -eq 0 ]
+  check "args $a: usage on stdout" grep -q '^usage: install.sh' "$AH/out"
+  check "args $a: usage names --test" grep -qF 'install.sh --test' "$AH/out"
+  check "args $a: usage names --uninstall" grep -qF 'install.sh --uninstall [--dry-run] [--force]' "$AH/out"
+  check "args $a: nothing on stderr" [ ! -s "$AH/err" ]
+  check "args $a: nothing created" untouched
+done
+# bad_args LABEL ARGS...: one error line plus usage on stderr, exit 1, nothing created or run
+bad_args() {
+  local l=$1; shift
+  arg_run "$@"
+  check "args $l: exit 1" [ "$ARC" -eq 1 ]
+  check "args $l: error line first" grep -q '^install: unknown argument' <(head -n 1 "$AH/err")
+  check "args $l: usage on stderr" grep -q '^usage: install.sh' "$AH/err"
+  check "args $l: nothing on stdout" [ ! -s "$AH/out" ]
+  check "args $l: nothing created" untouched
+}
+bad_args "--bogus" --bogus
+bad_args "bare word" install
+bad_args "empty string" ""
+bad_args "--dry-run alone" --dry-run
+bad_args "--force alone" --force
+bad_args "--test x" --test x
+bad_args "--help --test" --help --test
+bad_args "-h x" -h x
+bad_args "--uninstall --bogus" --uninstall --bogus
+bad_args "--uninstall --help" --uninstall --help
+bad_args "--uninstall --dry-run x" --uninstall --dry-run x
+# the accepted forms still work
+arg_run
+check "args none: exit 0" [ "$ARC" -eq 0 ]
+check "args none: installs" [ -L "$AH/home/.local/bin/harness" ]
+arg_run --test
+check "args --test: runs the suites" [ "$ARC/$(grep -c '^suite-ran$' "$AH/out")" = 0/1 ]
+for a in "--uninstall" "--uninstall --dry-run" "--uninstall --force" "--uninstall --force --dry-run"; do
+  arg_run $a
+  check "args $a: accepted" [ "$ARC/$(grep -c '^nothing to remove$' "$AH/out")" = 0/1 ]
+done
+
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]
