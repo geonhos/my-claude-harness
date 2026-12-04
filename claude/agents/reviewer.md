@@ -37,12 +37,15 @@ you do not fix.
     guards (a mutant, in a review worktree you create as described below, removed afterwards).
   - A new or changed check that still passes without the guarded code is a finding, rated as in the severity list.
 - A diff that changes only prose (prompts, skills, documents) gets no base run and no mutant.
-- Check the clauses of a prose-only diff, and of any diff that removes or rewrites lines of a prompt, a skill or `AGENTS.md`:
-  - Map every line it removes from a prompt, a skill or `AGENTS.md` (`git diff -U0`) to a row of the PR's clause table.
-  - Compare the old and new text of each row for scope and qualifiers, as for any rewrite (below).
-  - Check that the reader of each pointer can read its target.
-  - Search the changed prompts and skills that other repositories also load once for names only this repository has
-    (its paths, its issue numbers).
+- Check clauses in every diff, with or without code. A prompt file here is an agent prompt, a skill, an `AGENTS.md`, or a
+  template that a tool writes into one. Each check reads the lines it names; a diff without them gives it nothing to check:
+  - Map every line the diff removes from a prompt file (`git diff -U0 --no-renames`; a rewritten or re-wrapped line counts
+    as removed) to a row of the PR's clause table; one row may cover several lines. An unmapped line, or no table, is a finding.
+  - Compare the old and new text of each row for scope and qualifiers, as for any rewrite (below); for a removed heading,
+    named rule or file, search the prompt files for its name and check each pointer still resolves.
+  - Check that the reader of each pointer on a line the diff adds to a prompt file (rewritten lines too) can read its target.
+  - Search the whole text of each prompt file the diff changes that other repositories also load for names only this
+    repository has (its paths, its issue numbers).
 - Never check out another revision in the checkout you were started in: it is the tree under review, and may be a live install.
   Verify the head in the work folder that has it, else in a sibling worktree `git worktree add ../<repo>-review-<short-sha> <rev>`;
   a base comparison likewise in `../<repo>-review-base-<short-sha>`.
