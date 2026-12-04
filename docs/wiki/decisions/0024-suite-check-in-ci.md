@@ -20,9 +20,9 @@ verified_by: tests/verify.test.sh (pass records, has-pass), tests/install.test.s
 **Status.** Active. Supersedes 0022 (#483).
 
 **Consequences.**
-- No local refusal of an untested push: it goes through, and a red `suite` check blocks the merge later (#483).
+- No local refusal of an untested push: it goes through and CI reports it on the PR; once branch protection requires `suite`, a red check blocks the merge (#483).
 - A repository that uses the harness and has lint/test keys gets no push or PR check unless it runs its own CI; this workflow covers only this repository (#483).
-- The conductor waits for the check: `gh pr checks <n> --watch`, then merge. A GitHub Actions outage or a renamed `suite` job blocks every merge (#483).
+- The conductor waits for the check: `gh pr checks <n> --watch`, then merge. Once `suite` is required, a GitHub Actions outage or a renamed `suite` job blocks every merge (#483).
 - A required check needs a public repository on the free plan; a private one would also pay for macOS minutes ([analysis](https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7395540410), #483).
 - Merge this change while no implementer is running: a running one still has the `pushguard` hook and a `core.hooksPath` naming `git-hooks/` ([plan](https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396194970), #483).
 - Local `<git-common-dir>/harness/review.verdicts` files are orphaned: nothing writes or reads them (#483).

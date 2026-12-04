@@ -3,7 +3,7 @@ type: decision
 status: superseded
 updated: 2026-12-04
 sources: ["#435", "#324", "git-hooks/pre-push", "git-hooks/_delegate", "bin/harness-verify:cmd_prepush", "bin/harness-run"]
-verified_by: tests/verify.test.sh (pre-push and pushguard blocks), tests/headless-implementer.test.sh (env)
+verified_by: human (superseded; the tests of this mechanism were removed with it, #483)
 ---
 > Superseded by [0024](0024-suite-check-in-ci.md) (#483): the suite check runs in CI; `git-hooks/`, `prepush` and `pushguard` are removed.
 # 0022: the push check runs in a git pre-push hook, not on command text

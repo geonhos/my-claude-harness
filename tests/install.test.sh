@@ -720,7 +720,7 @@ check "reviewer prompt: has-pass exit 0 runs no suite (#480)" says claude/agents
 check "reviewer prompt: has-pass exit 1 or 2 runs the suite (#489)" says claude/agents/reviewer.md 'Exit 1 or 2: `run all`.'
 check "reviewer prompt: run all exit 2 is only a note (#489)" says claude/agents/reviewer.md '(its exit 2, no `main` or `master`, is only a note)'
 check "reviewer prompt: uncommitted changes skip has-pass and run the suite (#480)" says claude/agents/reviewer.md 'uncommitted changes in the tree under review: skip `has-pass` (it cannot check them) and run `harness-verify run all`.'
-check "reviewer prompt: run all in the folder holding that tree (#480)" says claude/agents/reviewer.md 'in the folder holding exactly that tree, else in a sibling review worktree'
+check "reviewer prompt: a run all from those cases runs in the folder holding that tree (#480)" says claude/agents/reviewer.md 'A `run all` from either case above runs in the folder holding exactly that tree, or else in a sibling review worktree'
 check "reviewer prompt: base-fail and mutant checks only for five paths (#481)" says claude/agents/reviewer.md 'Only when the diff touches `claude/hooks/`, `bin/harness-verify`, `claude/agents/`, `claude/skills/` or `AGENTS.md`: A test for behaviour'
 # false statements (#470): Minor in docs/, README.md and code comments; Major where an agent or user acts on the text.
 RV=claude/agents/reviewer.md
@@ -755,7 +755,7 @@ for f in analyst reviewer; do
   check "$f prompt: advisor rule unchanged (#440)" bash -c 'sed -n "/^- \`advisor\`:/,+1p" "$1" | tr "\n" " " | tr -s " " | grep -qF "call it at most once per ask, only before the final report and only when the task needed a judgment call; never for mechanical work (commit, push, run tests)."' _ "$REPO/claude/agents/$f.md"
 done
 # no hook refuses an untested push any more (#483): the prompt sentence is what is left
-check "implementer prompt: harness-verify run before a push, CI reruns the suite (#483)" says claude/agents/implementer.md 'Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop hook and the reviewer reuse that pass for the same tree, and CI runs the suite again on the PR.'
+check "implementer prompt: harness-verify run before a push, CI reruns the suite (#483)" says claude/agents/implementer.md 'Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop hook and the reviewer reuse that pass for the same tree, and CI runs the suite again on the PR. If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit them, or `git stash -u`, run `harness-verify run`, push, then `git stash pop`.'
 check "implementer prompt: see each new test fail" grep -qF 'see each new test fail' "$REPO/claude/agents/implementer.md"
 check "implementer prompt: brief wording checked against code" grep -qF 'against the code or the decision log before writing it into a document' "$REPO/claude/agents/implementer.md"
 

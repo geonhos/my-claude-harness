@@ -1,5 +1,5 @@
-# The suite on every PR and on main (#483, decision 0024). The job name `suite` is the
-# required status check on main: renaming it breaks branch protection.
+# The suite on every PR and on main (#483). Decision 0024 makes the job `suite` the
+# required status check on main: renaming it breaks that.
 name: ci
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   suite:
     runs-on: macos-15
