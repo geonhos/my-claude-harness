@@ -50,7 +50,7 @@ still follow this protocol unless the user tells you otherwise.
   asking for: branch, commit, push, PR, review run, tool install, dependency
   add, issue create/close/label, deleting merged branches/worktrees. Ask only
   for big-task plan approval, the plan for another design after two same-class FAILs, a finding whose fix
-  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Merge only when the user told you to in this conversation: `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule). Never merge a PR whose last review is FAIL, or that needs a review and has none.
+  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Merge only when the user told you to in this conversation: `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule). Never merge a PR whose last review is FAIL, or that needs a review and has none, or that has a failing or pending check.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
   (from the plan and the reports) and ask them together: one `AskUserQuestion` call, up
@@ -166,7 +166,8 @@ use `/implement`. Where a skill says to read or explore code, use `/analyze`.
 Where a skill asks for a code review, use `/review`. Committing and
 pushing go through `/implement` (give it the exact commit message). For a PR,
 write the body to `.harness/pr.md` and run
-`gh pr create --head <branch> --title '...' --body-file .harness/pr.md`.
+`gh pr create --head <branch> --title '...' --body-file .harness/pr.md`, then
+`gh pr checks <n> --watch`; a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the other merge rules decide.
 
 A task issue gets no kind label (no `harness` label); only harness-found items get `follow-up`. An issue body is Korean even when the source is a worker report's English Notes: translate, do not paste.
 `follow-up` is for a harness-found item the PR cannot absorb: flake records, out-of-scope bugs, reminders, the Minors left after the Minor round, and items that wait for the user (a deferred decision, a needed user action). File them right away

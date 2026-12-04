@@ -1,10 +1,11 @@
 ---
 type: decision
-status: active
-updated: 2026-12-02
+status: superseded
+updated: 2026-12-04
 sources: ["#435", "#324", "git-hooks/pre-push", "git-hooks/_delegate", "bin/harness-verify:cmd_prepush", "bin/harness-run"]
-verified_by: tests/verify.test.sh (pre-push and pushguard blocks), tests/headless-implementer.test.sh (env)
+verified_by: human (superseded; the tests of this mechanism were removed with it, #483)
 ---
+> Superseded by [0024](0024-suite-check-in-ci.md) (#483): the suite check runs in CI; `git-hooks/`, `prepush` and `pushguard` are removed.
 # 0022: the push check runs in a git pre-push hook, not on command text
 
 **Context.** `harness-verify pushgate` (#324 stage 2) was a PreToolUse hook that read the Bash command to find `git push` and the refs it would send. Three review rounds of follow-up fixes (branch `fix/435-324-2-minor-pass-differs-stash`) still left spellings it misread or did not see. Only git knows what is pushed.

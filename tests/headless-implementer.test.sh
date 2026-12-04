@@ -4,8 +4,6 @@
 # Run: /bin/bash tests/headless-implementer.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
-# an implementer run exports these (bin/harness-run): the cases below set their own
-unset ${!GIT_CONFIG_@} HARNESS_VERIFY_ROOT
 
 # isetup — implementer (and analyst) headless; the fake claude writes an implementer report
 isetup() {
@@ -138,7 +136,7 @@ UNCONF_LINE='verify: UNCONFIGURED — put {"test": "<cmd>"} (or {"test": false} 
 UNCONF_NEXT="verify is unconfigured: nothing for the implementer to fix; tell the user to commit .claude/harness.json as the verify: UNCONFIGURED line says."
 uask() { # uask [VAR=VALUE] -> OUT (stdout), ERR (stderr), RC
   OUT=$(env -u HARNESS_VERIFY_UNCONFIGURED "$@" HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=5 \
-    PATH="$FAKE_CLAUDE:$RUN_ROOT/bin:$HERE/../bin:$PATH" perl -e 'alarm(60);exec(@ARGV)' \
+    PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm(60);exec(@ARGV)' \
     env -u HARNESS_ROLE /bin/bash "$HARNESS" ask implementer "q" 2>"$WORK/uask.err")
   RC=$?; ERR=$(cat "$WORK/uask.err")
 }
@@ -293,117 +291,6 @@ check "cap: 12-digit env cap is used" grep -qx 'max_s=999999999999' .harness/ask
 printf '{"headless_max_minutes": "9999999999999"}\n' > .harness/config.json
 hrun ask analyst "q"
 check "cap: 13-digit config cap falls back to the 3600 s default" grep -qx 'max_s=3600' .harness/asks/analyst.run
-
-# the implementer runs under the harness git hooks (#435): per-process core.hooksPath, other roles get nothing
-unset HARNESS_HL_MAX_S
-HOOKS="$RUN_ROOT/git-hooks"
-dumped() { grep -qxF -- "$1" "$WORK/env.dump"; }
-nodump() { ! grep -q -- "$1" "$WORK/env.dump"; }
-isetup
-FAKE_ENV_DUMP="$WORK/env.dump" hrun ask implementer "q"
-check "hooks env: implementer ask rc 0" [ "$RC" -eq 0 ]
-check "hooks env: implementer GIT_CONFIG_COUNT=1" dumped "GIT_CONFIG_COUNT=1"
-check "hooks env: implementer key" dumped "GIT_CONFIG_KEY_0=core.hooksPath"
-check "hooks env: implementer value is the git-hooks beside harness-run" dumped "GIT_CONFIG_VALUE_0=$HOOKS"
-check "hooks env: HARNESS_VERIFY_ROOT is the ask root" dumped "HARNESS_VERIFY_ROOT=$(pwd -P)"
-for role in analyst reviewer; do
-  isetup
-  export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# $role report\nstatus: done\nVERDICT: PASS\n' > $WORK/.harness/reports/$role.md"
-  FAKE_ENV_DUMP="$WORK/env.dump" hrun ask "$role" "q"
-  check "hooks env: $role dump written" [ -s "$WORK/env.dump" ]
-  check "hooks env: $role gets no git config entry" nodump "^GIT_CONFIG_"
-  check "hooks env: $role gets no HARNESS_VERIFY_ROOT" nodump "^HARNESS_VERIFY_ROOT="
-done
-isetup
-GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=probe.keep GIT_CONFIG_VALUE_0=yes FAKE_ENV_DUMP="$WORK/env.dump" hrun ask implementer "q"
-check "hooks env: an existing entry is kept" dumped "GIT_CONFIG_KEY_0=probe.keep"
-check "hooks env: an existing entry keeps its value" dumped "GIT_CONFIG_VALUE_0=yes"
-check "hooks env: ours is appended" dumped "GIT_CONFIG_KEY_1=core.hooksPath"
-check "hooks env: ours is appended: value" dumped "GIT_CONFIG_VALUE_1=$HOOKS"
-check "hooks env: count incremented" dumped "GIT_CONFIG_COUNT=2"
-# an inherited harness entry (a nested run, or another checkout) is switched off, not stacked
-isetup
-GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$HOOKS" FAKE_ENV_DUMP="$WORK/env.dump" hrun ask implementer "q"
-check "hooks env: inherited harness entry switched off" dumped "GIT_CONFIG_KEY_0=harness.offHooksPath"
-check "hooks env: ...and ours is the only live one" [ "$(grep -c '^GIT_CONFIG_KEY_[0-9]*=core.hooksPath$' "$WORK/env.dump")" = 1 ]
-
-# harness-run refuses to start the implementer when the push check cannot be set up (#435). Every case
-# runs a copy of this harness that is its own git checkout, so the damage never touches the real one.
-hcopy() {  # hcopy [nogit|nocommit] -> HC
-  HC=$(mktemp -d); WORKS="$WORKS $HC"; HC=$(cd "$HC" && pwd -P)
-  cp -R "$HERE/../bin" "$HERE/../lib" "$HERE/../git-hooks" "$HC/"
-  [ "${1:-}" != nogit ] || return 0
-  git -C "$HC" init -q --template=
-  [ "${1:-}" != nocommit ] || return 0
-  git -C "$HC" add -f bin lib git-hooks
-  git -C "$HC" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm h
-}
-crun() { EXTRA_PATH="$HC/bin" FAKE_ENV_DUMP="$WORK/env.dump" hrun ask "${1:-implementer}" "q"; }
-started() {  # started LABEL
-  check "$1: rc 0" [ "$RC" -eq 0 ]
-  check "$1: the copy's hooks are in the env" dumped "GIT_CONFIG_VALUE_0=$HC/git-hooks"
-}
-refused() {  # refused LABEL REASON
-  check "$1: rc 1" [ "$RC" -eq 1 ]
-  check "$1: claude not started" not_logged "--agent"
-  check "$1: one-line reason printed" grep -q "^harness-run: implementer not started: .*$2" <<<"$OUT"
-}
-
-isetup; hcopy; crun; started "start check: clean checkout"
-isetup; hcopy; touch -t 200001010000 "$HC/git-hooks/_delegate" "$HC/git-hooks/pre-push"; crun
-started "start check: touched but unchanged files"
-isetup; hcopy; rm "$HC/git-hooks/pre-push"; crun
-refused "start check: no pre-push" "git-hooks/pre-push is missing or not executable"
-check "start check: exit.json rc 1" jqt '.rc == 1' .harness/asks/implementer.exit.json
-check "start check: progress exit 1" jqt '.exit == 1' <<<"$(lastprog)"
-hrun report implementer
-check "start check: harness report repeats the reason" grep -q "implementer not started: .*pre-push is missing" <<<"$OUT"
-isetup; hcopy; chmod -x "$HC/git-hooks/pre-push"; crun
-refused "start check: pre-push not executable" "git-hooks/pre-push is missing or not executable"
-isetup; hcopy; GIT_CONFIG_COUNT=abc crun
-refused "start check: non-numeric GIT_CONFIG_COUNT" "GIT_CONFIG_COUNT is not a number"
-isetup; hcopy; echo '# changed' >> "$HC/git-hooks/_delegate"; crun
-refused "start check: modified tracked file" "differs from HEAD at git-hooks/_delegate "
-isetup; hcopy; : > "$HC/git-hooks/pre-push.old"; crun
-refused "start check: untracked file" "differs from HEAD at git-hooks/pre-push.old "
-isetup; hcopy; mkdir -p "$HC/.git/info"; echo 'git-hooks/p4-changelist' >> "$HC/.git/info/exclude"
-: > "$HC/git-hooks/p4-changelist"; crun
-refused "start check: ignored untracked file" "differs from HEAD at git-hooks/p4-changelist "
-isetup; hcopy; rm "$HC/git-hooks/pre-commit"; : > "$HC/git-hooks/extra"; crun
-refused "start check: removed link and a new file" "differs from HEAD at git-hooks/pre-commit and 1 more "
-# only git-hooks/ is compared: the installed checkout has ignored files elsewhere at all times (.harness/)
-isetup; hcopy; mkdir -p "$HC/.git/info" "$HC/docs" "$HC/.harness"; echo '.harness/' >> "$HC/.git/info/exclude"
-: > "$HC/docs/x"; : > "$HC/.harness/x"; echo '# changed' >> "$HC/lib/harness-headless.sh"; crun
-started "start check: untracked, ignored and modified files outside git-hooks/"
-# dotfiles directly in git-hooks/ are left out: git runs no hook named .*, and Finder writes .DS_Store
-isetup; hcopy; : > "$HC/git-hooks/.DS_Store"; crun
-started "start check: untracked .DS_Store"
-isetup; hcopy; mkdir -p "$HC/.git/info"; echo '.DS_Store' >> "$HC/.git/info/exclude"; : > "$HC/git-hooks/.DS_Store"; crun
-started "start check: ignored .DS_Store"
-isetup; hcopy; : > "$HC/git-hooks/.DS_Store"; : > "$HC/git-hooks/extra"; crun
-refused "start check: .DS_Store beside a new file" "differs from HEAD at git-hooks/extra ("
-isetup; hcopy; mkdir "$HC/git-hooks/.d"; : > "$HC/git-hooks/.d/x"; crun
-refused "start check: a file in a dot directory" "differs from HEAD at git-hooks/.d/x ("
-isetup; hcopy nocommit; crun
-refused "start check: HEAD cannot be compared" "cannot compare git-hooks/"
-isetup; hcopy nogit; : > "$HC/git-hooks/extra"; crun
-started "start check: not a git checkout, nothing to compare"
-# (--no-lane: with GIT_DIR set, harness itself sees a repository in $WORK)
-isetup; hcopy; git init -q "$WORK/other"
-GIT_DIR="$WORK/other/.git" EXTRA_PATH="$HC/bin" FAKE_ENV_DUMP="$WORK/env.dump" hrun ask implementer --no-lane "q"
-started "start check: an inherited GIT_DIR is not the one compared"
-for role in analyst reviewer; do
-  for damage in nopush dirty count; do
-    isetup; hcopy
-    export FAKE_REPORT_CMD="mkdir -p $WORK/.harness/reports && printf '# $role report\nstatus: done\nVERDICT: PASS\n' > $WORK/.harness/reports/$role.md"
-    case $damage in
-      nopush) rm "$HC/git-hooks/pre-push"; crun "$role" ;;
-      dirty) : > "$HC/git-hooks/extra"; crun "$role" ;;
-      count) GIT_CONFIG_COUNT=abc crun "$role" ;;
-    esac
-    check "start check: $role is not affected ($damage)" [ "$RC" -eq 0 ]
-  done
-done
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

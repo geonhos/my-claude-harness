@@ -36,5 +36,5 @@ change yourself (`harness ask` refuses to run in a worker session anyway).
 3. Handle the exit code as conductor.md's "Exit codes from `harness ask`"
    section says.
 4. Follow with `/review` before the PR, except when the PR changes only Markdown under `docs/` or `README.md` files:
-   open that PR after the implementer's lint/test pass (the gate refuses `gh pr create --head <branch> ...` for a head tree with no recorded pass).
+   open that PR after the implementer's lint/test pass.
 5. Relay the substance of the report, not the report verbatim.

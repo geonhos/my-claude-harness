@@ -13,7 +13,7 @@ psetup() {
 
 GUARD="perl -e alarm(40);exec(@ARGV)"
 run() {
-  OUT=$(HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$RUN_ROOT/bin:$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>/dev/null)
+  OUT=$(HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>/dev/null)
   RC=$?
 }
 gitwork() { git init -q . && git config user.email t@t && git config user.name t && echo s > s.txt && git add s.txt .gitignore && git -c core.hooksPath=/dev/null commit -q -m s; }
@@ -161,7 +161,7 @@ done
 # --- signals: the ask wrapper ends with the real signal exit, logs it; the detached run survives (lib/harness-headless.sh hl_spawn_bg) -------------------------
 sigtest() { # sigtest SIGNAL — start a slow ask, signal the wrapper while it waits
   psetup
-  FAKE_CLAUDE_MODE=slow300 HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$RUN_ROOT/bin:$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" ask analyst "long" > "$WORK/sig.out" 2>/dev/null &
+  FAKE_CLAUDE_MODE=slow300 HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" ask analyst "long" > "$WORK/sig.out" 2>/dev/null &
   KP=$!
   i=0; while [ $i -lt 100 ] && [ ! -s "$FAKE_DIR/claude.pid" ]; do sleep 0.1; i=$((i+1)); done
   GC=$(cat "$FAKE_DIR/claude.pid" 2>/dev/null)

@@ -85,17 +85,6 @@ NL='
 C=conductor
 W=worker
 
-# pr_fixture: chk becomes a git repo whose HEAD tree has a verify pass record (what `gh pr create` needs, #324 stage 3).
-# One helper for every pr create case: the record comes from the real `harness-verify run all`, not a copy of its format.
-pr_fixture() {
-  ( cd "$GATE_HOME/chk" && git init -q && git config user.email t@t && git config user.name t \
-      && git checkout -q -b feat-fixture \
-      && mkdir -p .claude && echo '{"lint":"true","test":"true"}' > .claude/harness.json \
-      && git add .claude && git -c core.hooksPath=/dev/null commit -q -m base && git branch main \
-      && PATH="$HERE/../bin:$PATH" harness-verify run all >/dev/null 2>&1 )
-}
-pr_fixture
-
 # --- role bypass ---------------------------------------------------------
 expect allow $W "worker: Edit src"        "$(tool Edit  '{"file_path":"/repo/src/a.ts","old_string":"a","new_string":"b"}')"
 expect allow $W "worker: Read src"        "$(tool Read  '{"file_path":"/repo/src/a.ts"}')"
@@ -327,6 +316,10 @@ expect allow $C "gh -R pr view"           "$(bcmd 'gh -R o/r pr view 1')"
 expect allow $C "gh --repo= pr view"      "$(bcmd 'gh --repo=o/r pr view 1')"
 expect allow $C "gh pr list"              "$(bcmd 'gh pr list')"
 expect allow $C "gh pr checks"            "$(bcmd 'gh pr checks 1')"
+expect allow $C "gh pr checks --watch"    "$(bcmd 'gh pr checks 12 --watch')"
+expect allow $C "gh pr edit"              "$(bcmd 'gh pr edit 1 --title x')"
+# the gate looks at no pass record or review verdict (#483): no --head and no git repo needed
+expect allow $C "gh pr create, no record"  "$(bcmd 'gh pr create --title x --body-file .harness/pr.md')"
 
 # --- hardening: git branch list-only (spec 2) -------------------------------
 expect deny  $C "git branch -D x"         "$(bcmd 'git branch -D x')"
@@ -669,7 +662,7 @@ done < "$HERE/gate-denied.list"
 # --- short reads and work-folder briefs (#70, #73) ----------------------------
 LR=$(cd "$(mktemp -d)" && pwd -P)
 mkdir -p "$LR/main/.harness/asks" "$LR/other/.harness"
-(cd "$LR/main" && git init -q . && mkdir -p bin docs && echo src > bin/harness && echo doc > docs/x.md &&
+(cd "$LR/main" && git init -q -b main . && mkdir -p bin docs && echo src > bin/harness && echo doc > docs/x.md &&
   git add bin docs && git -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q -m s1 &&
   git -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q --allow-empty -m s2 &&
   git -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q --allow-empty -m s3 &&
@@ -871,106 +864,14 @@ bare allow "env -i: Write docs md"         "$(tool Write '{"file_path":"/repo/do
 bare deny  "env -i: other-project task output" "$(bcmd 'cat /private/tmp/claude-501/x/other/tasks/a.output')"
 bare deny  "env -i: garbage input"         'not json at all'
 
-# --- gh pr create: PR-time pass record and review verdict (#324 stage 3) --------------
-# Accepted shape: `gh pr create --head <branch> ...`, the two words right after `create`; the head is never read
-# anywhere else. cwd is always on the recorded branch REC, so a parser that falls back to cwd HEAD or picks a
-# later word would ALLOW: each deny case below has the one rule under test as its only reason to deny.
+# the gate run on the chk fixture, for the message checks below
 CHK=$GATE_HOME/chk
 PRPATH="$HERE/../bin:$PATH"
-git_chk() { git -C "$CHK" "$@"; }
-REC=feat-fixture; UNREC=unrec-work
-C0=$(git_chk rev-parse HEAD); T0=$(git_chk rev-parse 'HEAD^{tree}')
-VF="$CHK/.git/harness/review.verdicts"
 prdec() { # prdec COMMAND [DIR [PATH]] -> allow|deny
   local out
   out=$(printf '%s' "$(bcmd "$1")" | (cd "${2:-$CHK}" && PATH="${3:-$PRPATH}" HARNESS_ROLE=conductor /bin/bash "$GATE" 2>/dev/null))
   if [ -z "$out" ]; then echo allow; else printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision'; fi
 }
-prreason() { printf '%s' "$(bcmd "$1")" | (cd "${2:-$CHK}" && PATH="${3:-$PRPATH}" HARNESS_ROLE=conductor /bin/bash "$GATE" 2>/dev/null) | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'; }
-prexp() { local got; got=$(prdec "$2" "${3:-}" "${4:-}"); if [ "$got" = "$1" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [$5]: expected $1, got $got -- $2"; fi; }
-prreason_has() { local r; r=$(prreason "$2" "${3:-}" "${4:-}"); case "$r" in *"$1"*) pass=$((pass + 1)) ;; *) fail=$((fail + 1)); echo "FAIL [$5]: reason lacks '$1': $r" ;; esac; }
-TAIL='--title x --body-file .harness/pr.md'
-PRC="gh pr create --head $REC $TAIL"
-PRU="gh pr create --head $UNREC $TAIL"
-
-git_chk checkout -q -b "$UNREC"; echo more > "$CHK/more.txt"; git_chk add more.txt; git_chk -c core.hooksPath=/dev/null commit -q -m unrec
-git_chk checkout -q "$REC"
-mkdir -p "$CHK/.git/harness"
-
-# the accepted shape
-prexp allow "$PRC" "" "" "pr create: head with a record"
-prexp allow "gh pr create --head $REC --base main --title 'a -H b (#1): c' --body-file .harness/pr.md" "" "" "pr create: -H inside a quoted title is one word"
-prexp allow "gh pr create --head $REC --title x --body-file .harness/pr.md --draft" "" "" "pr create: other flags after the head"
-# no record
-prexp deny "$PRU" "" "" "pr create: head tree has no record"
-prreason_has 'no recorded verify pass' "$PRU" "" "" "reason: no record"
-prreason_has 'harness-verify run' "$PRU" "" "" "reason: names harness-verify run"
-prreason_has 'own terminal' "$PRU" "" "" "reason: user terminal"
-# the head is named only as `--head <branch>` right after create, once
-for c in "gh pr create $TAIL" "gh pr create --base main --head $REC $TAIL" "gh pr create --head=$REC $TAIL" "gh pr create -H $REC $TAIL"          "gh pr create -H$REC $TAIL" "gh pr create -dH $REC $TAIL" "gh pr create --title x --head $REC --body-file .harness/pr.md"          "gh pr create --head" "gh pr create --head $REC -H $UNREC $TAIL" "gh pr create --head $REC $TAIL --head $UNREC"          "gh pr create --head $REC --attach -H$UNREC $TAIL" "gh pr create --head $REC -dH $UNREC $TAIL" "gh pr create --head $REC -dH$UNREC $TAIL"          "gh pr create --head $REC --head=$UNREC $TAIL" "gh pr create --head $REC -H$UNREC $TAIL" "gh pr create --head --head $REC $TAIL"; do
-  prexp deny "$c" "" "" "head shape: $c"
-done
-prreason_has '--head <branch>' "gh pr create $TAIL" "" "" "reason: names the accepted shape (no head)"
-prreason_has 'right after' "gh pr create --head=$REC $TAIL" "" "" "reason: right after create"
-prreason_has 'once' "gh pr create --head $REC --head $UNREC $TAIL" "" "" "reason: head named once"
-# repo overrides: gh would open the PR in another repo than the tree checked here (head is recorded, so only the override denies)
-for c in "gh -R other/repo pr create --head $REC $TAIL" "gh --repo o/r pr create --head $REC $TAIL" "gh --repo=o/r pr create --head $REC $TAIL" \
-         "gh --hostname x pr create --head $REC $TAIL" "gh pr create --head $REC -R o/r $TAIL" "gh pr create --head $REC $TAIL --repo=o/r" \
-         "gh pr create --head $REC -Ro/r $TAIL" "gh pr create --head $REC -dR o/r $TAIL" "gh pr create --head $REC --repo o/r $TAIL" \
-         "gh pr create --head $REC --hostname x $TAIL" "gh pr create --head $REC --hostname=x $TAIL" "gh pr create --head $REC '-R' o/r $TAIL"; do
-  prexp deny "$c" "" "" "repo override: $c"
-done
-prreason_has '-R/--repo/--hostname' "gh pr create --head $REC -R o/r $TAIL" "" "" "reason: names the repo overrides"
-prexp allow "gh pr create --head $REC --title 'about -R and --repo=x' --body-file .harness/pr.md" "" "" "repo override: inside a quoted title"
-prexp allow "gh -R o/r pr view 1" "" "" "repo override: pr view unchanged"
-prexp allow "gh pr list -R o/r" "" "" "repo override: pr list unchanged"
-# a plain ref name only: no leading -, no owner:, nothing but [A-Za-z0-9._/-]
-git_chk update-ref refs/heads/-x "$C0"
-prexp deny "gh pr create --head -x $TAIL" "" "" "branch: leading dash (refs/heads/-x exists and is recorded)"
-prexp deny "gh pr create --head owner:$REC $TAIL" "" "" "branch: owner:branch"
-prexp allow "gh pr create --head '$REC' $TAIL" "" "" "branch: quoted is the word gh sees (feat-fixture)"
-prexp deny "gh pr create --head $REC '--head' $UNREC $TAIL" "" "" "later word: quoted --head"
-prexp deny "gh pr create --head $REC \"-H\" $UNREC $TAIL" "" "" "later word: quoted -H"
-prexp deny "gh pr create --head $REC --he'ad'=$UNREC $TAIL" "" "" "later word: --head= split by quotes"
-prexp deny "gh pr create --head $REC \\-H$UNREC $TAIL" "" "" "later word: backslash before -H"
-prexp deny "gh pr create --head $REC$REC $TAIL" "" "" "branch: unresolvable"
-prexp deny "gh pr create --head '$UNREC~1' $TAIL" "" "" "branch: rev syntax (quoted unrec-work~1 would resolve to the recorded parent)"
-prreason_has 'does not resolve' "gh pr create --head no-such $TAIL" "" "" "reason: unresolvable head"
-# head resolution: origin/X first, then local X
-git_chk update-ref refs/heads/rec-local "$C0"
-prexp allow "gh pr create --head rec-local $TAIL" "" "" "head: local branch"
-git_chk update-ref refs/remotes/origin/feat-r "$C0"; git_chk update-ref refs/heads/feat-r "$(git_chk rev-parse "$UNREC")"
-prexp allow "gh pr create --head feat-r $TAIL" "" "" "head: origin/X (recorded) before local X (not)"
-git_chk update-ref refs/remotes/origin/feat-u "$(git_chk rev-parse "$UNREC")"; git_chk update-ref refs/heads/feat-u "$C0"
-prexp deny "gh pr create --head feat-u $TAIL" "" "" "head: origin/X (unrecorded) wins over local X (recorded)"
-# review verdicts: the last one for the head's tree decides
-printf '%s FAIL 100 a1\n' "$T0" > "$VF"
-prexp deny "$PRC" "" "" "verdict: FAIL denies"
-prreason_has 'review' "$PRC" "" "" "reason: names the review"
-printf '%s PASS 200 a2\n' "$T0" >> "$VF"
-prexp allow "$PRC" "" "" "verdict: later PASS on the same tree allows"
-printf '%s FAIL 300 a3\n' "$T0" >> "$VF"
-prexp deny "$PRC" "" "" "verdict: later FAIL denies again"
-printf '%s PASS 400 a4\n' "$T0" >> "$VF"
-printf '%s FAIL 500 a5\n' "0000000000000000000000000000000000000000" >> "$VF"
-prexp allow "$PRC" "" "" "verdict: FAIL for another tree ignored"
-rm -f "$VF"
-prexp allow "$PRC" "" "" "verdict: none at all allows"
-# config: test disabled / no lint-test key -> no record needed (the verdict check stays)
-echo '{"test": false}' > "$CHK/.claude/harness.json"
-prexp allow "$PRU" "" "" "config test:false: no record needed"
-echo '{}' > "$CHK/.claude/harness.json"
-prexp allow "$PRU" "" "" "unconfigured: no record needed"
-printf '%s FAIL 100 a1\n' "$(git_chk rev-parse "$UNREC^{tree}")" > "$VF"
-prexp deny "$PRU" "" "" "unconfigured: FAIL verdict still denies"
-rm -f "$VF"
-echo '{"lint":"true","test":"true"}' > "$CHK/.claude/harness.json"
-# other gh commands never see the check
-printf '%s FAIL 100 a1\n' "$T0" > "$VF"
-for c in 'gh pr view 1' 'gh pr list' 'gh pr checks 1' 'gh pr comment 1 --body-file .harness/c.md' 'gh pr edit 1 --title x' 'gh pr merge 1 --squash' 'gh pr close 1' 'gh issue list' 'gh issue create --title x --body-file .harness/x.md' 'gh issue view 3'; do
-  prexp allow "$c" "" "" "unaffected: $c"
-done
-rm -f "$VF"
 # no gate run may execute text from its own messages (a backtick in a double-quoted MSG_* did): stderr, help text,
 # no stray file when cwd holds a file named `branch`, and a static check. A stub gh keeps a regression harmless.
 MSGD=$GATE_HOME/msg; MSGC=$CHK/msgcwd   # inside the fixture repo: outside a harness root the gate exits before it reads MSG_*
@@ -980,35 +881,11 @@ for c in 'git status' 'make build'; do
   printf '%s' "$(bcmd "$c")" | (cd "$CHK" && PATH="$MSGD/bin:$PRPATH" HARNESS_ROLE=conductor /bin/bash "$GATE" >/dev/null 2>"$MSGD/err")
   if [ -s "$MSGD/err" ]; then fail=$((fail + 1)); echo "FAIL [stderr: $c]: $(cat "$MSGD/err")"; else pass=$((pass + 1)); fi
 done
-prreason_has 'gh pr create --head <branch>' 'make build' "$CHK" "$MSGD/bin:$PRPATH" "help text: keeps the literal PR command"
 prdec 'make build' "$MSGC" "$MSGD/bin:$PRPATH" >/dev/null
 if [ -e "$MSGC/..." ]; then fail=$((fail + 1)); echo "FAIL [stray file]: the gate created '...' in cwd"; else pass=$((pass + 1)); fi
 # static: no unescaped backtick or $( inside a double-quoted MSG_*= assignment
 if grep -E '^MSG_[A-Z_]*="' "$GATE" | sed 's/\\.//g' | grep -qE '`|\$\('; then fail=$((fail + 1)); echo "FAIL [static]: command substitution in a double-quoted MSG_*"; else pass=$((pass + 1)); fi
 rm -rf "$MSGC"
-
-# broken records: deny pr create only
-mkdir -p "$CHK/.git/harness/verify.passes.d"; mv "$CHK/.git/harness/verify.passes" "$CHK/.git/harness/verify.passes.bak"; mkdir "$CHK/.git/harness/verify.passes"
-prexp deny "$PRC" "" "" "broken: verify.passes is a directory"
-prexp allow "gh pr view 1" "" "" "broken passes dir: pr view unaffected"
-rmdir "$CHK/.git/harness/verify.passes"; mv "$CHK/.git/harness/verify.passes.bak" "$CHK/.git/harness/verify.passes"; rmdir "$CHK/.git/harness/verify.passes.d"
-prexp allow "$PRC" "" "" "broken: records restored"
-mkdir "$VF"
-prexp deny "$PRC" "" "" "broken: review.verdicts unreadable (a directory)"
-prreason_has 'review.verdicts' "$PRC" "" "" "reason: names the verdicts file"
-prexp allow "gh pr list" "" "" "broken verdicts: pr list unaffected"
-rmdir "$VF"
-# a git error: a harness checkout that is not a git repo
-mkdir -p "$GATE_HOME/nogit/.harness/asks"
-prexp deny "$PRC" "$GATE_HOME/nogit" "" "broken: not a git repo"
-prexp allow "gh pr view 1" "$GATE_HOME/nogit" "" "not a git repo: pr view unaffected"
-# harness-verify missing from PATH
-NOHV=$(mktemp -d)
-for b in cat awk sed tr grep jq git; do ln -s "$(command -v $b)" "$NOHV/$b"; done
-prexp deny "$PRC" "" "$NOHV" "broken: harness-verify missing from PATH"
-prreason_has 'harness-verify' "$PRC" "" "$NOHV" "reason: names harness-verify"
-prexp allow "gh pr view 1" "" "$NOHV" "harness-verify missing: pr view unaffected"
-rm -rf "$NOHV"
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

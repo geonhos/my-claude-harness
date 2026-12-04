@@ -6,7 +6,7 @@ Claude Code의 메인 세션을 **conductor(지휘 세션)** 로 쓰는 사용�
 
 - **conductor**: 사용자와 대화하고 issue·PR을 다룹니다. gate(PreToolUse 훅)가 소스 읽기·수정을 막아서 worker 리포트만 읽을 수 있습니다.
 - **worker**: `analyst`, `implementer`, `reviewer`입니다. `analyst`는 조사·계획을 맡습니다(opus). `implementer`는 구현·테스트·커밋을 맡습니다(sonnet, effort high). `reviewer`는 diff를 검토합니다(opus, effort high). analyst는 effort를 지정하지 않아 모델 기본값을 씁니다. 각각 detached headless 세션(`claude -p`)이고, `/analyze` `/implement` `/review` 스킬이 `harness ask`로 띄웁니다.
-- **검증**: implementer가 끝내려 하면 Stop 훅이 `harness-verify`(format, lint, test)를 돌리고, 실패하면 되돌려 보냅니다. `harness-verify` 통과 기록이 없는 트리의 implementer push는 git의 `pre-push` 훅이 거부합니다. reviewer는 리포트를 `VERDICT: PASS|FAIL`로 끝냅니다.
+- **검증**: implementer가 끝내려 하면 Stop 훅이 `harness-verify`(format, lint, test)를 돌리고, 실패하면 되돌려 보냅니다. implementer는 `git push` 전에 `harness-verify run`을 돌립니다. 같은 트리에서는 Stop 훅과 reviewer가 그 통과 기록을 재사용합니다. reviewer는 리포트를 `VERDICT: PASS|FAIL`로 끝냅니다. PR마다 GitHub Actions의 `suite` check가 `./install.sh --test`를 돌립니다([결정 0024](docs/wiki/decisions/0024-suite-check-in-ci.md)).
 - **이유**: conductor 컨텍스트에 소스가 올라가지 않아 긴 세션에서도 토큰과 맥락이 유지됩니다. 구현한 쪽과 검토하는 쪽이 다른 세션이라 리뷰가 독립적입니다.
 
 구조와 데이터 흐름은 [docs/architecture.md](docs/architecture.md), 설정·gate 상세는 [docs/reference.md](docs/reference.md).
@@ -83,8 +83,8 @@ cd ~/workspace/my-claude-harness
 2. 큰 작업은 `/analyze`로 계획을 세워 issue에 올리고 사용자 승인을 기다립니다. 큰 작업은 동작·설계 변경, 보안·권한·훅 같은 위험 영역, 예상 비용 $5 이상입니다. agent 프롬프트·스킬 변경(`claude/agents/`, `claude/skills/`, `AGENTS.md`)도 큰 작업입니다. 작은 작업은 승인 없이 진행합니다.
 3. `harness lane <issue#>`가 작업 폴더를 만듭니다. 저장소 옆 `../<repo>-<issue#>`의 git worktree이고 브랜치는 `feat|fix|docs/<issue#>-<slug>`입니다. 코드 변경은 항상 여기서 합니다. 기본 폴더에서 `harness ask implementer`는 거부됩니다.
 4. `harness -C <폴더> ask implementer '...'`로 구현합니다. lint·test를 통과해야 리포트가 나옵니다.
-5. PR은 크기와 관계없이 열기 전에 `/review`를 거칩니다. `docs/` 아래의 Markdown과 `README.md` 파일만 바꾸는 PR은 예외입니다. `README.md` 파일은 저장소의 어느 폴더에 있어도 해당합니다. Critical/Major가 있으면 FAIL입니다. FAIL을 고친 뒤에는 `/review`를 다시 합니다. 리뷰 round와 issue 라벨 규칙은 [결정 0023](docs/wiki/decisions/0023-minors-in-the-same-pr.md)에 있습니다.
-6. conductor가 PR을 만듭니다(본문에 `Fixes #N`, issue를 닫지 않는 PR은 `Refs #N`). merge는 사용자가 하거나, 사용자가 시킨 대로 conductor가 `gh pr merge <n> --squash`로 합니다. 이때 ask 규칙이 매번 사용자에게 확인을 받고, gate는 `--admin`을 거부합니다.
+5. PR은 크기와 관계없이 열기 전에 `/review`를 거칩니다. `docs/` 아래의 Markdown과 `README.md` 파일만 바꾸는 PR은 예외입니다. `README.md` 파일은 저장소의 어느 폴더에 있어도 해당합니다. Critical/Major가 있으면 FAIL입니다. FAIL을 고친 뒤에는 `/review`를 다시 합니다. 마지막 리뷰가 FAIL인 PR은 열지 않습니다. 이 규칙은 gate가 검사하지 않습니다. 리뷰 round와 issue 라벨 규칙은 [결정 0023](docs/wiki/decisions/0023-minors-in-the-same-pr.md)에 있습니다.
+6. conductor가 PR을 만듭니다(본문에 `Fixes #N`, issue를 닫지 않는 PR은 `Refs #N`). conductor는 `gh pr checks <n> --watch`로 `suite` check의 통과를 확인합니다. merge는 사용자가 하거나, 사용자가 시킨 대로 conductor가 `gh pr merge <n> --squash`로 합니다. 이때 ask 규칙이 매번 사용자에게 확인을 받고, gate는 `--admin`을 거부합니다.
 7. merge 뒤 `harness lane rm <issue#>`가 폴더와 브랜치를 지웁니다. PR이 merge됐으면 원격 브랜치도 지웁니다. 거부하는 경우는 [docs/reference.md](docs/reference.md#harness-lane-rm-issuepath---force)에 있습니다.
 
 겹치지 않는 파일을 건드리는 작업은 폴더를 나눠 병렬로 돌립니다. 상태(`.harness/`)가 폴더마다 따로라 implementer 여럿이 동시에 돕니다. 자세한 규칙은 [docs/wiki/how-to/work-folders.md](docs/wiki/how-to/work-folders.md).
