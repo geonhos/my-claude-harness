@@ -436,7 +436,7 @@ check "metrics text: no split without headless rows" not_grep "runner split" <(p
 last_line() { printf '%s\n' "$OUT" | tail -n 1; }
 # nsplit ARGS... — like hrun, stdout only in OUT (the next: lines are part of stdout)
 nsplit() {
-  OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=5 PATH="$FAKE_CLAUDE:$RUN_ROOT/bin:$HERE/../bin:$PATH" \
+  OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=5 PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" \
     perl -e 'alarm(60);exec(@ARGV)' env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>/dev/null)
   RC=$?
 }

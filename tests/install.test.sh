@@ -408,15 +408,14 @@ check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL o
 check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
 check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
 check "conductor: a FAIL-reviewed PR is never called mergeable" grep -qF 'a PR whose last review is FAIL is never called mergeable (the gate does not cover that)' "$REPO/claude/agents/conductor.md"
-# the prompt no longer states the verify-record condition: the gate's deny message does (behaviour: gate.test.sh)
-check "gate message: names the missing verify record" grep -q "^MSG_PR_NOREC=.*has no recorded verify pass" "$REPO/claude/hooks/conductor-gate.sh"
-check "review skill: no PR before a passing re-review" grep -qF 'the gate refuses `gh pr create --head <branch> ...` after a FAIL review' "$REPO/claude/skills/review/SKILL.md"
+check "review skill: no PR before a passing re-review" grep -qF 'no PR while the last review of the head is FAIL' "$REPO/claude/skills/review/SKILL.md"
 check "conductor: PR example names the head right after create" grep -qF 'gh pr create --head <branch> --title' "$REPO/claude/agents/conductor.md"
 check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -qF 'however many rounds it takes; open the PR when the review passes' "$REPO/claude/agents/conductor.md"
 # fewer issues (#441, decision 0023): Minors fixed in the same PR, needs-user, other design after two same-class FAILs.
 # Prompt lines wrap, so the sentences are matched on the whitespace-joined file.
 joined() { tr '\n' ' ' < "$REPO/$1" | tr -s ' '; }
 says() { grep -qF -- "$2" <<<"$(joined "$1")"; }
+check "conductor: watches the PR checks, a failed suite goes to the implementer (#483)" says claude/agents/conductor.md '`gh pr checks <n> --watch` (CI); a failed `suite` check goes to the implementer like a verify failure'
 C=claude/agents/conductor.md R=claude/skills/review/SKILL.md
 for f in "$C" "$R"; do
   check "$f: Minor and Style fixed once in the same PR (#441)" says "$f" 'send the reviewer'"'"'s Minor and `Style` items together, once, to the implementer (`--keep`)'
@@ -494,6 +493,7 @@ check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent promp
 check "conductor: merges only on the user's word (#413)" grep -qF 'Merge only when the user told you to in this conversation' "$REPO/claude/agents/conductor.md"
 check "conductor: merge is --squash, never --admin or -d" grep -qF '`gh pr merge <n> --squash`, never `--admin`, never `-d`' "$REPO/claude/agents/conductor.md"
 check "conductor: no merge after a FAIL or without a needed review (#459)" grep -qF 'Never merge a PR whose last review is FAIL, or that needs a review and has none' "$REPO/claude/agents/conductor.md"
+check "conductor: no merge before the suite check passes (#483)" grep -qF 'or whose `suite` check has not passed' "$REPO/claude/agents/conductor.md"
 check "conductor: harness ask Bash description form (#368)" grep -qF '`<agent> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
 check "conductor: no-issue description leaves out (#issue)" grep -qF 'leaving out `(#issue)` when the task has no issue' "$REPO/claude/agents/conductor.md"
 check "conductor: harness wait gets the same description" grep -qF 'give `harness wait` the same description' "$REPO/claude/agents/conductor.md"
@@ -717,21 +717,22 @@ check "reviewer prompt: severity list rates guard checks" grep -qF 'would be a l
 check "reviewer prompt: covered guard check is Minor" grep -qF 'would be no likely bug, or one another test catches' "$REPO/claude/agents/reviewer.md"
 check "reviewer prompt: has-pass before the suite (#480)" says claude/agents/reviewer.md 'run `harness-verify has-pass <sha>` from the start folder first'
 check "reviewer prompt: has-pass exit 0 runs no suite (#480)" says claude/agents/reviewer.md 'Exit 0: write the command and its result under Verification ("suite not rerun") and run no suite.'
+check "reviewer prompt: has-pass exit 1 or 2 runs the suite (#489)" says claude/agents/reviewer.md 'Exit 1 or 2: `run all`.'
+check "reviewer prompt: run all exit 2 is only a note (#489)" says claude/agents/reviewer.md '(its exit 2, no `main` or `master`, is only a note)'
 check "reviewer prompt: uncommitted changes skip has-pass and run the suite (#480)" says claude/agents/reviewer.md 'uncommitted changes in the tree under review: skip `has-pass` (it cannot check them) and run `harness-verify run all`.'
 check "reviewer prompt: run all in the folder holding that tree (#480)" says claude/agents/reviewer.md 'in the folder holding exactly that tree, else in a sibling review worktree'
-check "reviewer prompt: base-fail and mutant checks only for six paths (#481)" says claude/agents/reviewer.md 'Only when the diff touches `claude/hooks/`, `git-hooks/`, `bin/harness-verify`, `claude/agents/`, `claude/skills/` or `AGENTS.md`: A test for behaviour'
+check "reviewer prompt: base-fail and mutant checks only for five paths (#481)" says claude/agents/reviewer.md 'Only when the diff touches `claude/hooks/`, `bin/harness-verify`, `claude/agents/`, `claude/skills/` or `AGENTS.md`: A test for behaviour'
 # false statements (#470): Minor in docs/, README.md and code comments; Major where an agent or user acts on the text.
 RV=claude/agents/reviewer.md
 check "reviewer prompt: false statement in other prompts and printed text is Major (#470)" says "$RV" 'would be a likely bug that no other test catches; a false or stale statement in a document or prompt outside the Minor places below (such as `claude/agents/`, `claude/skills/`, `AGENTS.md`, `claude/templates/`) or in text a program prints for an agent or user to act on (such as `next:` lines, usage text, gate deny reasons, error messages)), Minor'
 check "reviewer prompt: false sentence in docs, README or comment is Minor (#470)" says "$RV" 'Minor (everything else, including a false or stale sentence in Markdown under `docs/` (the wiki too), in a `README.md` (any folder) or in a code comment (even one that states a rule);'
-check "reviewer prompt: the holding file path decides, printed text is a run-time source string (#470)" says "$RV" 'The path of the file that holds the sentence decides: a comment inside a prompt or skill file is prompt text, and a printed string is not a comment. "Text a program prints" is a string a program in this repo writes at run time from its own source (such as `bin/`, `lib/`, `claude/hooks/`, `git-hooks/`, `mods/`, `install.sh`), not file content it passes on (an injected wiki line is a `docs/` sentence, so Minor).'
+check "reviewer prompt: the holding file path decides, printed text is a run-time source string (#470)" says "$RV" 'The path of the file that holds the sentence decides: a comment inside a prompt or skill file is prompt text, and a printed string is not a comment. "Text a program prints" is a string a program in this repo writes at run time from its own source (such as `bin/`, `lib/`, `claude/hooks/`, `mods/`, `install.sh`), not file content it passes on (an injected wiki line is a `docs/` sentence, so Minor).'
 check "reviewer prompt: printed text is not defined by a closed path list (#470)" gone "$RV" 'is a string written in program source ('
 check "reviewer prompt: a moved scope is rated by the severity list (#470)" says "$RV" 'covers more or fewer items than before is a false statement, rated as in the severity list'
 check "reviewer prompt: no old rating of a false comment as Major (#470)" gone "$RV" 'a false statement in a document, prompt or comment'
 # decision lines cite their source (#471)
 check "AGENTS.md: a decision line cites its source, no who/date (#471)" says AGENTS.md 'A new or edited line in a `decisions/` page cites its source (issue number or comment URL) and states no who/date attribution; a decision made in chat is first written as an issue comment, and that comment is cited. Existing pages stay as they are.'
 check "reviewer prompt: added statements checked against code wherever worded" grep -qF 'wherever its wording came from' "$REPO/claude/agents/reviewer.md"
-check "implementer frontmatter: PreToolUse Bash matcher runs harness-verify pushguard (#435)" bash -c 'sed -n "2,/^---\$/p" "$1" | awk "/PreToolUse:/{p=1} p&&/matcher: \"Bash\"/{m=1} m&&/command: harness-verify pushguard/{f=1} END{exit !f}"' _ "$REPO/claude/agents/implementer.md"
 # advisor rule (#440): before code, rule-based conditions, report line; analyst and reviewer keep theirs
 AR=$(sed -n '/^- `advisor`:/,/^- Each task/p' "$REPO/claude/agents/implementer.md" | tr '\n' ' ' | tr -s ' ')
 ar() { grep -qF -- "$1" <<<"$AR"; }
@@ -753,6 +754,8 @@ check "conductor: brief names the advisor design question (#440)" grep -qF 'For 
 for f in analyst reviewer; do
   check "$f prompt: advisor rule unchanged (#440)" bash -c 'sed -n "/^- \`advisor\`:/,+1p" "$1" | tr "\n" " " | tr -s " " | grep -qF "call it at most once per ask, only before the final report and only when the task needed a judgment call; never for mechanical work (commit, push, run tests)."' _ "$REPO/claude/agents/$f.md"
 done
+# no hook refuses an untested push any more (#483): the prompt sentence is what is left
+check "implementer prompt: harness-verify run before a push, CI reruns the suite (#483)" says claude/agents/implementer.md 'Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop hook and the reviewer reuse that pass for the same tree, and CI runs the suite again on the PR.'
 check "implementer prompt: see each new test fail" grep -qF 'see each new test fail' "$REPO/claude/agents/implementer.md"
 check "implementer prompt: brief wording checked against code" grep -qF 'against the code or the decision log before writing it into a document' "$REPO/claude/agents/implementer.md"
 

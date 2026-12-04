@@ -43,7 +43,7 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    To review a work folder's uncommitted tree, run it as `harness -C <folder> ask reviewer ...`; a pushed branch or PR can be reviewed from the primary folder.
 
 3. Exit codes: `0` = PASS. `5` = `VERDICT: FAIL`: hand the findings, with that report's Minor and `Style` items in the same fix brief, to
-   `/implement`, then `/review` again before the PR is opened (the gate refuses `gh pr create --head <branch> ...` after a FAIL review of the head's tree) or called mergeable, however many rounds it takes. When two FAILs of this change have a
+   `/implement`, then `/review` again before the PR is opened (no PR while the last review of the head is FAIL; no gate checks this) or called mergeable, however many rounds it takes. When two FAILs of this change have a
    finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval. Otherwise ask the user (`AskUserQuestion`) only when fixing a finding needs a change to the approved plan. Only Critical/Major findings fail a review. `3` = no
    final VERDICT line. For it and the other codes follow the `next:` lines,
    as conductor.md says.

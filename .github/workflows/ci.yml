@@ -1,0 +1,28 @@
+# The suite on every PR and on main (#483, decision 0024). The job name `suite` is the
+# required status check on main: renaming it breaks branch protection.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  suite:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run every suite
+        run: ./install.sh --test
+      - name: Upload the failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-all-log
+          path: .harness/verify-all.log
+          include-hidden-files: true  # v4 skips files under a dot directory by default
+          if-no-files-found: ignore

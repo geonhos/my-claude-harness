@@ -4,11 +4,6 @@ description: Headless worker that implements changes, runs tests and lint, and r
 model: sonnet
 memory: project
 hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: harness-verify pushguard
   PostToolUse:
     - matcher: "Edit|Write"
       hooks:
@@ -53,11 +48,8 @@ you have full tool access.
   while debugging a failure.
 - Never loop over suites (serial is ~350 s). Need more than two? Run
   `./install.sh --test` once (parallel, ~70 s).
-- Before `git push`, run `harness-verify run` (configured lint + test over the tree): git's `pre-push`
-  hook refuses a push without a recorded pass for each pushed tree, and the Stop hook reuses that pass for
-  the same tree instead of running again. Never push with `--no-verify` (a hook denies it).
-  If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree and the
-  push is refused: commit them, or `git stash -u`, run `harness-verify run`, push, then `git stash pop`. Stash
+- Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop
+  hook and the reviewer reuse that pass for the same tree, and CI runs the suite again on the PR. Stash
   changes you did not make; never discard them. If the Stop hook blocks, fix the cause in a new commit and stop again.
 - If worktree-guard fails on a temp worktree you did not create, do not remove it (it belongs to another session); wait and rerun once (`docs/wiki/troubleshooting/base-worktree-during-suite.md`).
 - Commit only when the instruction says to commit, with the message it gives.

@@ -255,7 +255,7 @@ worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 
 
 ## conductor가 직접 할 수 있는 일, 한계
 
-허용 목록은 [architecture.md](architecture.md) §3에 있습니다. conductor는 gate의 거부 사유(`claude/hooks/conductor-gate.sh`의 `MSG_BASH`)로도 목록을 봅니다. 쓰기는 `docs/**/*.md`와 `.harness/`이고, Bash는 호출마다 단순 명령 하나입니다. conductor gate가 거부한 PR은 사용자가 자기 터미널에서 엽니다. 거부 조건은 [architecture.md](architecture.md) §4에 있습니다.
+허용 목록은 [architecture.md](architecture.md) §3에 있습니다. conductor는 gate의 거부 사유(`claude/hooks/conductor-gate.sh`의 `MSG_BASH`)로도 목록을 봅니다. 쓰기는 `docs/**/*.md`와 `.harness/`이고, Bash는 호출마다 단순 명령 하나입니다.
 
 거부 사유에 없는 제한 일부는 `claude/agents/conductor.md`의 "You may run directly"에 있습니다. 두 곳이 모든 제한을 담지는 않습니다. 예를 들어 gate는 `git log -p`, `git log -G`, `git log -S`, `git status -v`도 거부합니다. 전체 판정 기준은 `claude/hooks/conductor-gate.sh`의 코드입니다. 거부해야 하는 명령의 회귀 목록은 `tests/gate-denied.list`에 있습니다.
 

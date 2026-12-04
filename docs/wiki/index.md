@@ -4,7 +4,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 
 ## Troubleshooting: ask completion and timeouts
 - [ask --timeout is ms](troubleshooting/ask-timeout-is-milliseconds.md): `--timeout 1200` = 1.2s, in tests too (`007` = 7 ms); defaults are role-aware (active, 2026-11-27)
-- [Serial suite loop](troubleshooting/serial-suite-loop.md): workers looping over suites cost 5x the parallel run; run singly or `./install.sh --test` once (active, 2026-12-03)
+- [Serial suite loop](troubleshooting/serial-suite-loop.md): workers looping over suites cost 5x the parallel run; run singly or `./install.sh --test` once (active, 2026-12-04)
 - [.harness root lookup](troubleshooting/harness-root-lookup.md): hook finds root by nearest `.harness/asks/`; one definition in lib/harness-root.sh; probe the gate from a checkout (active, 2026-11-16)
 - [Docs-only skip scope](troubleshooting/docs-only-asks-skip-the-suite.md): Stop hook skips the suite only for `docs/`/`.harness/`; wiki runs wiki-lint only (active, 2026-11-03)
 
@@ -50,7 +50,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [0007 Headless runner pilot](decisions/0007-headless-runner-pilot.md): `claude -p` detached; completion = exit file; `runner` key removed in step 3 (active, 2026-11-30)
 - [0008 Worktree per ask](decisions/0008-worktree-per-ask.md): removed in prune step 4 (superseded, 2026-11-02)
 - [0009 Headless implementer](decisions/0009-headless-implementer.md): headless implementer: all roles pinned to auto, exit 2 on denials, auto-resume removed (#72), 90 min cap (active, 2026-11-26)
-- [0010 Harness acts only in a checkout](decisions/0010-herdr-optional-gate-by-checkout.md): gate/resume key on .harness/asks (made by `harness init`); per-repo conductor agent; no HERDR_ENV switch; `harness wait`; doctor and `--worktree` removed in step 4; verify pass records and review verdicts under the git common dir (active, 2026-12-02)
+- [0010 Harness acts only in a checkout](decisions/0010-herdr-optional-gate-by-checkout.md): gate/resume key on .harness/asks (made by `harness init`); per-repo conductor agent; no HERDR_ENV switch; `harness wait`; doctor and `--worktree` removed in step 4; verify pass records under the git common dir (review verdicts removed by 0024) (active, 2026-12-02)
 - [0011 One runner: headless](decisions/0011-single-runner-headless.md): headless is the only runner; herdr viewer removed by 0013; prune plan steps 1-7 done (active, 2026-11-30)
 - [0012 Gate shrink](decisions/0012-gate-shrink.md): gate kept and trimmed to observed use (552 → 513 lines); permissions-rules and native-subagent options rejected (active, 2026-12-03)
 - [0013 Remove herdr](decisions/0013-remove-herdr.md): herdr removed from runner/gate/install; watch, `open-watch` and `/watch` removed in #341 (band is the live view, 0019) (active, 2026-11-30)
@@ -62,5 +62,6 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [0019 Worker progress mod](decisions/0019-worker-progress-mod.md): `mods/harness-workers` draws a one-line summary of running workers (none when idle) above the conductor prompt and a `/workers` pane from `status --json --all`; contract-tested against the golden; installed via `/plugin` (active, 2026-11-30)
 - [0020 Issue kinds](decisions/0020-issue-kinds.md): task (no label), follow-up (`follow-up` label, 14-day close), lesson (comment on the never-closed `wiki inbox`); triage by checkpoint comment (active, 2026-11-30)
 - [0021 irreversible actions](decisions/0021-irreversible-actions.md): gate-off refuses `harness ask`, merge ask rule + `--admin` deny, more deny rules; not a security boundary, sandbox deferred (active, 2026-12-03)
-- [0022 push check in a git hook](decisions/0022-push-check-in-git-hook.md): the implementer gets a per-process `core.hooksPath`; `pre-push` checks pass records, other hooks delegate; replaces pushgate; not a security boundary (active, 2026-12-02)
+- [0022 push check in a git hook](decisions/0022-push-check-in-git-hook.md): per-process `core.hooksPath` and `pre-push`; replaced by CI in 0024 (superseded, 2026-12-04)
 - [0023 Minors in the same PR](decisions/0023-minors-in-the-same-pr.md): review Minor/Style fixed once in the same PR; `needs-user` label for what a human must read; two same-class FAILs → `/analyze` another design (active, 2026-12-03)
+- [0024 suite check in CI](decisions/0024-suite-check-in-ci.md): GitHub Actions `suite` job on PRs and `main`, to be required by branch protection; pre-push, pushguard, PR gate check and review verdicts removed; pass records and `has-pass` stay (active, 2026-12-04)

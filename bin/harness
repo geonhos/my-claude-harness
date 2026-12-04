@@ -445,34 +445,6 @@ EOF_KEPT
   echo "wiki: inbox #$inbox: $made lesson(s) added, $recurred recurred ($(( $(printf '%s' "$summary" | cut -f1) + made )) untriaged, $(printf '%s' "$summary" | cut -f2) days since triage)"
 }
 
-# record_verdict <report> PASS|FAIL — append "<tree-of-reviewed-sha> PASS|FAIL <epoch> <ask-id>" to
-# <git-common-dir>/harness/review.verdicts (#324 stage 3; the conductor gate reads it at `gh pr create`).
-# Best effort: no `reviewed: <full sha>` line, an unresolvable sha or an unwritable file means no record
-# and one stderr line; it never changes the caller's exit status.
-record_verdict() {
-  local sha tree g f id n why=""
-  sha=$(grep -E '^reviewed: *[0-9a-f]{40,64} *$' "$1" 2>/dev/null | head -n 1 | sed 's/^reviewed: *//; s/ *$//')
-  if [ -z "$sha" ]; then why="the report has no 'reviewed: <full sha>' line"
-  elif ! tree=$(git rev-parse --verify -q "$sha^{tree}" 2>/dev/null); then why="$sha does not resolve to a tree here"
-  elif ! g=$(git rev-parse --git-common-dir 2>/dev/null); then why="not a git repository"
-  else
-    case "$g" in /*) ;; *) g=$(cd "$g" && pwd -P) || g="" ;; esac
-    f=$g/harness/review.verdicts
-    id=$(awk 'NR==1 { print $1 }' ".harness/asks/reviewer.current" 2>/dev/null)
-    if [ -z "$g" ] || ! mkdir -p "${f%/*}" 2>/dev/null; then why="cannot create the records directory"
-    elif awk -v t="$tree" -v v="$2" -v i="${id:--}" 'END { exit !(NR > 0 && $1 == t && $2 == v && $4 == i) }' "$f" 2>/dev/null; then
-      return 0   # the same report read again: no duplicate line
-    elif ! printf '%s %s %s %s\n' "$tree" "$2" "$(date +%s)" "${id:--}" >> "$f" 2>/dev/null; then why="cannot write $f"
-    else
-      n=$(wc -l < "$f" 2>/dev/null | tr -d ' ')
-      if [ "${n:-0}" -gt 500 ]; then tail -n 200 "$f" > "$f.tmp.$$" 2>/dev/null && mv -f "$f.tmp.$$" "$f" 2>/dev/null; fi
-      return 0
-    fi
-  fi
-  echo "harness: review verdict not recorded: $why" >&2
-  return 0
-}
-
 # finish_report <agent> <report> — print the report and exit with the
 # verification-aware status (0 pass · 3 reviewer without VERDICT · 5 failed · 6 unconfigured under =fail)
 finish_report() {
@@ -501,9 +473,9 @@ finish_report() {
     reviewer)
       last=$(awk 'NF { l = $0 } END { print l }' "$report")
       case "$last" in
-        "VERDICT: PASS") record_verdict "$report" PASS; cat "$report"; exit 0 ;;
+        "VERDICT: PASS") cat "$report"; exit 0 ;;
         "VERDICT: FAIL")
-          record_verdict "$report" FAIL; cat "$report"
+          cat "$report"
           next_line "review FAIL$(hl_in): send the findings to the implementer with /implement (see the prompt's review rules for Minor, Style and repeated FAILs); your call: when two FAILs of one change have a finding of the same class, send no further fix within that design and first /analyze a new one (the prompt's rule)."
           exit 5 ;;
       esac

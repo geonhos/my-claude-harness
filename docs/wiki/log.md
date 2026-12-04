@@ -165,3 +165,4 @@
 - 2026-12-03 · implementer · #426 · decisions/0021: a leading `+ref` as the first argument is not a forced update, so no deny rule was added (23 rules, 14 of them from 0021); `+ref` after the repository is listed as a forced update, not a remote delete form; no troubleshooting page affected
 - 2026-12-03 · implementer · #452 · how-to/work-folders: `lane rm` also refuses while installed links resolve into the folder
 - 2026-12-04 · implementer · #481 · troubleshooting/half-assertion-tests: the reviewer checks the mutant proof only for diffs touching the six paths
+- 2026-12-04 · implementer · #483 · decisions/0024 added, 0022 superseded; troubleshooting/serial-suite-loop and half-assertion-tests: the pre-push and `git-hooks/` references updated; no troubleshooting page deleted (none is about the removed code)
