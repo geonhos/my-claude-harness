@@ -77,7 +77,7 @@ claude_checks() {
 
   OUT=$(CLAUDE_CONFIG_DIR="$cfg" "$bin" plugin test "$tmp/harness-workers" 2>&1); rc=$?
   check "claude plugin test passes (unit + contract)" test "$rc" -eq 0
-  PT_SUMMARY="$(printf '%s\n' "$OUT" | grep -c '^(pass)') passed, $(printf '%s\n' "$OUT" | grep -c '^(fail)') failed (exit $rc)"
+  PT_SUMMARY="$(printf '%s\n' "$OUT" | grep -c '^(pass)') passed, $(printf '%s\n' "$OUT" | grep -c '^(fail)') failed (exit $rc), claude $(CLAUDE_CONFIG_DIR="$cfg" "$bin" --version 2>&1)"
   # every test file of the mod must have run at least one test (the list comes from the directory)
   for f in $(cd "$MOD/tests" && ls | grep -E '\.test\.tsx?$'); do
     check "plugin test ran $f (>0 tests passed)" test "$(tests_ran "$f")" -gt 0
