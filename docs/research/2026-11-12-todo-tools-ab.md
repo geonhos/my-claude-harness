@@ -2,12 +2,12 @@
 
 **결과/결정:** Task 도구는 노출되며 오버헤드는 노이즈 수준입니다. 채택률은 무지시 0/4, 지시 시 2/4였습니다. 진행 표시(#55)는 사용자가 보류했습니다.
 
-CLI 2.1.322, 2026-11-12. harness는 바꾸지 않았습니다. 데이터와 스크립트는 `todo-tools-ab/`에 있습니다(`runs.csv`, `runs/*.diff`, `run.sh`, `suites.sh`). 원본 스트림(`runs/*.jsonl`, `s1/*.jsonl`, 약 3.3 MB)은 용량 때문에 뺐고 브랜치 `research/todo-tools-ab`에 있습니다.
+CLI 2.1.322, 2026-11-12. harness는 바꾸지 않았습니다. 데이터와 스크립트는 [커밋 `40ad8f4`의 `todo-tools-ab/` 폴더](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/todo-tools-ab)에 있습니다([`runs.csv`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/todo-tools-ab/runs.csv), [`runs/*.diff`](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/todo-tools-ab/runs), [`run.sh`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/todo-tools-ab/run.sh), [`suites.sh`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/todo-tools-ab/suites.sh)). 원본 스트림(`runs/*.jsonl`, `s1/*.jsonl`, 약 3.3 MB)은 용량 때문에 뺐고 브랜치 `research/todo-tools-ab`에 있습니다.
 총 지출은 **$6.86**입니다(stage 1 $2.16 + stage 2 $4.70, 예산 $15).
 
 ## 설정
 - Stage 1: 임시 디렉터리에서 `claude -p --output-format stream-json --verbose --permission-mode auto`를 실행했습니다. implementer 모델은 기본 `sonnet`(=claude-sonnet-5-5)입니다. analyst 모델은 기본 `opus`(=claude-opus-5-5)입니다.
-- Stage 2: karpathy A/B와 같은 재생 방식입니다. fresh `git clone --local`을 만들고 origin과 이후 히스토리를 지웠습니다. `claude -p --agent implementer`로 돌리고 Stop 훅은 shim으로 껐습니다. 과제는 T1(버그 수정, 작음, base `2b30519`)과 T4(애매한 요구, 큼, base `77252a8`)입니다. brief는 `karpathy-ab/tasks.md` 그대로입니다.
+- Stage 2: karpathy A/B와 같은 재생 방식입니다. fresh `git clone --local`을 만들고 origin과 이후 히스토리를 지웠습니다. `claude -p --agent implementer`로 돌리고 Stop 훅은 shim으로 껐습니다. 과제는 T1(버그 수정, 작음, base `2b30519`)과 T4(애매한 요구, 큼, base `77252a8`)입니다. brief는 [`karpathy-ab/tasks.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/tasks.md) 그대로입니다.
 - 조건: `base`(현행), `todo`(`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`), 그리고 추가 조건 `nudge`입니다. `nudge`는 todo에 더해 brief 끝에 "TaskCreate/TaskUpdate로 진행을 추적하라" 한 문단을 붙인 조건입니다(아래 이유 참고). 셀당 n=2, 총 12회입니다. 12회를 동시에 돌려서 **시간은 서로 간섭**합니다.
 
 ## Stage 1: 도구 노출과 사용
