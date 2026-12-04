@@ -312,7 +312,7 @@ hl_deadline_bump() {
 
 # ask_headless <role> <text> <timeout-ms> <keep> — the whole headless ask; always exits
 ask_headless() {
-  local role=$1 text=$2 timeout=$3 keep=$4 id start retried resume="" sid max_s ctxb="" report="$REPORT_DIR/$1.md"
+  local role=$1 text=$2 timeout=$3 keep=$4 id start retried resume="" sid max_s budget ctxb="" report="$REPORT_DIR/$1.md"
   local a="$ASK_DIR/$role" now prev deadline dl0 poll=${HARNESS_POLL_SEC:-2} start_s=${HARNESS_HL_START_S:-15}
   mkdir -p "$ASK_DIR" "$REPORT_DIR" "$LOG_DIR"
   if hl_alive "$role"; then
@@ -343,11 +343,13 @@ ask_headless() {
   id="$(date +%s)-$$-$RANDOM"; start=$(date +%s)
   # .prompt before .current: status reads the brief through .prompt, so with the other order the new ask
   # would briefly show the previous ask's steps and title (#319)
-  printf '%s\n' "$text" > "$a.prompt"
+  # the worker's time budget: the run's cap, or a shorter --timeout, in minutes rounded up
+  max_s=$(hl_max_s "$role"); budget=$max_s
+  [ "${ASK_TIMEOUT_SET:-0}" != 1 ] || [ $(((timeout + 999) / 1000)) -ge "$max_s" ] || budget=$(((timeout + 999) / 1000))
+  printf '%s\nTime budget: %s min\n' "$text" $(((budget + 59) / 60)) > "$a.prompt"
   printf '%s %s\n' "$id" "$start" > "$a.current"
   rm -f "$a.exit.json" "$a.pid"
   if [ "$role" = implementer ]; then verify_tool baseline implementer 2>/dev/null || rm -f .harness/verify/implementer.json; fi
-  max_s=$(hl_max_s "$role")
   hl_launch "$role" "$id" "$resume" "$max_s" "$ctxb" "$start_s" "$poll"
   deadline=$((start + (timeout + 999) / 1000))
   # no --timeout: wait for the run to end (its cap plus a margin for the watchdog kill and exit.json), so a

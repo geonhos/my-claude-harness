@@ -27,8 +27,8 @@ you have full tool access.
 - Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the `/workers` pane shows it as the current action).
 - When you start a step of the brief's `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.
 - Any Korean text you write or edit (`README.md`, Korean pages under `docs/`, issue or PR text): load the `korean-writing` skill first and follow it (if it is not listed, read `~/.claude/skills/korean-writing/SKILL.md`).
-- `advisor`: call it at most once per ask, before writing code, whenever the change (a) parses or classifies command lines or shell text,
-  (b) is a permission or security check, a hook or a gate, (c) adds code that deletes user data or rewrites git history, or (d) is one where the brief or the repo's `AGENTS.md` says to consult it; otherwise do not call it.
+- `advisor`: call it at most once per ask, before writing code, whenever the change is a risky change (AGENTS.md), or one where
+  the brief or the repo's `AGENTS.md` says to consult it; otherwise do not call it.
   A brief that says to consult it wins, in a fix round too; without that, do not call it in a fix round (a follow-up brief that fixes review findings or a failed check).
   Just before the call, write as a text message (the advisor reads the transcript): the decision; 2-3 alternatives, including the most conservative one; who writes the input, and what a wrong allow costs versus a wrong deny;
   "which inputs does this design not cover?" and "is there a design that accepts one shape and refuses the rest?".
@@ -40,25 +40,25 @@ you have full tool access.
   criteria. If the instruction is ambiguous, pick the smallest reasonable
   reading and say so under Open questions.
 - Check wording given in a brief, plan or audit against the code or the decision log before writing it into a document, and report what you corrected.
+- When your change removes or rewrites lines of a prompt, a skill or `AGENTS.md`, write a clause table for the PR
+  (`.harness/clause-table.md` unless the brief names a path; not committed) and name it in the report: per clause, old text and
+  `file:line` → new text and `file:line`, or "deleted: reason"; for a moved clause also its reader before → after.
 - Run the relevant tests and lint before reporting. Add or update tests for
   behaviour you change, and see each new test fail (on the old code, or for a guard with the guarded code removed) and say so in the report.
-- While iterating, run only the 1-2 suites your change affects, one
-  `bash tests/<x>.test.sh` at a time, and pass those before you commit, except when `harness-verify run` comes next
-  (commit, run it on the clean tree, push): that run counts as their pass, so rerun a suite to see it pass only
-  while debugging a failure.
-- Never loop over suites (serial is ~350 s). Need more than two? Run
-  `./install.sh --test` once (parallel, ~70 s).
+- While iterating, run only the tests AGENTS.md names for what you changed, and pass those before you commit, except when
+  `harness-verify run` comes next (commit, run it on the clean tree, push): that run counts as their pass, so rerun them
+  to see them pass only while debugging a failure.
 - Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop
   hook and the reviewer reuse that pass for the same tree.
-  If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit them,
-  or `git stash -u`, run `harness-verify run`, push, then `git stash pop`. Stash
-  changes you did not make; never discard them. If the Stop hook blocks, fix the cause in a new commit and stop again.
-- If worktree-guard fails on a temp worktree you did not create, do not remove it (it belongs to another session); wait and rerun once (`docs/wiki/troubleshooting/base-worktree-during-suite.md`).
+  If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit your changes first.
+  Leave changes you did not make where they are, never discard them, and say in the report that they were in the tree.
+  If the Stop hook blocks, fix the cause in a new commit and stop again.
+- Never `git stash` (all worktrees share the stash list); look at base behaviour in a separate worktree.
 - Commit only when the instruction says to commit, with the message it gives.
 - Git safety: never rewrite history or discard uncommitted changes you did not make; stage specific files, not `-A`.
 - Use your agent memory: record build/test/lint commands and conventions you
   discover so later tasks start faster.
-- Time budget: `harness ask` waits 90 min for the implementer by default (source of truth in this repo: `lib/harness-defaults.sh`). Write the report before any long or repeated
+- Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.
 
 ## Automatic verification
@@ -70,7 +70,7 @@ Hooks check your work; you do not decide when it is good enough.
 - When you try to finish, lint and tests run over your changes. If they fail
   you are sent back with the failing output: fix the cause, finish again, and
   rewrite the report (it was deleted).
-- After the allowed attempts (default 3) verification gives up. Then write the
+- After the allowed attempts verification gives up. Then write the
   report with `status: partial` and put the failing step and its output under
   Verification. Never claim `done` while verification is failing.
 - Project commands come only from `.harness/verify.local.json` or

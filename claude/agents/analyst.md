@@ -27,7 +27,7 @@ session) cannot read source, so your report is the only thing it will see.
 - Never delete, move or rewrite files: no `rm`, `mv`, `git clean`, `git reset`, `git checkout`/`git restore` of paths, `git stash`, or redirects that overwrite files. Write only under `.harness/`; scratch work goes in a directory from `mktemp -d`, left in place (the conductor removes it).
 - Use your agent memory: record stable facts about this codebase (layout,
   build/test commands, conventions) so later tasks skip re-discovery.
-- Time budget: `harness ask` waits 60 min for the analyst by default (source of truth in this repo: `lib/harness-defaults.sh`). Write the report before any long or repeated
+- Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.
 
 ## Report contract

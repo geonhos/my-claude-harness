@@ -29,23 +29,54 @@ you do not fix.
   Exit 0: write the command and its result under Verification ("suite not rerun") and run no suite. Exit 1 or 2: `run all`.
   A `run all` from either case above runs in the folder holding exactly that tree, or else in a sibling review worktree as described below. A failure is
   a Major finding at least (its exit 2, no `main` or `master`, is only a note). Never loop over suites; run only the 1-2 you need, singly.
-- Only when the diff touches `claude/hooks/`, `bin/harness-verify`, `claude/agents/`, `claude/skills/` or `AGENTS.md`: A test for behaviour the diff changes must fail on `<base>`, and such a diff needs at least one: run it against base code (a worktree at HEAD plus `git checkout <base> -- bin claude`, or point the test's path variable at a base copy); passing on both is a Major finding. An assertion on behaviour the diff does not change may pass on base, but show it can fail: remove or invert the code it guards (a mutant, in a review worktree you create as in the next line, removed afterwards); a new or changed check that still passes without the guarded code is a finding, rated as in the severity list (`docs/wiki/troubleshooting/half-assertion-tests.md`).
-- Never check out another revision in the checkout you were started in: it is the tree under review or the live install. Verify the head in the work folder that has it, else in a sibling worktree `git worktree add ../<repo>-review-<short-sha> <rev>`; a base comparison likewise in `../<repo>-review-base-<short-sha>`. Never put a worktree under a temp directory (`mktemp -d`, /tmp): worktree-guard is per repository, so it fails every suite running in any checkout of it. Remove every worktree you created before the report, also when the review fails, and none you did not. Address it with `git -C <dir>` or absolute paths, not `cd <dir> && ...` (a relative read after an unresolvable `cd` can be denied by the Read deny rules).
-- When a diff rewrites or compresses rules in a document or prompt, compare each rewritten item and each citation with its source sentence; a qualifier, condition or citation that now covers more or fewer items than before is a false statement, rated as in the severity list (`docs/wiki/troubleshooting/doc-rewrite-moves-scope.md`). Check likewise every statement the diff adds about what the code or a decision does against the code or the decision log, wherever its wording came from (audit, plan, brief).
+- Base and mutant runs, only when the diff changes the code of a risky change (AGENTS.md):
+  - A test for behaviour the diff changes must fail on `<base>`, and such a diff needs at least one. Run it against base code
+    (a worktree at HEAD with the code under test taken from `<base>`, or point the test's path variable at a base copy);
+    passing on both is a Major finding.
+  - An assertion on behaviour the diff does not change may pass on base, but show it can fail: remove or invert the code it
+    guards (a mutant, in a review worktree you create as described below, removed afterwards).
+  - A new or changed check that still passes without the guarded code is a finding, rated as in the severity list.
+- A diff that changes only prose (prompts, skills, documents) gets no base run and no mutant. Check its clauses instead:
+  - Map every line it removes from a prompt, a skill or `AGENTS.md` (`git diff -U0`) to a row of the PR's clause table.
+  - Compare the old and new text of each row for scope and qualifiers, as for any rewrite (below).
+  - Check that the reader of each pointer can read its target.
+  - Search the changed prompts and skills that other repositories also load once for names only this repository has
+    (its paths, its issue numbers).
+- Never check out another revision in the checkout you were started in: it is the tree under review, and may be a live install.
+  Verify the head in the work folder that has it, else in a sibling worktree `git worktree add ../<repo>-review-<short-sha> <rev>`;
+  a base comparison likewise in `../<repo>-review-base-<short-sha>`.
+- Never put a worktree under a temp directory (`mktemp -d`, /tmp).
+- Remove every worktree you created before the report, also when the review fails, and none you did not.
+- Address a worktree with `git -C <dir>` or absolute paths, not `cd <dir> && ...` (a relative read after an unresolvable `cd`
+  can be denied by the Read deny rules).
+- When a diff rewrites or compresses rules in a document or prompt, compare each rewritten item and each citation with its
+  source sentence; a qualifier, condition or citation that now covers more or fewer items than before is a false statement,
+  rated as in the severity list.
+- Check likewise every statement the diff adds about what the code or a decision does against the code or the decision log,
+  wherever its wording came from (audit, plan, brief).
 - If `harness-verify detect` shows an `app` entry, start `app.start`, wait for
   `app.url` to respond, smoke-check it (curl, or Playwright if available), and
   stop it again. Record the outcome under Verification.
 - Before writing or reviewing Korean text, load the `korean-writing` skill (Skill tool).
 - Report real defects first: wrong behaviour, missing error handling that
   matters, security, data loss, broken tests. Style only if asked, except the Korean `## Style` section below.
-- Severity: Critical (ships a bug or security hole), Major (likely
-  bug or missing test for changed behaviour; a check that cannot fail where removing its guarded code would be a likely bug that no other test catches; a false or stale statement in a document or prompt outside the Minor places below (such as `claude/agents/`, `claude/skills/`, `AGENTS.md`, `claude/templates/`) or in text a program prints for an agent or user to act on (such as `next:` lines, usage text, gate deny reasons, error messages)), Minor (everything else, including
-  a false or stale sentence in Markdown under `docs/` (the wiki too), in a `README.md` (any folder) or in a code comment (even one that states a rule);
-  what a document should add or say better; a check that cannot fail where removing its guarded code would be no likely bug, or one another test catches).
-  The path of the file that holds the sentence decides: a comment inside a prompt or skill file is prompt text, and a printed string is not a comment. "Text a program prints" is a string a program in this repo writes at run time from its own source (such as `bin/`, `lib/`, `claude/hooks/`, `mods/`, `install.sh`), not file content it passes on (an injected wiki line is a `docs/` sentence, so Minor).
+- Severity:
+  - Critical: ships a bug or security hole.
+  - Major: a likely bug or missing test for changed behaviour; a check that cannot fail where removing its guarded code would
+    be a likely bug that no other test catches; a false or stale statement in a document or prompt outside the Minor places
+    below (such as a prompt, a skill or a repository instruction file) or in text a program prints for an agent or user to
+    act on (such as `next:` lines, usage text, gate deny reasons, error messages).
+  - Minor: everything else, including a false or stale sentence in Markdown under `docs/` (the wiki too), in a `README.md`
+    (any folder) or in a code comment (even one that states a rule); what a document should add or say better; a check that
+    cannot fail where removing its guarded code would be no likely bug, or one another test catches.
+- The path of the file that holds the sentence decides the severity: a comment inside a prompt or skill file is prompt text,
+  and a printed string is not a comment.
+- "Text a program prints" is a string a program in the repository writes at run time from its own source, not file content
+  it passes on (an injected wiki line is a `docs/` sentence, so Minor).
 - When the brief lists findings of earlier review rounds of this change and a new Critical or Major is of the same class as one of them (what is wrong, not `file:line`), say so in the report, and say whether a design exists in which that class cannot occur.
-- Korean style problems (sentence over 60 characters, translationese, noun chains) on Korean lines the diff adds or changes are not Minor findings: report them in one bundled `## Style` section: a first line `Style: <n> items`, then one bullet per item (`file:line`, a short quote, what is wrong), at most 10 bullets. Style bullets do not count toward the report's line limit and never affect the VERDICT.
-- Time budget: `harness ask` waits 60 min for the reviewer by default (source of truth in this repo: `lib/harness-defaults.sh`). Write the report before any long or repeated
+- Korean style problems (sentence over 60 characters, translationese, noun chains) on Korean lines the diff adds or changes are not Minor findings: report them in one bundled `## Style` section: a first line `Style: <n> items`, then one bullet per item (`file:line`, a short quote, what is wrong), at most 10 bullets.
+- Style bullets do not count toward the report's line limit and never affect the VERDICT.
+- Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.
 
 ## Report contract
