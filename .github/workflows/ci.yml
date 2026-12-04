@@ -16,6 +16,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Install Claude Code (the mod tests run inside it; version = MIN_CLAUDE)
+        run: |
+          v=$(sed -n 's/^MIN_CLAUDE=//p' tests/mod.test.sh)
+          npm install -g "@anthropic-ai/claude-code@${v:?no MIN_CLAUDE= line in tests/mod.test.sh}"  # an empty version installs latest
+          claude --version
       - name: Run every suite
         run: ./install.sh --test
       - name: Upload the failure log

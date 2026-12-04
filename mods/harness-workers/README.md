@@ -57,7 +57,7 @@ Claude Code 2.1.332입니다. 모드 API를 이 버전의 타입으로 확인했
 
 ## 테스트
 
-저장소 루트에서 `bash tests/mod.test.sh`를 실행합니다(`./install.sh --test`에도 들어 있습니다). manifest와 필드 경로 검사는 항상 돕니다. `claude plugin validate`와 단위·계약 테스트는 실제 `claude` 바이너리가 있고 2.1.332 이상일 때만 돕니다.
+저장소 루트에서 `bash tests/mod.test.sh`를 실행합니다(`./install.sh --test`에도 들어 있습니다). manifest와 필드 경로 검사는 항상 돕니다. `claude plugin validate`와 단위·계약 테스트는 실제 `claude` 바이너리가 필요하고, 없으면 suite가 실패합니다.
 
 ## 문제 해결
 
