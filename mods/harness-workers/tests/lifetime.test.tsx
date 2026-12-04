@@ -12,6 +12,8 @@ if (golden === '') throw new Error('tests/golden.ts is the empty placeholder: ru
 // Measured: the whole mod run took 2.3 s alone on a dev machine and 80 s on a loaded 3-core CI runner
 // (35x); the slowest test here takes 0.23 s alone, so about 8 s there. 30 s is about 4x that. A poll loop
 // that stops or doubles still fails on its assertions under the mock clock, not on this limit.
+// Cost: a promise that never settles takes 30 s per test, not 5 s. If all 40 hang (20 min, the CI job limit),
+// `install.sh --test` kills the suite at its 300 s default first, so the output names no hanging test.
 // biome-ignore lint: the kit's types are structural
 const test = (name: string, body: ($: any, on: any) => unknown) => kitTest(name, { timeoutMs: 30_000 }, body)
 
