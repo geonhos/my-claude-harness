@@ -1,6 +1,6 @@
 # Wiki index
 
-Read this first. Open a page only when it is relevant. Schema and promotion rules: the Wiki section of `AGENTS.md`. Lessons belong in comments on the `wiki inbox` issue (0020). Lessons go stale fast: check `git log` for a fix before promoting one. A `file:line` cited from an unmerged reviewed branch moves when it merges, so recheck each one on `main`.
+Read this first. Open a page only when it is relevant. Schema and promotion rules: the Wiki section of `AGENTS.md`. Lessons belong in comments on the `wiki inbox` issue (0020). Lessons go stale fast: check `git log` for a fix before promoting one. A `file:line` cited from an unmerged reviewed branch moves when it merges, so `git fetch origin` and recheck each one on `origin/main`.
 
 ## Troubleshooting: ask completion and timeouts
 - [ask --timeout is ms](troubleshooting/ask-timeout-is-milliseconds.md): `--timeout 1200` = 1.2s, in tests too (`007` = 7 ms); defaults are role-aware (active, 2026-11-27)
@@ -10,11 +10,12 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 
 ## Troubleshooting: workers and env
 - [AGENTS.md is ignored when a CLAUDE.md exists](troubleshooting/agents-md-ignored-when-claude-md-exists.md): no CLAUDE.md on purpose; CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md hides AGENTS.md unless it imports it; init warns (active, 2026-11-26)
-- [Live gate edit](troubleshooting/live-gate-edit.md): a syntax error denies everything, other gate failures fail open silently; bash -n + suite before each save (active, 2026-11-22)
-- [In-place edit breaks running scripts](troubleshooting/in-place-edit-breaks-running-scripts.md): bin/ is live; bodies are brace-wrapped, edit via new inode; lib/ is safe while sourced eagerly (active, 2026-11-03)
+- [Live gate edit](troubleshooting/live-gate-edit.md): a syntax error denies everything, other gate failures fail open silently; bash -n + suite before each save; probes assert empty stderr; gh flags parse as pflag does (active, 2026-12-04)
+- [In-place edit breaks running scripts](troubleshooting/in-place-edit-breaks-running-scripts.md): bin/ is live; bodies are brace-wrapped, edit via new inode; lib/ is safe while sourced eagerly; the loader lint is textual (active, 2026-12-04)
 - [cd "$VAR" deny false hit](troubleshooting/cd-var-deny-rule-false-hit.md): after an unresolvable cd, Claude Code tests relative reads against ~/.ssh/** rules; use absolute paths or git -C (active, 2026-11-23)
 - [Mod host UI defaults](troubleshooting/mod-host-ui-defaults.md): AbovePrompt is asked once per plugin, ordering is an `AbovePromptList` job; pane `Text` wraps, so a one-row cut is `truncate` (active, 2026-11-30)
-- [Doc rewrite moves scope](troubleshooting/doc-rewrite-moves-scope.md): a compressed list's shared qualifier, a moved citation, an audit's copied suggestion or an unrun table row or flag combination states what the source never said; check each sentence against code (active, 2026-11-30)
+- [Doc rewrite moves scope](troubleshooting/doc-rewrite-moves-scope.md): a compressed list's shared qualifier, a moved citation, an audit's copied suggestion, an unrun row or flag, a rule stated before its code, a moved rule's catch-all or a paraphrased brief states what the source never said; check each sentence against code (active, 2026-12-04)
+- [Rule copies drift](troubleshooting/rule-copies-drift.md): a rule in N files, a printed copy of a prompt rule, or a closed path list drifts; one canonical copy or a pin per copy, classes by property (active, 2026-12-04)
 
 ## Troubleshooting: conductor
 - [zsh extendedglob in gate revs](troubleshooting/zsh-extendedglob-in-gate-revs.md): `^` in a git show rev globs to file names; gate denies `^`, allows only `~N` with --stat (active, 2026-11-16)
@@ -22,23 +23,26 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 
 ## Troubleshooting: shell portability and tests
 - [GNU stat -f](troubleshooting/gnu-stat-f.md): use `-nt`/`-ot` or `stat -c %Y` first (active, 2026-11-26)
-- [bash signals and job control](troubleshooting/bash-signals-job-control.md): bg jobs ignore INT; `set -m` hands tty signals to children (active, 2026-11-26)
+- [bash signals and job control](troubleshooting/bash-signals-job-control.md): bg jobs ignore INT; `set -m` hands tty signals to children; a stopped child that traps TERM acts on it only after CONT (active, 2026-12-04)
+- [Suite helpers outlive their run](troubleshooting/suite-helpers-outlive-their-run.md): a killed watchdog's sleep holds a piped stdout, job notices leak, "$dir/.." cleanup paths stop resolving; redirect, trap, resolve early (active, 2026-12-04)
 - [zsh does not split $VAR](troubleshooting/zsh-no-word-split.md): under the zsh Bash tool an unquoted `$S` with spaces is one argument; pass words separately and print what each run got (active, 2026-11-27)
-- [Global gitignore masks ignore gaps](troubleshooting/global-gitignore-masks-ignore-gaps.md): this machine's ~/.config/git/ignore hides missing excludes; check with core.excludesFile=/dev/null (active, 2026-11-26)
-- [Temp worktree fails worktree-guard](troubleshooting/base-worktree-during-suite.md): the guard is per repo, so any session's temp worktree (not only your own base) fails every running suite; remove only yours, else wait and rerun once (active, 2026-11-26)
+- [Global gitignore masks ignore gaps](troubleshooting/global-gitignore-masks-ignore-gaps.md): this machine's ~/.config/git/ignore hides missing excludes and its git config hides a clean runner's `git init` default; check with core.excludesFile=/dev/null, or an empty HOME and GIT_CONFIG_NOSYSTEM=1 (active, 2026-12-04)
+- [Temp worktree fails worktree-guard](troubleshooting/base-worktree-during-suite.md): the guard is per repo, so any session's temp worktree (not only your own base) fails every running suite; remove only yours, else wait and rerun once; absolute path for worktree add (active, 2026-12-04)
 - [Tests inherit worker env](troubleshooting/tests-inherit-worker-env.md): suites run by a worker see `HARNESS_ROLE=worker`; unset it (active, 2026-11-26)
-- [Half-assertion tests](troubleshooting/half-assertion-tests.md): `check [ a ] && [ b ]` asserts only a; prove fixes with a mutant; take expected values and inputs from outside the code under test; repeat items in every source a dedupe merges; count rows, not the tail row; `>/dev/null` hides the FAIL line; stale fakes on every read; test state, not the view (active, 2026-12-04)
+- [verify run needs main or master](troubleshooting/verify-run-needs-main-ref.md): a bare run diffs against main, else master; neither → exit 2, no pass; fixtures create main at HEAD (active, 2026-12-04)
+- [Half-assertion tests](troubleshooting/half-assertion-tests.md): `check [ a ] && [ b ]` asserts only a; prove fixes with a mutant; take expected values and inputs from outside the code under test; repeat items in every source a dedupe merges; count rows, not the tail row; `>/dev/null` hides the FAIL line; `check … | grep` and checks a test copy skips assert nothing; stale fakes on every read; test state, not the view (active, 2026-12-04)
 - [Two-dot diff after base moves](troubleshooting/two-dot-diff-after-base-moves.md): `git diff <base>` shows base's new commits as reverts; use `<base>...HEAD` (active, 2026-11-30)
+- [Green merge-tree is not a green merge](troubleshooting/green-merge-tree-not-green-merge.md): main's new grep test can fail a branch with no conflict; run suites on the merged tree; after main moves, push again for a new CI run (active, 2026-12-04)
 - [gh search index lag](troubleshooting/gh-search-index-lag.md): `gh issue list --label/--search` can miss an issue created seconds ago; use `gh issue view <n>` for a read after a write (active, 2026-11-30)
 - [wiki-lint dangling sources](troubleshooting/wiki-lint-dangling-sources.md): lint checks only non-empty `sources`; grep the slug before deleting a suite or page (active, 2026-11-26)
 - [No-edits brief skips report](troubleshooting/no-edits-brief-skips-report.md): say "no source edits (report still required)" or the implementer exits 3 (active, 2026-11-26)
 
 ## How-to
-- [Transcript forensics](how-to/transcript-forensics.md): real Stop-hook time, did /clear run, what a worker was given, known model noise (active, 2026-12-03)
-- [Headless probes](how-to/headless-probes.md): neutral --agents agent for permission probes; clean, cheap claude -p generation call (active, 2026-11-22)
+- [Transcript forensics](how-to/transcript-forensics.md): real Stop-hook time, did /clear run, what a worker was given, denied calls, lane transcripts, advisor runs, --keep cost rows, known model noise (active, 2026-12-04)
+- [Headless probes](how-to/headless-probes.md): neutral --agents agent for permission probes; clean, cheap claude -p generation call; one real call to see how the CLI parses a flag (active, 2026-12-04)
 - [Release](how-to/release.md): semver from v3.0.0, tag is the version, Korean release note, who runs git tag / gh release (active, 2026-12-03)
 - [Move the checkout](how-to/move-checkout.md): quit sessions, `mv`, `./install.sh`, carry `~/.claude/projects/<encoded>` and trust, `git worktree repair` for lanes (active, 2026-11-27)
-- [Per-issue work folders](how-to/work-folders.md): lane <issue#>/ls/rm, -C parallel asks, lane_setup, progress mirroring, risks (active, 2026-12-03)
+- [Per-issue work folders](how-to/work-folders.md): lane <issue#>/ls/rm, -C parallel asks, lane_setup, progress mirroring, agent memory per folder, risks (active, 2026-12-04)
 
 ## Decisions
 - [0001 Keep herdr panes](decisions/0001-keep-herdr-panes-despite-subagent-model.md): subagent model works; panes kept; superseded by 0011 (superseded, 2026-11-01)
