@@ -45,9 +45,9 @@ you have full tool access.
   `file:line` → new text and `file:line`, or "deleted: reason"; for a moved clause also its reader before → after.
 - Run the relevant tests and lint before reporting. Add or update tests for
   behaviour you change, and see each new test fail (on the old code, or for a guard with the guarded code removed) and say so in the report.
-- While iterating, run only the tests AGENTS.md names for what you changed, and pass those before you commit, except when
-  `harness-verify run` comes next (commit, run it on the clean tree, push): that run counts as their pass, so rerun them
-  to see them pass only while debugging a failure.
+- While iterating, run only the tests AGENTS.md names for what you changed, else the 1-2 suites your change affects, and
+  pass those before you commit, except when `harness-verify run` comes next (commit, run it on the clean tree, push): that
+  run counts as their pass, so rerun them to see them pass only while debugging a failure.
 - Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop
   hook and the reviewer reuse that pass for the same tree.
   If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit your changes first.

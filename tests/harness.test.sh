@@ -623,13 +623,13 @@ jq -n --argjson d "$DENY_JSON" --argjson a "$ALLOW_JSON" --argjson k "$ASK_JSON"
 hrun -C "$LANE" ask analyst "q"
 check "ask under -C: lane file complete, no warning (the primary's file is not consulted)" not_grep "permission rules" <<<"$OUT"
 # (the no-mirror guard for a nested non-worktree -C dir is tested inside git in tests/lane.test.sh, #252)
+check "ask under -C: its own row is in the folder" [ "$(jq -s 'length' "$LANE/.harness/progress.jsonl")" -ge 1 ]
 
-# #498: the minutes the worker reads on stdin: the run's cap (role default, or lowered), or a shorter --timeout
+# #498: the minutes the worker reads on stdin: the run's cap (role default, lowered or raised), or a shorter --timeout
 budget_ask() { local cap=$1; shift; setup; export FAKE_REPORT_CMD="$(REPORT_HOOK analyst)"
   HARNESS_HL_MAX_S=$cap hrun ask analyst "$@" q; got="$got/$(sed -n 's/^Time budget: \([0-9]*\) min$/\1/p' "$FAKE_LOG")"; }
-got=""; budget_ask ""; budget_ask "" --timeout 90000; budget_ask 600; budget_ask 600 --timeout 3600000
-check "ask: the worker's time budget is the effective wait (#498)" [ "$got" = "/$(($(dv HARNESS_HL_MAX_S_DEFAULT) / 60))/2/10/10" ]
-check "ask under -C: its own row is in the folder" [ "$(jq -s 'length' "$LANE/.harness/progress.jsonl")" -ge 1 ]
+got=""; budget_ask ""; budget_ask "" --timeout 90000; budget_ask 600; budget_ask 600 --timeout 3600000; budget_ask 7200
+check "ask: the worker's time budget is the effective wait (#498)" [ "$got" = "/$(($(dv HARNESS_HL_MAX_S_DEFAULT) / 60))/2/10/10/120" ]
 unset FAKE_CLAUDE_MODE FAKE_REPORT_CMD
 
 # --- #413: ask refuses when a configured conductor-gate hook file is missing; other missing hooks warn

@@ -36,7 +36,8 @@ you do not fix.
   - An assertion on behaviour the diff does not change may pass on base, but show it can fail: remove or invert the code it
     guards (a mutant, in a review worktree you create as described below, removed afterwards).
   - A new or changed check that still passes without the guarded code is a finding, rated as in the severity list.
-- A diff that changes only prose (prompts, skills, documents) gets no base run and no mutant. Check its clauses instead:
+- A diff that changes only prose (prompts, skills, documents) gets no base run and no mutant.
+- Check the clauses of a prose-only diff, and of any diff that removes or rewrites lines of a prompt, a skill or `AGENTS.md`:
   - Map every line it removes from a prompt, a skill or `AGENTS.md` (`git diff -U0`) to a row of the PR's clause table.
   - Compare the old and new text of each row for scope and qualifiers, as for any rewrite (below).
   - Check that the reader of each pointer can read its target.
