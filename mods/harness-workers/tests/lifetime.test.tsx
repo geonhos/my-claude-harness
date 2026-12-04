@@ -2,11 +2,20 @@
 // a `process.run` that answers after a delay, and `session.start` / `session.end` raised by hand.
 // Pure-model tests cannot see this class of bug: how many loops are alive after a restart.
 // Run through tests/mod.test.sh (it writes ./golden.ts).
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock, test as kitTest } from 'claude-code/testing'
 
 import { golden } from './golden'
 
 if (golden === '') throw new Error('tests/golden.ts is the empty placeholder: run these tests through bash tests/mod.test.sh')
+
+// The kit's 5 s per-test limit is real time, and every event the mod dispatches costs real time (#395).
+// Measured: the whole mod run took 2.3 s alone on a dev machine and 80 s on a loaded 3-core CI runner
+// (35x); the slowest test here takes 0.23 s alone, so about 8 s there. 30 s is about 4x that. A poll loop
+// that stops or doubles still fails on its assertions under the mock clock, not on this limit.
+// Cost: a promise that never settles takes 30 s per test, not 5 s. If all 40 hang (20 min, the CI job limit),
+// `install.sh --test` kills the suite at its 300 s default first, so the output names no hanging test.
+// biome-ignore lint: the kit's types are structural
+const test = (name: string, body: ($: any, on: any) => unknown) => kitTest(name, { timeoutMs: 30_000 }, body)
 
 type Opts = { failOnce?: 'fs' | 'env' | 'cwd'; slowStateMs?: number; slowSetMs?: number; slowEnvMs?: number; env?: Record<string, string>; cwd?: string; dirs?: string[]; delayMs?: number; mode?: 'ok' | 'reject' | 'hang'; stdout?: string; stale?: Record<string, unknown> }
 const SLOW = 30_000
@@ -103,9 +112,8 @@ function rig($: any, on: any, o: Opts = {}) {
 
 const BAND = { plugin: 'harness-workers', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 5, bodyColumns: 80, scroll: { offset: 0, bodyRows: 5 }, view: {} } } as const
 
-// Virtual time the two loop-count tests advance. The mock clock costs real CPU per virtual second (about 3 ms
-// idle, 20x that when the whole suite runs in parallel), so 60 s took 5 s and hit the per-test timeout (#395).
-// 18 s holds 5+ polls at the 3 s cadence and keeps the two-loops bound (about double) well apart.
+// Virtual time the two loop-count tests advance: 18 s holds 5+ polls at the 3 s cadence and keeps the
+// two-loops bound (about double) well apart. The real-time cost grows with the events in it, not the time.
 const LOOP_MS = 18_000
 
 test('/clear during the first poll: polling continues, never two runs at once', async ($, on) => {
