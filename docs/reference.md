@@ -225,7 +225,7 @@ harness: <링크> points into <작업 폴더>; run ./install.sh in <기본 폴�
 
 ## 워커, 모델, 상한
 
-worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 돌리고, 완료는 `.harness/asks/<role>.exit.json`(프로세스 종료)입니다. 마감 시간에 실행을 죽이지 않고 exit 4로 돌려줍니다. 한 번의 실행 상한은 `headless_max_minutes`(기본 60, implementer 90)입니다. 이 키는 직접 만든 `.harness/config.json`에 두며, 파일이 없으면 기본값입니다. 키를 설정하면 implementer를 포함한 모든 역할에 적용됩니다. 환경 변수 `HARNESS_HL_MAX_S`(초)가 이 값을 덮어씁니다. `--keep`이 아니면 매번 새 세션입니다. 원본 스트림 `.harness/log/*.jsonl`은 gate가 conductor의 읽기를 막습니다.
+worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 돌리고, 완료는 `.harness/asks/<role>.exit.json`(프로세스 종료)입니다. 마감 시간에 실행을 죽이지 않고 exit 4로 돌려줍니다. 한 번의 실행 상한은 `headless_max_minutes`입니다. 기본값은 `harness _defaults`가 초 단위로 출력합니다. 이 키는 직접 만든 `.harness/config.json`에 두며, 파일이 없으면 기본값입니다. 키를 설정하면 implementer를 포함한 모든 역할에 적용됩니다. 환경 변수 `HARNESS_HL_MAX_S`(초)가 이 값을 덮어씁니다. `--keep`이 아니면 매번 새 세션입니다. 원본 스트림 `.harness/log/*.jsonl`은 gate가 conductor의 읽기를 막습니다.
 
 모든 역할(결정 0009, #166)의 러너는 `--permission-mode auto --permission-prompts none`으로 고정됩니다. 거부된 도구 호출은 `exit.json`의 `denied[]`에 남고, 리포트 없이 거부만 있으면 exit 2입니다. worker 세션(`HARNESS_ROLE=worker`)에서는 `harness ask`가 exit 1로 거부됩니다(중첩 위임 방지).
 
@@ -251,7 +251,7 @@ worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 
 | `maxAttempts` | 위와 같음 | `harness-verify`(`max_attempts`) | 3 (양의 정수가 아니면 3) |
 | `app` | 위와 같음 | `harness-verify detect`가 출력만 하고, 다른 단계는 읽지 않습니다. | `null` |
 | `lane_setup` | `.claude/harness.json`만 | `harness lane`이 새 work folder에서 `sh -c`로 실행합니다(`lib/harness-lane.sh`). | 없음: 실행하지 않습니다. |
-| `headless_max_minutes` | `.harness/config.json` | `hl_max_s`(`lib/harness-headless.sh`) | implementer 90분, 나머지 60분. 환경 변수 `HARNESS_HL_MAX_S`(초)가 먼저입니다. |
+| `headless_max_minutes` | `.harness/config.json` | `hl_max_s`(`lib/harness-headless.sh`) | `harness _defaults`의 `HARNESS_HL_MAX_S_DEFAULT`, `HARNESS_HL_MAX_S_IMPLEMENTER_DEFAULT`(초). 환경 변수 `HARNESS_HL_MAX_S`(초)가 먼저입니다. |
 
 ## conductor가 직접 할 수 있는 일, 한계
 

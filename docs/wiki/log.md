@@ -169,3 +169,5 @@
 - 2026-12-04 · implementer · #492 · inbox #387 triage: 4 new pages (green-merge-tree-not-green-merge, rule-copies-drift, suite-helpers-outlive-their-run, verify-run-needs-main-ref); 67 lessons, 34 merged, 29 dropped
 - 2026-12-04 · implementer · #492 · merged into doc-rewrite-moves-scope (shapes 5-8), half-assertion-tests (shapes 13-14, parallel mutants), live-gate-edit, transcript-forensics, headless-probes, base-worktree-during-suite, work-folders, bash-signals-job-control, global-gitignore-masks-ignore-gaps, in-place-edit-breaks-running-scripts; index header: fetch origin first
 - 2026-12-04 · implementer · #492 · no troubleshooting page deleted: none cites the code removed in #479-#483
+- 2026-12-04 · implementer · #498 · troubleshooting/rule-copies-drift: Fix no longer offers a pin per copy (the sentence pins are deleted); no page deleted
+- 2026-12-04 · implementer · #498 · decisions 0017, 0018, 0020, 0021, 0023, 0024 verified_by (and 0020 body), half-assertion-tests lint claim and line refs, suite-helpers-outlive-their-run line refs: follow the deleted install.test.sh checks; no page deleted

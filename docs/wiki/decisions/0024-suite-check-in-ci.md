@@ -2,8 +2,8 @@
 type: decision
 status: active
 updated: 2026-12-04
-sources: ["#483", "https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7395666071", "https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396194970", ".github/workflows/ci.yml", "bin/harness-verify:cmd_has_pass"]
-verified_by: tests/verify.test.sh (pass records, has-pass), tests/install.test.sh (prompt pins), tests/gate.test.sh (pr create and pr checks allowed)
+sources: ["#483", "https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7395666071", "https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396194970", ".github/workflows/ci.yml", "bin/harness-verify:cmd_has_pass", "#498"]
+verified_by: tests/verify.test.sh (pass records, has-pass), tests/gate.test.sh (pr create and pr checks allowed)
 ---
 # 0024: the suite check runs in CI, not in local push and PR checks
 

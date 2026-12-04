@@ -290,14 +290,21 @@ sj status --json extra
 check "status --json extra: extra word ignored" jqt '.version == 1' <<<"$OUT"
 
 # ---- step marker (#305 PR B): `STEP <n>` in an assistant text block -> .step ----
-# The canonical instruction line lives in the three agent files; the test greps each for it verbatim.
-STEP_LINE='- When you start a step of the brief'"'"'s `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.'
-for ag in analyst implementer reviewer; do
-  check "agent $ag.md carries the STEP marker instruction verbatim" grep -qxF -- "$STEP_LINE" "$HERE/../claude/agents/$ag.md"
-done
 # evt_text ID TEXT — an assistant text event; evt_tool ID JSON-INPUT — a tool_use event
 evt_text() { jq -n -c --arg id "$1" --arg t "$2" '{type:"assistant",message:{id:$id,content:[{type:"text",text:$t}]}}'; }
 evt_tool() { jq -n -c --arg id "$1" --argjson i "$2" '{type:"assistant",message:{id:$id,content:[{type:"tool_use",name:"Bash",input:$i}]}}'; }
+# the token each agent prompt tells the worker to print (on its `## Steps` line) is one dash_facts reads
+prints_marker() { # AGENT-FILE
+  local tok raw; raw=$(mktemp); WORKS="$WORKS $raw"
+  tok=$(grep -F '## Steps' "$1" | grep -o '`[^`]*<n>[^`]*`' | tr -d '`')
+  evt_text p "${tok//<n>/7}" > "$raw"
+  OUT="$1: token '$tok' -> markers $(dash_facts "$raw" | jq -c .markers)"
+  [ "$(dash_facts "$raw" | jq -c .markers)" = '[7]' ]
+}
+for ag in analyst implementer reviewer; do
+  check "agent $ag.md: the step token it names is read as a marker" prints_marker "$HERE/../claude/agents/$ag.md"
+done
+OUT=""
 ST=$(mktemp -d); WORKS="$WORKS $ST"
 mkrun "$ST" implementer s-1 $((SJ_NOW - 300))
 printf '# Steps task\n\n## Steps\n1. one\n2. two\n3. three\n' > $ST/.harness/task-implementer.md

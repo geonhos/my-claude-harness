@@ -46,10 +46,9 @@ while IFS= read -r path; do
 done < "$FIELDS"
 check "every field path exists in the golden (missing:${missing:- none})" test -z "$missing"
 
-# --- the mod API needs Claude Code MIN_CLAUDE (the one place: the READMEs must name it, ci.yml installs it)
+# --- the mod API needs Claude Code MIN_CLAUDE (the one place: the mod README must name it, ci.yml installs it)
 MIN_CLAUDE=2.1.332
 check "mod README names the minimum Claude Code version" grep -qF "$MIN_CLAUDE" "$MOD/README.md"
-check "root README names the minimum Claude Code version" grep -qF "$MIN_CLAUDE" "$ROOT/README.md"
 
 # tests_ran FILE: how many tests of tests/FILE the last `plugin test` output reports as passed
 tests_ran() { printf '%s\n' "$OUT" | awk -v f="tests/$1:" '$0 == f { on = 1; next } /^tests\/.*:$/ { on = 0 } on && /^\(pass\)/ { n++ } END { print n + 0 }'; }

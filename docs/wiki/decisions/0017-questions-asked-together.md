@@ -1,9 +1,9 @@
 ---
 type: decision
 status: active
-updated: 2026-11-27
-sources: ["#267"]
-verified_by: tests/install.test.sh
+updated: 2026-12-04
+sources: ["#267", "#498"]
+verified_by: human
 ---
 # 0017: the conductor asks its questions together
 

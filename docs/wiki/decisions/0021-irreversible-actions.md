@@ -1,9 +1,9 @@
 ---
 type: decision
 status: active
-updated: 2026-12-03
-sources: ["#413", "#426", "#459", "https://code.claude.com/docs/en/permissions", "https://code.claude.com/docs/en/hooks-guide", "https://code.claude.com/docs/en/sandboxing", "https://code.claude.com/docs/en/best-practices", "https://code.claude.com/docs/en/permission-modes", "https://www.anthropic.com/engineering/claude-code-auto-mode", "https://www.anthropic.com/engineering/claude-code-sandboxing", "https://github.com/trailofbits/claude-code-config", "https://simonwillison.net/2025/Oct/22/living-dangerously-with-claude/", "bin/harness:check_hook_files", "claude/hooks/conductor-gate.sh:gh_segment_ok"]
-verified_by: tests/harness.test.sh (gate-off refusal, init rules, old-rules warning), tests/gate.test.sh (merge --admin), tests/install.test.sh (conductor merge rule)
+updated: 2026-12-04
+sources: ["#413", "#426", "#459", "https://code.claude.com/docs/en/permissions", "https://code.claude.com/docs/en/hooks-guide", "https://code.claude.com/docs/en/sandboxing", "https://code.claude.com/docs/en/best-practices", "https://code.claude.com/docs/en/permission-modes", "https://www.anthropic.com/engineering/claude-code-auto-mode", "https://www.anthropic.com/engineering/claude-code-sandboxing", "https://github.com/trailofbits/claude-code-config", "https://simonwillison.net/2025/Oct/22/living-dangerously-with-claude/", "bin/harness:check_hook_files", "claude/hooks/conductor-gate.sh:gh_segment_ok", "#498"]
+verified_by: tests/harness.test.sh (gate-off refusal, init rules, old-rules warning), tests/gate.test.sh (merge --admin)
 ---
 # 0021: irreversible actions are enforced by a mechanism
 
