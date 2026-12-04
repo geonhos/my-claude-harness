@@ -2,7 +2,7 @@
 
 **결과/결정:** 판정은 FAIL입니다. Code Mode를 켠 analyst는 turn이 24% 줄었습니다. 하지만 비용 중앙값은 27% 높았고 시간은 같았습니다. harness에는 넣지 않습니다. 비용을 가른 것은 Code Mode가 아니라 subagent 사용이었습니다.
 
-CLI 2.1.332, 2026-11-25, 이슈 #239. harness는 바꾸지 않았습니다. 데이터와 스크립트는 `code-mode-ab/`에 있습니다(`runs.csv`, `brief.md`, `known-good-report.md`, `run.sh`, `reports/`). 원본 스트림(`*.jsonl` 4개, 약 6.5 MB)은 용량 때문에 뺐고 브랜치 `research/code-mode-ab`에 있습니다.
+CLI 2.1.332, 2026-11-25, 이슈 #239. harness는 바꾸지 않았습니다. 데이터와 스크립트는 [커밋 `40ad8f4`의 `code-mode-ab/` 폴더](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/code-mode-ab)에 있습니다([`runs.csv`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/code-mode-ab/runs.csv), [`brief.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/code-mode-ab/brief.md), [`known-good-report.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/code-mode-ab/known-good-report.md), [`run.sh`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/code-mode-ab/run.sh), [`reports/`](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/code-mode-ab/reports)). 원본 스트림(`*.jsonl` 4개, 약 6.5 MB)은 용량 때문에 뺐고 브랜치 `research/code-mode-ab`에 있습니다.
 총 지출은 **$20.05**입니다(probe $0.03 + A/B $20.02, 예산 $15-20, 한도 $25).
 
 ## Code Mode가 무엇인지
@@ -73,7 +73,21 @@ CLI 2.1.332, 2026-11-25, 이슈 #239. harness는 바꾸지 않았습니다. 데�
 - `last_ask_record`는 죽은 코드
 - `gate-denied.list`와 겹치는 테스트
 
-줄일 수 있는 줄 수의 합계는 크게 달랐습니다(A 430과 582, B 580과 674, 원래 392). 결론 K1-K11의 정의는 `code-mode-ab/known-good-report.md`에 있습니다.
+줄일 수 있는 줄 수의 합계는 크게 달랐습니다(A 430과 582, B 580과 674, 원래 392).
+
+결론 K1-K11의 정의는 다음과 같습니다. 원래 report는 [`known-good-report.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/code-mode-ab/known-good-report.md), 정의 원문은 [`experiment.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/code-mode-ab/experiment.md)에 있습니다.
+
+- K1: 현재 9,386줄이고 목표까지 963줄 남음
+- K2: 기능을 지우지 않는 후보의 합계, 그것으로는 목표에 못 미침
+- K3: `last_ask_record`는 죽은 코드(`bin/harness:109-127`)
+- K4: metrics의 `clear`, `late`, `pane` 잔재는 쓰이지 않음
+- K5: 스위트가 `harness-lib.sh`를 쓰지 않고 헬퍼를 다시 정의함
+- K6: `gate.test`의 probe가 `gate-denied.list`와 겹침
+- K7: 소스 중복 제거(headless의 wait/ask 루프, verify loader, gate 경로)
+- K8: 프롬프트와 문서의 규칙 중복
+- K9: 제거된 동작의 테스트(`verify.test`의 `.harness/done`)
+- K10: 하나만 빼서 목표에 닿는 기능은 dashboard이고, lanes, open-watch, short reads로는 닿지 않음
+- K11: 위험 순서로 나눈 배치 2-4개와 합계
 
 ## 판정
 - **FAIL.** 비용 중앙값은 B가 27% 높고(25% 이상 낮아야 통과), 시간 중앙값은 1% 낮습니다. 품질 조건(B 9.5-10, A 9.5-10.5)과 거부 조건(0건)은 채웠습니다.

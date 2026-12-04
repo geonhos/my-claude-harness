@@ -1,6 +1,7 @@
 # Karpathy의 4원칙을 에이전트 하네스에 넣으면 나아질까? 24회 A/B 실험
 
-> 블로그 원고 초안입니다. 모든 수치는 `docs/research/karpathy-ab/runs.csv`와 `grades.csv`에서 계산했습니다.
+> 블로그 원고 초안입니다. 모든 수치는 [`runs.csv`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/runs.csv)와 [`grades.csv`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/grades.csv)에서 계산했습니다.
+> 원본 데이터는 [커밋 `40ad8f4`의 `karpathy-ab/` 폴더](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab)에 있으며, 본문의 파일 이름은 이 폴더 기준입니다.
 
 AI 코딩 agent의 지침 파일에 4원칙을 붙이는 것이 유행입니다.
 "Andrej Karpathy가 지적한 LLM 코딩 실수를 줄이는 4원칙"입니다. 우리는 그대로 붙이지 않았습니다.
@@ -270,7 +271,7 @@ baseline은 gate 상단에 `POLICY TABLES` 블록을 새로 만들었습니다.
 ## 5. 왜 차이가 작았나 (과정 분석)
 
 24개 실행의 세션 기록(transcript)을 다시 읽고 원인을 기여도 순으로 정리했습니다.
-근거와 수치는 [`why-detail.md`](karpathy-ab/why-detail.md)에 있습니다.
+근거와 수치는 [`why-detail.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/why-detail.md)에 있습니다.
 세션 기록의 thinking 블록은 비어 있습니다(redacted). 그래서 아래 메커니즘 중 일부는 도구 호출과 diff에서 추론한 것입니다.
 
 ### 5.1 원칙이 할 일이 거의 없었다
@@ -462,16 +463,16 @@ awk -F, 'NR>1{s[$2]+=$15} END{printf "%.4f %.4f %.2f%%\n", s["baseline"], s["kar
 
 ## 9. 부록: 원자료
 
-모두 `docs/research/karpathy-ab/` 아래에 있습니다.
+모두 [커밋 `40ad8f4`의 `karpathy-ab/` 폴더](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab) 아래에 있습니다.
 
-- [`runs.csv`](karpathy-ab/runs.csv): 실행 24회의 정량 지표(`suites_pass_alone` 포함)
-- [`grades.csv`](karpathy-ab/grades.csv): 블라인드 채점 점수와 근거, 채점 비용
-- [`grade-mapping.csv`](karpathy-ab/grade-mapping.csv): 채점 ID와 실행의 대응
-- [`grades/`](karpathy-ab/grades): 채점자 원본 응답(JSON)
-- [`runs/`](karpathy-ab/runs): 실행별 `*.diff`와 `*.json`(agent 출력, usage, 비용)
-- [`tasks.md`](karpathy-ab/tasks.md): 과제 4개와 brief 원문, 원문에서 고친 부분
-- [`principles.md`](karpathy-ab/principles.md): 4원칙 원문 출처, 커밋 SHA, 적용한 패치
-- [`why-detail.md`](karpathy-ab/why-detail.md): 효과가 작았던 이유의 근거(5절)
-- [`reports/`](karpathy-ab/reports): 세션 기록에서 복원한 실행별 최종 리포트 24개
-- [`grades-verification-v2.csv`](karpathy-ab/grades-verification-v2.csv), [`grades-v2/`](karpathy-ab/grades-v2): 검증 재채점 결과와 원본 응답(3.4절)
-- [`suite-reference.md`](karpathy-ab/suite-reference.md): 깨끗한 클론에서의 스위트 기준 결과와 `suites_pass_alone` 산출 방법
+- [`runs.csv`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/runs.csv): 실행 24회의 정량 지표(`suites_pass_alone` 포함)
+- [`grades.csv`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/grades.csv): 블라인드 채점 점수와 근거, 채점 비용
+- [`grade-mapping.csv`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/grade-mapping.csv): 채점 ID와 실행의 대응
+- [`grades/`](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/grades): 채점자 원본 응답(JSON)
+- [`runs/`](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/runs): 실행별 `*.diff`와 `*.json`(agent 출력, usage, 비용)
+- [`tasks.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/tasks.md): 과제 4개와 brief 원문, 원문에서 고친 부분
+- [`principles.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/principles.md): 4원칙 원문 출처, 커밋 SHA, 적용한 패치
+- [`why-detail.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/why-detail.md): 효과가 작았던 이유의 근거(5절)
+- [`reports/`](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/reports): 세션 기록에서 복원한 실행별 최종 리포트 24개
+- [`grades-verification-v2.csv`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/grades-verification-v2.csv), [`grades-v2/`](https://github.com/geonhos/my-claude-harness/tree/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/grades-v2): 검증 재채점 결과와 원본 응답(3.4절)
+- [`suite-reference.md`](https://github.com/geonhos/my-claude-harness/blob/40ad8f411133b93d0c838dc45eca13a8b28b715f/docs/research/karpathy-ab/suite-reference.md): 깨끗한 클론에서의 스위트 기준 결과와 `suites_pass_alone` 산출 방법

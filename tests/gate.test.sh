@@ -9,7 +9,9 @@ CWD=/repo
 GATE_HOME=$(cd "$(mktemp -d)" && pwd -P)
 mkdir -p "$GATE_HOME/chk/.harness/asks" "$GATE_HOME/plain"
 # every temp dir (and the temp repos with their worktrees inside) goes away even when a case aborts (#92)
-trap 'rm -rf "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" /private/tmp/claude-test70; [ -n "${SLUG:-}" ] && rm -rf "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2>/dev/null' EXIT
+# empty first: an early exit must not remove what the caller exported under these names
+LR= SL= SLOUT= ML= CH= JQBIN= SLUG= TROOT=
+trap 'rm -rf "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" "${TROOT:-}"; [ -n "${SLUG:-}" ] && rm -rf "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2>/dev/null' EXIT
 pass=0
 fail=0
 
@@ -675,7 +677,10 @@ echo x > "$LR/other/.harness/task.md"
 ln -s ../bin/harness "$LR/lane/.harness/srclink"
 ln -s "$LR/lane/.harness" "$LR/lanelink"
 SLUG=$(printf '%s' "$LR/main" | sed 's/[^A-Za-z0-9]/-/g')   # Claude Code's project slug for cwd
-TD=/private/tmp/claude-test70/$SLUG
+# per run: a concurrent run's cleanup of a shared dir removes the symlink fixtures, and the gate
+# resolves a missing path as written, so the deny checks on them read allow (#457)
+TROOT=$(mktemp -d /private/tmp/claude-test70.XXXXXX) || exit 1
+TD=$TROOT/$SLUG
 TASKS=$TD/sess/tasks
 mkdir -p "$TASKS" 2>/dev/null && echo x > "$TASKS/abc.output" && echo x > "$TASKS/abc.txt"
 # another session of this project, and the symlinks Claude Code leaves after a session switch (#335)
@@ -778,7 +783,7 @@ expect deny  $C "cat task symlink to non-tasks dir"  "$(lb "cat $TASKS/lnk-notas
 expect deny  $C "cat task symlink to /etc/hosts"     "$(lb "cat $TASKS/lnk-hosts.output")"
 expect deny  $C "cat task symlink to subagent jsonl" "$(lb "cat $TASKS/lnk-agent.output")"
 expect deny  $C "cat task output id with dot"        "$(lb "cat $TD/a.b/tasks/x.output")"
-expect deny  $C "cat task output no slug"    "$(lb "cat /private/tmp/claude-test70/sess/tasks/abc.output")"
+expect deny  $C "cat task output no slug"    "$(lb "cat $TROOT/sess/tasks/abc.output")"
 expect deny  $C "cat task output deep"       "$(lb "cat $TD/x/sess/tasks/abc.output")"
 expect deny  $C "cat task output subdir"     "$(lb "cat $TASKS/d/abc.output")"
 expect allow $C "Read lane .harness"         "$(ltool Read "$(jq -n -c --arg p "$LR/lane/.harness/task.md" '{file_path:$p}')")"
@@ -812,10 +817,10 @@ expect deny  $C "git show --stat ^x"         "$(lb 'git show --stat HEAD^x')"
 expect deny  $C "git show --stat ~ then glob" "$(lb 'git show --stat HEAD~1*')"
 expect deny  $C "git show path with ~"       "$(lb 'git show HEAD:docs/a~b.md')"
 expect deny  $C "git show path with ^"       "$(lb 'git show HEAD:docs/a^1.md')"
-mkdir -p "/private/tmp/claude-/$SLUG/sess/tasks" "$TD-other/sess/tasks" /private/tmp/claude-test70/other-proj/sess/tasks
-for d in "/private/tmp/claude-/$SLUG" "$TD-other" /private/tmp/claude-test70/other-proj; do echo x > "$d/sess/tasks/abc.output"; done
+mkdir -p "/private/tmp/claude-/$SLUG/sess/tasks" "$TD-other/sess/tasks" "$TROOT/other-proj/sess/tasks"
+for d in "/private/tmp/claude-/$SLUG" "$TD-other" "$TROOT/other-proj"; do echo x > "$d/sess/tasks/abc.output"; done
 expect deny  $C "task output empty claude- suffix" "$(lb "cat /private/tmp/claude-/$SLUG/sess/tasks/abc.output")"
-expect deny  $C "task output other project slug"   "$(lb 'cat /private/tmp/claude-test70/other-proj/sess/tasks/abc.output')"
+expect deny  $C "task output other project slug"   "$(lb "cat $TROOT/other-proj/sess/tasks/abc.output")"
 expect deny  $C "task output slug prefix only"     "$(lb "cat $TD-other/sess/tasks/abc.output")"
 expect deny  $C "task output slug via dotdot"     "$(lb "cat $TD/sess/tasks/../../../other-proj/sess/tasks/abc.output")"
 # #109: every rule resolves paths through canon; a '..' or symlink variant stays denied
@@ -842,7 +847,7 @@ expect deny  $C "canon body-file dir symlink" "$(lb 'gh pr comment 1 --body-file
 expect deny  $C "canon body-file file symlink" "$(lb 'gh pr comment 1 --body-file docs/lnk.md')"
 expect deny  $C "canon git show dotdot"      "$(lb 'git show HEAD:docs/../bin/harness')"
 expect deny  $C "canon git show raw stream md" "$(lb 'git show HEAD:.harness/log/a.jsonl.md')"
-rm -rf "$LR" /private/tmp/claude-test70 "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2>/dev/null
+rm -rf "$LR" "$TROOT" "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2>/dev/null
 
 # --- bare environment (#205, wiki live-gate-edit) -----------------------------
 # Under set -u an unguarded $VAR ends the gate with exit 1 and no output, which Claude Code
