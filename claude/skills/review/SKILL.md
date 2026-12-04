@@ -23,8 +23,8 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    `$ARGUMENTS` and the conversation. The reviewer has no memory by design.
    Cover:
    - **What to compare**: base and head (`main..HEAD`, `abc123..def456`) or
-     "working tree vs HEAD". The reviewer runs
-     `harness-verify run all --base <ref>` against it.
+     "working tree vs HEAD". The reviewer runs the suite only for uncommitted
+     changes or a head that `harness-verify has-pass` does not pass.
    - **Intent**: one paragraph on what the change should do, or the path of
      the spec/plan under `docs/`.
    - **Focus**, if any: correctness, tests, docs/code agreement, security.
