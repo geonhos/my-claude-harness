@@ -415,7 +415,7 @@ check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -q
 # Prompt lines wrap, so the sentences are matched on the whitespace-joined file.
 joined() { tr '\n' ' ' < "$REPO/$1" | tr -s ' '; }
 says() { grep -qF -- "$2" <<<"$(joined "$1")"; }
-check "conductor: watches the PR checks, a failed check goes to the implementer, no CI means review only (#483)" says claude/agents/conductor.md '`gh pr checks <n> --watch`; a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the review alone decides.'
+check "conductor: watches the PR checks, a failed check goes to the implementer, no CI leaves the other merge rules (#483)" says claude/agents/conductor.md '`gh pr checks <n> --watch`; a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the other merge rules decide.'
 C=claude/agents/conductor.md R=claude/skills/review/SKILL.md
 for f in "$C" "$R"; do
   check "$f: Minor and Style fixed once in the same PR (#441)" says "$f" 'send the reviewer'"'"'s Minor and `Style` items together, once, to the implementer (`--keep`)'

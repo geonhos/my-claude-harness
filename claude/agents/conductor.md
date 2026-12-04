@@ -167,7 +167,7 @@ Where a skill asks for a code review, use `/review`. Committing and
 pushing go through `/implement` (give it the exact commit message). For a PR,
 write the body to `.harness/pr.md` and run
 `gh pr create --head <branch> --title '...' --body-file .harness/pr.md`, then
-`gh pr checks <n> --watch`; a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the review alone decides.
+`gh pr checks <n> --watch`; a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the other merge rules decide.
 
 A task issue gets no kind label (no `harness` label); only harness-found items get `follow-up`. An issue body is Korean even when the source is a worker report's English Notes: translate, do not paste.
 `follow-up` is for a harness-found item the PR cannot absorb: flake records, out-of-scope bugs, reminders, the Minors left after the Minor round, and items that wait for the user (a deferred decision, a needed user action). File them right away
