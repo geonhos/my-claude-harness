@@ -1,8 +1,8 @@
 #!/bin/bash
 # Tests for the harness-workers mod (mods/harness-workers). Run: /bin/bash tests/mod.test.sh
-# Always: jq checks of the manifests and a field-path check of the mod's parser against the golden.
-# Only with the real `claude` binary: `claude plugin validate` and `claude plugin test` (unit and
-# contract tests). No network, no model session; claude runs with a temp CLAUDE_CONFIG_DIR.
+# jq checks of the manifests, a field-path check of the mod's parser against the golden, then
+# `claude plugin validate` and `claude plugin test` (unit and contract tests). The last two need the
+# real `claude` binary: the suite fails without it. No network, no model session; temp CLAUDE_CONFIG_DIR.
 set -u
 . "$(dirname "$0")/harness-lib.sh"
 ROOT=$(cd "$HERE/.." && pwd)
@@ -46,42 +46,22 @@ while IFS= read -r path; do
 done < "$FIELDS"
 check "every field path exists in the golden (missing:${missing:- none})" test -z "$missing"
 
-# --- the Claude Code version gate: the mod API needs MIN_CLAUDE (the one place; the READMEs must name it)
+# --- the mod API needs Claude Code MIN_CLAUDE (the one place: the READMEs must name it, ci.yml installs it)
 MIN_CLAUDE=2.1.332
 check "mod README names the minimum Claude Code version" grep -qF "$MIN_CLAUDE" "$MOD/README.md"
 check "root README names the minimum Claude Code version" grep -qF "$MIN_CLAUDE" "$ROOT/README.md"
 
-# claude_gate BIN -> 0 when `BIN --version` reports >= MIN_CLAUDE; else 1 with GATE_MSG set (older or unparsable)
-GATE_MSG=""
-claude_gate() {
-  local v
-  v=$("$1" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
-  if [ -z "$v" ]; then GATE_MSG="unparsable version"; return 1; fi
-  if [ "$(printf '%s\n%s\n' "$MIN_CLAUDE" "$v" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" != "$MIN_CLAUDE" ]; then
-    GATE_MSG="claude $v is older than $MIN_CLAUDE"
-    return 1
-  fi
-  return 0
-}
-
-# claude_checks BIN: `plugin validate` and `plugin test` of a copy of the mod, or SKIP lines.
-TMPROOT=$(mktemp -d); WORKS="$WORKS $TMPROOT"
 # tests_ran FILE: how many tests of tests/FILE the last `plugin test` output reports as passed
 tests_ran() { printf '%s\n' "$OUT" | awk -v f="tests/$1:" '$0 == f { on = 1; next } /^tests\/.*:$/ { on = 0 } on && /^\(pass\)/ { n++ } END { print n + 0 }'; }
+# claude_checks BIN: `plugin validate` and `plugin test` of a copy of the mod; an empty BIN is a failed check.
 claude_checks() {
   local bin=$1 cfg tmp rc
-  if [ -z "$bin" ]; then GATE_MSG="no real claude binary on PATH"
-  elif claude_gate "$bin"; then GATE_MSG=""
-  fi
-  if [ -n "$GATE_MSG" ]; then
-    echo "SKIP claude plugin validate: $GATE_MSG"
-    echo "SKIP claude plugin test: $GATE_MSG"
-    PT_SUMMARY="skipped: $GATE_MSG"
+  if [ -z "$bin" ]; then
+    check "a real claude binary is on PATH (the mod tests run inside it)" false
+    PT_SUMMARY="not run: no real claude"
     return 0
   fi
-  # under TMPROOT (made before any subshell and removed by the trap), so a subshell cannot leak them
-  cfg=$(mktemp -d "$TMPROOT/cfg.XXXXXX")
-  tmp=$(mktemp -d "$TMPROOT/mod.XXXXXX")
+  cfg=$(mktemp -d); tmp=$(mktemp -d); WORKS="$WORKS $cfg $tmp"
   # a copy, so that the engine's generated .claude-plugin/types and the golden fixture stay out of the checkout
   cp -R "$MOD" "$tmp/harness-workers"
   rm -rf "$tmp/harness-workers/.claude-plugin/types"
@@ -97,54 +77,12 @@ claude_checks() {
 
   OUT=$(CLAUDE_CONFIG_DIR="$cfg" "$bin" plugin test "$tmp/harness-workers" 2>&1); rc=$?
   check "claude plugin test passes (unit + contract)" test "$rc" -eq 0
-  PT_SUMMARY="$(printf '%s\n' "$OUT" | grep -c '^(pass)') passed, $(printf '%s\n' "$OUT" | grep -c '^(fail)') failed (exit $rc)"
+  PT_SUMMARY="$(printf '%s\n' "$OUT" | grep -c '^(pass)') passed, $(printf '%s\n' "$OUT" | grep -c '^(fail)') failed (exit $rc), claude $(CLAUDE_CONFIG_DIR="$cfg" "$bin" --version 2>&1)"
   # every test file of the mod must have run at least one test (the list comes from the directory)
   for f in $(cd "$MOD/tests" && ls | grep -E '\.test\.tsx?$'); do
     check "plugin test ran $f (>0 tests passed)" test "$(tests_ran "$f")" -gt 0
   done
 }
-
-# --- self-checks of the gate with stub claude binaries (they reject `plugin`, so a run would fail)
-STUBS=$(mktemp -d); WORKS="$WORKS $STUBS"
-mkstub() { # NAME VERSION-OUTPUT
-  mkdir -p "$STUBS/$1"
-  printf '#!/bin/sh\ncase "$1" in\n  --version) echo "%s" ;;\n  *) echo "plugin: unknown command" >&2; echo "$*" >> "%s/%s.calls"; exit 1 ;;\nesac\n' "$2" "$STUBS" "$1" > "$STUBS/$1/claude"
-  chmod +x "$STUBS/$1/claude"
-}
-# stub_out FILE...: show a stub's self-check lines indented and tagged, so they do not read as the real result
-stub_out() { sed 's/^/  [stub self-check] /' "$@"; }
-mkstub old "2.1.300 (Claude Code)"
-mkstub garbage "not a version"
-mkstub new "2.1.332 (Claude Code)"
-mkstub older "2.1.99 (Claude Code)"
-mkstub minor "2.2.0 (Claude Code)"
-mkstub major "3.0.0 (Claude Code)"
-claude_checks "$STUBS/old/claude" > "$STUBS/old.out"
-claude_checks "$STUBS/garbage/claude" > "$STUBS/garbage.out"
-stub_out "$STUBS/old.out" "$STUBS/garbage.out"
-check "gate: claude 2.1.300 prints SKIP lines" grep -q '^SKIP claude plugin validate: claude 2.1.300 is older than' "$STUBS/old.out"
-check "gate: claude 2.1.300 never ran plugin" test ! -e "$STUBS/old.calls"
-check "gate: a garbage version prints SKIP (unparsable)" grep -q '^SKIP claude plugin test: unparsable version' "$STUBS/garbage.out"
-check "gate: a garbage version never ran plugin" test ! -e "$STUBS/garbage.calls"
-check "gate: 2.1.332 passes the gate" claude_gate "$STUBS/new/claude"
-# 2.1.99 is older than 2.1.332 (numeric, not lexical, comparison)
-claude_checks "$STUBS/older/claude" > "$STUBS/older.out"
-stub_out "$STUBS/older.out"
-check "gate: claude 2.1.99 prints SKIP lines" grep -q '^SKIP claude plugin validate: claude 2.1.99 is older than' "$STUBS/older.out"
-check "gate: claude 2.1.99 never ran plugin" test ! -e "$STUBS/older.calls"
-# newer versions pass the gate and the checks are attempted (the stub rejects `plugin` and records the call;
-# the subshell keeps its failed checks out of this suite's counters)
-for n in minor major; do
-  check "gate: $n version passes the gate" claude_gate "$STUBS/$n/claude"
-  (claude_checks "$STUBS/$n/claude" > "$STUBS/$n.out" 2>&1)
-  check "gate: $n version attempted plugin validate" grep -q '^plugin validate ' "$STUBS/$n.calls"
-  check "gate: $n version attempted plugin test" grep -q '^plugin test ' "$STUBS/$n.calls"
-  check "gate: $n version printed no SKIP" test -z "$(grep '^SKIP' "$STUBS/$n.out")"
-done
-# no binary at all
-claude_checks "" > "$STUBS/absent.out"
-stub_out "$STUBS/absent.out"
-check "gate: an absent binary prints SKIP lines" grep -q '^SKIP claude plugin test: no real claude binary on PATH' "$STUBS/absent.out"
 
 # --- the real claude binary (never tests/fake-claude on PATH)
 REAL=""
