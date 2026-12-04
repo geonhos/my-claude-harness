@@ -9,6 +9,8 @@ CWD=/repo
 GATE_HOME=$(cd "$(mktemp -d)" && pwd -P)
 mkdir -p "$GATE_HOME/chk/.harness/asks" "$GATE_HOME/plain"
 # every temp dir (and the temp repos with their worktrees inside) goes away even when a case aborts (#92)
+# empty first: an early exit must not remove what the caller exported under these names
+LR= SL= SLOUT= ML= CH= JQBIN= SLUG= TROOT=
 trap 'rm -rf "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" "${TROOT:-}"; [ -n "${SLUG:-}" ] && rm -rf "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2>/dev/null' EXIT
 pass=0
 fail=0
