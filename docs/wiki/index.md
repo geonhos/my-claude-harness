@@ -15,7 +15,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [cd "$VAR" deny false hit](troubleshooting/cd-var-deny-rule-false-hit.md): after an unresolvable cd, Claude Code tests relative reads against ~/.ssh/** rules; use absolute paths or git -C (active, 2026-11-23)
 - [Mod host UI defaults](troubleshooting/mod-host-ui-defaults.md): AbovePrompt is asked once per plugin, ordering is an `AbovePromptList` job; pane `Text` wraps, so a one-row cut is `truncate` (active, 2026-11-30)
 - [Doc rewrite moves scope](troubleshooting/doc-rewrite-moves-scope.md): a compressed list's shared qualifier, a moved citation, an audit's copied suggestion, an unrun row or flag, a rule stated before its code, a moved rule's catch-all or a paraphrased brief states what the source never said; check each sentence against code (active, 2026-12-04)
-- [Rule copies drift](troubleshooting/rule-copies-drift.md): a rule in N files, a printed copy of a prompt rule, or a closed path list drifts; one canonical copy or a pin per copy, classes by property (active, 2026-12-04)
+- [Rule copies drift](troubleshooting/rule-copies-drift.md): a rule in N files, a printed copy of a prompt rule, or a closed path list drifts; one canonical copy, a needed copy with a sync test, classes by property (active, 2026-12-04)
 
 ## Troubleshooting: conductor
 - [zsh extendedglob in gate revs](troubleshooting/zsh-extendedglob-in-gate-revs.md): `^` in a git show rev globs to file names; gate denies `^`, allows only `~N` with --stat (active, 2026-11-16)

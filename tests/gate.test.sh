@@ -8,6 +8,7 @@ CWD=/repo
 # cwd=/repo (absent), so the gate falls back to $PWD = chk.
 GATE_HOME=$(cd "$(mktemp -d)" && pwd -P)
 mkdir -p "$GATE_HOME/chk/.harness/asks" "$GATE_HOME/plain"
+GATE_ERR=$GATE_HOME/gate-stderr   # the stderr of every gate probe, checked once at the end
 # every temp dir (and the temp repos with their worktrees inside) goes away even when a case aborts (#92)
 # empty first: an early exit must not remove what the caller exported under these names
 LR= SL= SLOUT= ML= CH= JQBIN= SLUG= TROOT=
@@ -17,7 +18,7 @@ fail=0
 
 # run_gate ROLE JSON -> prints the gate's stdout; returns the gate's exit code
 run_gate() {
-  printf '%s' "$2" | (cd "$GATE_HOME/chk" && PATH="$HERE/../bin:$PATH" HARNESS_ROLE="$1" /bin/bash "$GATE" 2>/dev/null)
+  printf '%s' "$2" | (cd "$GATE_HOME/chk" && PATH="$HERE/../bin:$PATH" HARNESS_ROLE="$1" /bin/bash "$GATE" 2>>"$GATE_ERR")
 }
 
 # decision ROLE JSON -> prints allow|deny, or exit=<rc> when the gate exits
@@ -293,13 +294,12 @@ expect deny  $C "bash cat backslash"      "$(bcmd 'cat .harness/\.\./src/a.ts')"
 # --- hardening: jq missing fails closed (spec 5) ----------------------------
 JQBIN=$(mktemp -d)
 for b in cat awk sed tr grep; do ln -s "$(command -v $b)" "$JQBIN/$b"; done
-nojq() { printf '%s' "$2" | (cd "${3:-$GATE_HOME/chk}" && PATH="$JQBIN" HARNESS_ROLE="$1" /bin/bash "$GATE" 2>/dev/null); }
+nojq() { printf '%s' "$2" | (cd "${3:-$GATE_HOME/chk}" && PATH="$JQBIN" HARNESS_ROLE="$1" /bin/bash "$GATE" 2>>"$GATE_ERR"); }
 got=$(nojq conductor "$(bcmd 'ls')")
 if [ "$got" = '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Conductor gate requires jq. Install jq, or run a worker session."}}' ]
 then report ok "no jq: conductor denied" deny deny x; else report bad "no jq: conductor denied" deny "$got" "$(bcmd 'ls')"; fi
 got=$(nojq worker "$(bcmd 'rm -rf x')")
 if [ -n "$got" ]; then report ok "no jq: worker env denied (agent unknown)" deny deny x; else report bad "no jq: worker env denied (agent unknown)" deny "$got" "$(bcmd 'rm -rf x')"; fi
-rm -rf "$JQBIN"
 
 # --- hardening: gh allowlist (spec 1) ---------------------------------------
 expect deny  $C "gh run view --log-failed" "$(bcmd 'gh run view 1 --log-failed')"
@@ -540,7 +540,7 @@ gate_decision() {
 }
 gate_at() {
   local out rc
-  out=$(printf '%s' "$3" | (cd "$1" && env $2 /bin/bash "$GATE" 2>/dev/null))
+  out=$(printf '%s' "$3" | (cd "$1" && env $2 /bin/bash "$GATE" 2>>"$GATE_ERR"))
   rc=$?
   gate_decision "$rc" "$out"
 }
@@ -587,7 +587,7 @@ else report bad "harness_root defined once, in lib/harness-root.sh" one "$DEFS" 
 ML=$(mktemp -d); mkdir -p "$ML/claude/hooks"; cp "$GATE" "$ML/claude/hooks/conductor-gate.sh"
 ml() {  # WANT JSON LABEL
   local out got
-  out=$(printf '%s' "$2" | (cd "$GATE_HOME/chk" && /bin/bash "$ML/claude/hooks/conductor-gate.sh" 2>/dev/null))
+  out=$(printf '%s' "$2" | (cd "$GATE_HOME/chk" && /bin/bash "$ML/claude/hooks/conductor-gate.sh" 2>>"$GATE_ERR"))
   case $out in *"lib/harness-root.sh missing; rerun ./install.sh"*) got=deny ;; '') got=allow ;; *) got="other: $out" ;; esac
   if [ "$got" = "$1" ]; then report ok "$3" "$1" "$got" x; else report bad "$3" "$1" "$got" x; fi
 }
@@ -597,7 +597,7 @@ ml allow "$EDIT_SRC" "lib missing, no agent_type: allow"
 rm -rf "$ML"
 # 13c: run as `bash name` from inside its own dir (no slash in $0): the lib is still found
 CH=$(mktemp -d); mkdir -p "$CH/claude/hooks" "$CH/lib"; cp "$GATE" "$CH/claude/hooks/"; cp "$HERE/../lib/harness-root.sh" "$CH/lib/"
-out=$(printf '%s' "$(jq -n -c '{tool_name:"Edit",agent_type:"conductor",tool_input:{file_path:"src/a.ts"}}')" | (cd "$CH/claude/hooks" && /bin/bash conductor-gate.sh 2>/dev/null))
+out=$(printf '%s' "$(jq -n -c '{tool_name:"Edit",agent_type:"conductor",tool_input:{file_path:"src/a.ts"}}')" | (cd "$CH/claude/hooks" && /bin/bash conductor-gate.sh 2>>"$GATE_ERR"))
 case $out in *"lib/harness-root.sh missing"*) report bad "bare-name invocation finds the lib" found missing x ;; *) report ok "bare-name invocation finds the lib" found found x ;; esac
 rm -rf "$CH"
 # 14: the gate's checkout verdict agrees with harness-verify enter_root
@@ -854,7 +854,7 @@ rm -rf "$LR" "$TROOT" "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2
 # treats as allow. env -i keeps only PATH (for jq); the gate must still exit 0 with a decision.
 bare() {  # WANT LABEL JSON
   local out rc got
-  out=$(printf '%s' "$3" | (cd "$GATE_HOME/chk" && env -i PATH="$PATH" /bin/bash "$GATE" 2>/dev/null))
+  out=$(printf '%s' "$3" | (cd "$GATE_HOME/chk" && env -i PATH="$PATH" /bin/bash "$GATE" 2>>"$GATE_ERR"))
   rc=$?
   got=$(gate_decision "$rc" "$out")
   if [ "$got" = "$1" ]; then report ok "$2" "$1" "$got" "$3"; else report bad "$2" "$1" "$got" "$3"; fi
@@ -874,7 +874,7 @@ CHK=$GATE_HOME/chk
 PRPATH="$HERE/../bin:$PATH"
 prdec() { # prdec COMMAND [DIR [PATH]] -> allow|deny
   local out
-  out=$(printf '%s' "$(bcmd "$1")" | (cd "${2:-$CHK}" && PATH="${3:-$PRPATH}" HARNESS_ROLE=conductor /bin/bash "$GATE" 2>/dev/null))
+  out=$(printf '%s' "$(bcmd "$1")" | (cd "${2:-$CHK}" && PATH="${3:-$PRPATH}" HARNESS_ROLE=conductor /bin/bash "$GATE" 2>>"$GATE_ERR"))
   if [ -z "$out" ]; then echo allow; else printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision'; fi
 }
 # no gate run may execute text from its own messages (a backtick in a double-quoted MSG_* did): stderr, help text,
@@ -891,6 +891,11 @@ if [ -e "$MSGC/..." ]; then fail=$((fail + 1)); echo "FAIL [stray file]: the gat
 # static: no unescaped backtick or $( inside a double-quoted MSG_*= assignment
 if grep -E '^MSG_[A-Z_]*="' "$GATE" | sed 's/\\.//g' | grep -qE '`|\$\('; then fail=$((fail + 1)); echo "FAIL [static]: command substitution in a double-quoted MSG_*"; else pass=$((pass + 1)); fi
 rm -rf "$MSGC"
+
+# no probe may hit a bash runtime error, whatever message or path caused it (the gate's own refusal lines are by
+# design); an empty file would mean the probes' stderr was not collected
+err=$(grep -E ': line [0-9]+:|unbound variable|command not found' "$GATE_ERR" | head -5)
+if [ -s "$GATE_ERR" ] && [ -z "$err" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [stderr: runtime error in a probe]: ${err:-nothing collected}"; fi
 
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

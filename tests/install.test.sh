@@ -278,19 +278,12 @@ check "write failure no success banner" [ -z "$(grep '^installed:' "$T11/out.txt
 KW="$REPO/claude/skills/korean-writing/SKILL.md"
 check "skill korean-writing name" [ "$(sed -n 's/^name: *//p' "$KW" | head -1)" = korean-writing ]
 check "skill korean-writing has description" grep -q '^description: ' "$KW"
-kw_in_scope() { [ -f "$KW" ] && not_grep -i 'conductor only' "$KW"; }
-check "skill korean-writing is not conductor only" kw_in_scope
 for s in analyze implement review; do
   SK="$REPO/claude/skills/$s/SKILL.md"
   check "skill $s exists" [ -f "$SK" ]
   check "skill $s name matches dir" [ "$(sed -n 's/^name: *//p' "$SK" | head -1)" = "$s" ]
-  check "skill $s says conductor only" grep -qi 'conductor only' "$SK"
   check "skill $s no context fork" not_grep '^context: *fork' "$SK"
-  check "skill $s has worker opt-out" grep -q 'HARNESS_ROLE=worker' "$SK"
 done
-check "analyst prompt forbids deleting files" grep -q "Never delete, move or rewrite files" "$REPO/claude/agents/analyst.md"
-check "skill analyze targets analyst" grep -q 'harness ask analyst' "$REPO/claude/skills/analyze/SKILL.md"
-check "skill implement targets implementer" grep -q 'ask implementer' "$REPO/claude/skills/implement/SKILL.md"
 # CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md hide AGENTS.md from Claude Code (wiki: troubleshooting/agents-md-ignored-when-claude-md-exists.md)
 for f in CLAUDE.md .claude/CLAUDE.md CLAUDE.local.md; do
   check "no $f in the repo: it hides AGENTS.md, see docs/wiki/troubleshooting/agents-md-ignored-when-claude-md-exists.md" [ ! -e "$REPO/$f" ]
@@ -299,8 +292,6 @@ done
 agents_block() { awk '$0=="<!-- harness:rules end -->"{s=0} s{print} $0=="<!-- harness:rules begin -->"{s=1}' "$REPO/AGENTS.md"; }
 check "AGENTS.md has one rules begin and one end marker" bash -c '[ "$(grep -cxF "<!-- harness:rules begin -->" "$1")" = 1 ] && [ "$(grep -cxF "<!-- harness:rules end -->" "$1")" = 1 ]' _ "$REPO/AGENTS.md"
 check "AGENTS.md rules block equals claude/templates/agents-rules.md" cmp -s <(agents_block) "$REPO/claude/templates/agents-rules.md"
-check "skill review targets reviewer" grep -q 'harness ask reviewer' "$REPO/claude/skills/review/SKILL.md"
-check "skill review demands VERDICT" grep -q 'VERDICT' "$REPO/claude/skills/review/SKILL.md"
 
 # --- SessionStart resume hook ----------------------------------------------------------------
 RESUME="$REPO/claude/hooks/conductor-resume.sh"
@@ -403,138 +394,8 @@ NO=$ROOT/noosa; mkdir -p "$NO"; for c in jq cat tr sed; do ln -sf "$(command -v 
 printf '%s' "$IN" | env -u HARNESS_ROLE PATH="$NO" /bin/bash "$NOTIFY"; RC=$?
 check "notify without osascript rc 0" [ "$RC" -eq 0 ]
 check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
-# the prompts state the review scope and the Major-only verdict rule
-check "reviewer FAIL only for Critical/Major" grep -q 'Minor.*never FAIL\|FAIL only' "$REPO/claude/agents/reviewer.md"
-check "conductor: unhandled items filed with --label follow-up" grep -qF -- 'gh issue create --label follow-up --title' "$REPO/claude/agents/conductor.md"
-check "conductor: task query excludes wiki and follow-up" grep -qF -- '-label:wiki -label:follow-up' "$REPO/claude/agents/conductor.md"
-check "conductor: a FAIL-reviewed PR is never called mergeable" grep -qF 'a PR whose last review is FAIL is never called mergeable (the gate does not cover that)' "$REPO/claude/agents/conductor.md"
-check "review skill: no PR before a passing re-review" grep -qF 'no PR while the last review of the head is FAIL' "$REPO/claude/skills/review/SKILL.md"
-check "conductor: PR example names the head right after create" grep -qF 'gh pr create --head <branch> --title' "$REPO/claude/agents/conductor.md"
-check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -qF 'however many rounds it takes; open the PR when the review passes' "$REPO/claude/agents/conductor.md"
-# fewer issues (#441, decision 0023): Minors fixed in the same PR, needs-user, other design after two same-class FAILs.
-# Prompt lines wrap, so the sentences are matched on the whitespace-joined file.
-joined() { tr '\n' ' ' < "$REPO/$1" | tr -s ' '; }
-says() { grep -qF -- "$2" <<<"$(joined "$1")"; }
-C=claude/agents/conductor.md R=claude/skills/review/SKILL.md
-for f in "$C" "$R"; do
-  check "$f: Minor and Style fixed once in the same PR (#441)" says "$f" 'send the reviewer'"'"'s Minor and `Style` items together, once, to the implementer (`--keep`)'
-  check "$f: delta re-review on code, test, prompt or skill changes (#441)" says "$f" 'e-review (delta: the fix commits only) only when that fix changes code, tests, or an agent prompt or skill (`claude/agents/`, `claude/skills/`, `AGENTS.md`)'
-  check "$f: FAIL round carries Minor and Style (#441)" says "$f" 'Minor and `Style` items in the same fix brief'
-  check "$f: later passing review's Style sent once, no review (#441)" says "$f" '`Style` items go once more to the implementer, with no further review'
-  check "$f: one Minor round per PR (#441)" says "$f" 'One Minor round per PR'
-  check "$f: left-over Minors become one follow-up issue (#441)" says "$f" 'become one `follow-up` issue'
-  check "$f: same class twice, /analyze another design (#441)" says "$f" 'finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval'
-done
-# every PR is reviewed unless it changes only docs/ Markdown or README.md files (#459).
-check "conductor: review before every PR, docs-only exception (#459)" says "$C" 'Run `/review` before every PR, except one that changes only Markdown under `docs/` or `README.md` files: it goes to the PR after the implementer'"'"'s lint/test.'
-check "review skill: every PR, docs-only exception (#459)" says "$R" 'Run it before every PR, except one that changes only Markdown under `docs/` or `README.md` files: it goes to the PR after the implementer'"'"'s lint/test.'
-check "implement skill: every PR, docs-only exception (#459)" says claude/skills/implement/SKILL.md 'Follow with `/review` before the PR, except when the PR changes only Markdown under `docs/` or `README.md` files: open that PR after the implementer'"'"'s lint/test pass'
-check "conductor: Loop names the same review scope (#459)" says "$C" '`/review` (verify; skipped only for a PR that changes only Markdown under `docs/` or `README.md` files)'
-check "no old review scope in claude/, hooks included (#459)" bash -c '! grep -rqiE "big tasks only|small tasks have no review" "$1"' _ "$REPO/claude"
-for f in "$C" "$R" AGENTS.md claude/templates/agents-rules.md; do
-  check "$f: names needs-user (#441)" says "$f" 'needs-user'
-done
-for f in "$C" "$R" claude/agents/reviewer.md; do
-  check "$f: no per-review-round issue (#441)" bash -c '! grep -qF "per review round" "$1"' _ "$REPO/$f"
-done
-check "AGENTS.md: Minor and Style fixed in the same PR (#441)" says AGENTS.md 'Review Minor and Style items are fixed in the same PR'
-check "conductor: follow-up list includes items waiting for the user (#441)" says "$C" '`follow-up` is for a harness-found item the PR cannot absorb: flake records, out-of-scope bugs, reminders, the Minors left after the Minor round, and items that wait for the user (a deferred decision, a needed user action)'
-for f in AGENTS.md claude/templates/agents-rules.md; do
-  check "$f: follow-up list (#441)" says "$f" 'becomes an issue labelled `follow-up`, at once: flake records, out-of-scope bugs, reminders, Minors left after that round, and items that wait for the user (a deferred decision, a needed user action)'
-done
-check "conductor: needs-user set on create with --label (#441)" says "$C" 'on create: `--label follow-up --label needs-user`'
-check "conductor: needs-user added to an existing issue with edit (#441)" says "$C" '`gh issue edit <n> --add-label needs-user`'
-check "review skill: needs-user set on create with --label (#441)" says "$R" 'plus `--label needs-user`'
-check "conductor: 14-day close skips needs-user (#441)" says "$C" 'for 14 days as not planned, one-line reason; never one that carries `needs-user`'
-# exit codes 2-6 (#460): harness prints the next: lines (behaviour: headless*.test.sh, harness.test.sh); the prompt keeps the judgment.
-check "conductor: exit code section points at the next: lines (#460)" says "$C" '- Follow the `next:` lines `harness` prints; where a line says '"'"'your call'"'"', decide; when an exit 2-6 of `ask`, `wait` or `report` prints none, ask the analyst rather than guess.'
-check "conductor: the next: pointer is scoped to exit 2-6 of ask, wait, report (#460)" bash -c '! grep -qF "when none is printed" "$1"' _ "$REPO/claude/agents/conductor.md"
-check "conductor: the lost exit status bullet stays (#460)" says "$C" '- `-1` ("exit code unknown")'
-check "harness: the review FAIL next: line points at the repeated-FAIL rule (#441, #460)" grep -qF "see the prompt's review rules for Minor, Style and repeated FAILs" "$REPO/bin/harness"
-gone() { ! says "$1" "$2"; }
-check "implement skill: no copy of the prompt's verify-failure ask rule (#460)" gone claude/skills/implement/SKILL.md 'rounds fail at the same step with the same error'
-for s in 'a tool call was denied and no report' 'worker finished without a report' 'still working: the ask outlived' 'Do not resend.' 'subscription usage limit' 'leave `.pending` alone' 'verification failed: the implementer gave up' '(after two same-class FAILs, `/analyze` comes first)' 'nothing for the implementer to fix'; do
-  check "conductor: moved exit sentence gone: $s (#460)" gone "$C" "$s"
-done
-check "analyze skill: no copy of the exit 4 line (#460)" gone claude/skills/analyze/SKILL.md 'for exit 4'
-check "implement skill: no copy of the exit 5 line (#460)" gone claude/skills/implement/SKILL.md 'send the printed failure back'
-check "review skill: no copy of the missing-VERDICT line (#460)" gone "$R" 'ask it to rewrite the report ending with one'
-check "conductor: user reads needs-user issues (#441)" says "$C" 'The user reads `gh issue list --label needs-user`'
-check "conductor: needs-user removed after the user acted (#441)" says "$C" '`gh issue edit <n> --remove-label needs-user`'
-check "conductor: ask list names the other design's plan and a plan change (#441)" says "$C" 'the plan for another design after two same-class FAILs, a finding whose fix changes the approved plan'
-check "review skill: otherwise ask only on a plan change (#441)" says "$R" 'Otherwise ask the user (`AskUserQuestion`) only when fixing a finding needs a change to the approved plan'
-check "review skill: brief lists earlier rounds' findings (#441)" says "$R" '**Earlier rounds**'
-check "reviewer: same class as an earlier round is reported (#441)" says claude/agents/reviewer.md 'is of the same class as one of them (what is wrong, not `file:line`), say so in the report, and say whether a design exists in which that class cannot occur'
-check "0023: re-review on prompt or skill changes too (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'only when that fix changes code, tests, or an agent prompt or skill'
-check "0020: follow-up list marked narrowed by 0023 (#441)" says docs/wiki/decisions/0020-issue-kinds.md 'list narrowed by [0023](0023-minors-in-the-same-pr.md) to what a PR cannot absorb: flake records, out-of-scope bugs, reminders, left-over Minors, items that wait for the user'
-check "0023: follow-up list (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md '`follow-up` is for an item the harness found that the PR cannot absorb: flake records, out-of-scope bugs, reminders, the left-over Minors of rule 1, and items that wait for the user (a deferred decision, a needed user action)'
-check "0023: a harness-found item for the user gets both labels (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'A harness-found one carries both `follow-up` and `needs-user`'
-check "0023: a brief that asks for the advisor wins in a fix round (#441)" says docs/wiki/decisions/0023-minors-in-the-same-pr.md 'a brief that says to consult it wins, in a fix round too; without that, the implementer does not call it in a fix round'
-# shorter fix rounds (#446): no rerun before verify; a report error the conductor can name is fixed before review.
-check "implementer prompt: harness-verify run counts as the affected-suite pass (#446)" says claude/agents/implementer.md 'and pass those before you commit, except when `harness-verify run` comes next (commit, run it on the clean tree, push): that run counts as their pass, so rerun a suite to see it pass only while debugging a failure.'
-check "AGENTS.md: suites pass before a push, not before a commit (#446)" says AGENTS.md 'all must pass before a push.'
-for f in "$C" "$R"; do
-  check "$f: a named report error is fixed before /review (#446)" says "$f" 'An error you can name in an implementer report (a wrong fact, a statement that disagrees with the brief or the issue, a rule breach that left a wrong result) goes to the implementer (`--keep`) before `/review`: wait for the fix, and never hand a known error to the reviewer.'
-done
-check "korean-writing checklist: sentence length is measured (#446)" says claude/skills/korean-writing/SKILL.md '- Before you finish, split each Korean paragraph you wrote or changed into sentences at the ending `.`, `?` or `!`, count the characters of each and split every sentence over 60; one that is long only because of a path or a command may stay. - Is any sentence wordy?'
-check "reviewer: Style never affects the VERDICT" grep -qF 'and never affect the VERDICT' "$REPO/claude/agents/reviewer.md"
-check "reviewer: Style bullets do not count toward the line limit" grep -qF 'Style bullets do not count toward the report'"'"'s line limit' "$REPO/claude/agents/reviewer.md"
-check "AGENTS.md: a PR that does not close its issue writes Refs #N" grep -qF 'writes `Refs #N`' "$REPO/AGENTS.md"
-check "README: a PR that does not close its issue writes Refs #N" grep -qF 'issue를 닫지 않는 PR은 `Refs #N`' "$REPO/README.md"
-for _f in analyst implementer reviewer; do
-  check "$_f prompt: report names denied tool calls" grep -qF 'If a tool call was denied, name what was denied and what you did instead (or that you did nothing).' "$REPO/claude/agents/$_f.md"
-done
-check "conductor: verify failure asked only after two consecutive rounds, same step and error" grep -qF 'two consecutive `/implement` rounds fail at the same step with the same error' "$REPO/claude/agents/conductor.md"
-check "harness: the verify FAIL next: line names two consecutive rounds, same step and error" grep -qF 'two consecutive /implement rounds fail at the same step with the same error' "$REPO/bin/harness"
-check "conductor: ask list names the repeated verify failure" grep -qF "a verify failure that repeats (exit 5)" "$REPO/claude/agents/conductor.md"
-check "no old two-FAIL rule in claude/" bash -c '! grep -rEq "consecutive (review )?FAILs|2 such rounds|2 failed rounds" "$1"' _ "$REPO/claude"
-check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent prompt or skill change' "$REPO/claude/agents/conductor.md"
-check "conductor: merges only on the user's word (#413)" grep -qF 'Merge only when the user told you to in this conversation' "$REPO/claude/agents/conductor.md"
-check "conductor: merge is --squash, never --admin or -d" grep -qF '`gh pr merge <n> --squash`, never `--admin`, never `-d`' "$REPO/claude/agents/conductor.md"
-check "conductor: no merge after a FAIL or without a needed review (#459)" grep -qF 'Never merge a PR whose last review is FAIL, or that needs a review and has none' "$REPO/claude/agents/conductor.md"
-check "conductor: no merge while a check fails or is pending (#483)" grep -qF 'or that has a failing or pending check' "$REPO/claude/agents/conductor.md"
-check "no protection claim next to suite; no suite name in machine-wide prompts (#483)" bash -c 'r="suite[^.]{0,60}(required|필수|protect)|(required|필수|protect)[^.]{0,60}suite"; t=$(cat "$1" "$2" "$3") && p=$(cat "$4"/agents/*.md "$4"/skills/*/SKILL.md) && ! tr "\n#" "  " <<<"$t" | grep -qiE "$r" && ! grep -qF "\`suite\`" <<<"$p"' _ "$REPO/AGENTS.md" "$REPO/README.md" "$REPO/.github/workflows/ci.yml" "$REPO/claude"
-check "conductor: harness ask Bash description form (#368)" grep -qF '`<agent> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
-check "conductor: no-issue description leaves out (#issue)" grep -qF 'leaving out `(#issue)` when the task has no issue' "$REPO/claude/agents/conductor.md"
-check "conductor: harness wait gets the same description" grep -qF 'give `harness wait` the same description' "$REPO/claude/agents/conductor.md"
-for sk in analyze implement review; do
-  check "$sk skill: harness ask Bash description form (#373)" grep -qF '`description`: `<agent> <Title-ko> (#issue)`' "$REPO/claude/skills/$sk/SKILL.md"
-done
-check "one placeholder name <agent> in conductor.md and skills" bash -c '! grep -qE "<role>|<worker>" "$1"/agents/conductor.md "$1"/skills/*/SKILL.md' _ "$REPO/claude"
-check "no 'worker band shows' in prompts and skills (#377)" bash -c '! grep -rqF "worker band shows" "$1"' _ "$REPO/claude"
-for f in agents/analyst agents/implementer agents/reviewer; do
-  check "$f prompt: /workers pane shows the Bash description (#377)" grep -qF 'the `/workers` pane shows it as the current action' "$REPO/claude/$f.md"
-done
-check "agents/conductor: /workers pane shows Title-ko and step names (#377)" grep -qF 'the `/workers` pane shows `Title-ko` and the step names' "$REPO/claude/agents/conductor.md"
-for sk in analyze implement review; do
-  check "$sk skill: /workers pane shows Title-ko and step names (#377)" grep -qF 'the `/workers` pane shows `Title-ko` and the step names' "$REPO/claude/skills/$sk/SKILL.md"
-  check "$sk skill: band shows step/total (#377)" grep -qF 'the band shows `step/total`' "$REPO/claude/skills/$sk/SKILL.md"
-done
-check "work-folders: band is one summary line, not one row per folder (#377)" bash -c '! grep -qF "one row per folder" "$1"' _ "$REPO/docs/wiki/how-to/work-folders.md"
-# the question rule is checked on the bullet joined into one line (a phrase may wrap)
-QB=$(sed -n '/^- Questions:/,/^$/p' "$REPO/claude/agents/conductor.md" | tr '\n' ' ' | tr -s ' ')
-check "conductor question rule: headline: no idle gap" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'leave no idle gap between a question, the work it unblocks and the next question'
-check "conductor question rule: collect every question for the piece of work" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'collect every question you must ask for this piece of work'
-check "conductor question rule: ask them together in one AskUserQuestion call" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'ask them together: one `AskUserQuestion` call'
-check "conductor question rule: up to 4 questions per call" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'up to 4 questions'
-check "conductor question rule: fifth question goes in the next call, no work between" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'a fifth goes in the next call with no work in between'
-check "conductor question rule: non-blocking question waits" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'does not block the work waits: keep working'
-check "conductor question rule: non-blocking question asked by the PR or report" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'at the latest before the PR or the final report'
-check "conductor question rule: non-blocking question asked with the others at the next stop" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'ask it with the others at the next stop'
-check "conductor question rule: questions come from the plan and the reports" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" '(from the plan and the reports)'
-check "conductor question rule: option carries result and cost in one line" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'result and cost in one line'
-check "conductor question rule: recommended option first with (권장)" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'recommended option first with "(권장)"'
-check "conductor question rule: never list questions in plain text" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'never list questions in plain text'
-check "conductor question rule: never ask a question twice" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'Never ask a question twice'
-check "conductor question rule: counter-question: answer and wait for the reply" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'answer a counter-question and wait for the reply'
-check "conductor question rule: dismissed or no choice" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'when the user dismisses a question or replies without choosing'
-check "conductor question rule: do what the reply says" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'do what the reply says'
-check "conductor question rule: left open: go on with the recommended option" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'for what it leaves open, go on with the recommended option'
-check "conductor question rule: proceed only if it can be undone" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'if that can be undone'
-check "conductor question rule: say so when proceeding" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'undone, and say so'
-check "conductor question rule: exceptions list: plan approval, merge, release, deletion" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" '(plan approval, merge, release and deletion'
-check "conductor question rule: exceptions wait for an explicit answer" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'wait for an explicit answer)'
-check "conductor question rule: answers recorded on the issue in one comment" bash -c 'printf %s "$1" | grep -qF -- "$2"' _ "$QB" 'Record the answers on the issue in one comment'
+
+# --- conductor prompt text ---------------------------------------------------------------------
 check "conductor: no one-topic-at-a-time rule" bash -c '! grep -qF "one topic at a time" "$1"' _ "$REPO/claude/agents/conductor.md"
 check "conductor: no needs-decision label rule" bash -c '! grep -qF "needs-decision" "$1"' _ "$REPO/claude/agents/conductor.md"
 check "conductor: suggests /clear when a piece of work ends (#276)" grep -qF 'end the report with one line' "$REPO/claude/agents/conductor.md"
@@ -695,69 +556,6 @@ HARNESS_TESTS_DIR="$D" /bin/bash "$RUNNER" --test > "$D.out" 2>&1
 check "runner glob: hyphenated suite runs" grep -qx '=== x-y ===' "$D.out"
 check "runner glob: helper not run" not_grep helper-ran "$D.out"
 check "runner: no hardcoded suite list" not_grep 'names="gate' "$RUNNER"
-
-# agent prompts: review worktrees are non-temp siblings, removed before the report (#92, #207)
-check "reviewer prompt: review worktree is a non-temp sibling" grep -qF 'git worktree add ../<repo>-review-<short-sha> <rev>' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: base worktree is a non-temp sibling" grep -qF '../<repo>-review-base-<short-sha>' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: no worktree under a temp dir" grep -qF 'Never put a worktree under a temp directory' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: worktrees removed, only own" grep -qF 'Remove every worktree you created before the report' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: no in-place checkout" grep -qF 'Never check out another revision in the checkout you were started in' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: no timing clause" bash -c '! grep -qF "never while a suite runs" "$1"' _ "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: changed behaviour needs a test failing on base" grep -qF 'and such a diff needs at least one' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: cd deny wording" grep -qF 'can be denied by the Read deny rules' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: base-fail only for changed behaviour" grep -qF 'A test for behaviour the diff changes must fail on' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: document opinions are Minor" grep -qF 'what a document should add or say better' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: checkout is the tree under review or the live install" grep -qF 'it is the tree under review or the live install' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: rewritten rules compared with source" grep -qF 'compare each rewritten item and each citation with its source sentence' "$REPO/claude/agents/reviewer.md"
-check "implementer prompt: foreign temp worktree is not removed" grep -qF 'do not remove it (it belongs to another session)' "$REPO/claude/agents/implementer.md"
-check "reviewer prompt: guard assertion must be shown able to fail" grep -qF 'may pass on base, but show it can fail: remove or invert the code it guards' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: guard check passing without the guard is a finding" grep -qF 'a new or changed check that still passes without the guarded code is a finding' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: guard-check mutant runs in a sibling worktree" grep -qF 'a mutant, in a review worktree you create as in the next line, removed afterwards' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: severity list rates guard checks" grep -qF 'would be a likely bug that no other test catches' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: covered guard check is Minor" grep -qF 'would be no likely bug, or one another test catches' "$REPO/claude/agents/reviewer.md"
-check "reviewer prompt: has-pass before the suite (#480)" says claude/agents/reviewer.md 'run `harness-verify has-pass <sha>` from the start folder first'
-check "reviewer prompt: has-pass exit 0 runs no suite (#480)" says claude/agents/reviewer.md 'Exit 0: write the command and its result under Verification ("suite not rerun") and run no suite.'
-check "reviewer prompt: has-pass exit 1 or 2 runs the suite (#489)" says claude/agents/reviewer.md 'Exit 1 or 2: `run all`.'
-check "reviewer prompt: run all exit 2 is only a note (#489)" says claude/agents/reviewer.md '(its exit 2, no `main` or `master`, is only a note)'
-check "reviewer prompt: uncommitted changes skip has-pass and run the suite (#480)" says claude/agents/reviewer.md 'uncommitted changes in the tree under review: skip `has-pass` (it cannot check them) and run `harness-verify run all`.'
-check "reviewer prompt: a run all from those cases runs in the folder holding that tree (#480)" says claude/agents/reviewer.md 'A `run all` from either case above runs in the folder holding exactly that tree, or else in a sibling review worktree'
-check "reviewer prompt: base-fail and mutant checks only for five paths (#481)" says claude/agents/reviewer.md 'Only when the diff touches `claude/hooks/`, `bin/harness-verify`, `claude/agents/`, `claude/skills/` or `AGENTS.md`: A test for behaviour'
-# false statements (#470): Minor in docs/, README.md and code comments; Major where an agent or user acts on the text.
-RV=claude/agents/reviewer.md
-check "reviewer prompt: false statement in other prompts and printed text is Major (#470)" says "$RV" 'would be a likely bug that no other test catches; a false or stale statement in a document or prompt outside the Minor places below (such as `claude/agents/`, `claude/skills/`, `AGENTS.md`, `claude/templates/`) or in text a program prints for an agent or user to act on (such as `next:` lines, usage text, gate deny reasons, error messages)), Minor'
-check "reviewer prompt: false sentence in docs, README or comment is Minor (#470)" says "$RV" 'Minor (everything else, including a false or stale sentence in Markdown under `docs/` (the wiki too), in a `README.md` (any folder) or in a code comment (even one that states a rule);'
-check "reviewer prompt: the holding file path decides, printed text is a run-time source string (#470)" says "$RV" 'The path of the file that holds the sentence decides: a comment inside a prompt or skill file is prompt text, and a printed string is not a comment. "Text a program prints" is a string a program in this repo writes at run time from its own source (such as `bin/`, `lib/`, `claude/hooks/`, `mods/`, `install.sh`), not file content it passes on (an injected wiki line is a `docs/` sentence, so Minor).'
-check "reviewer prompt: printed text is not defined by a closed path list (#470)" gone "$RV" 'is a string written in program source ('
-check "reviewer prompt: a moved scope is rated by the severity list (#470)" says "$RV" 'covers more or fewer items than before is a false statement, rated as in the severity list'
-check "reviewer prompt: no old rating of a false comment as Major (#470)" gone "$RV" 'a false statement in a document, prompt or comment'
-# decision lines cite their source (#471)
-check "AGENTS.md: a decision line cites its source, no who/date (#471)" says AGENTS.md 'A new or edited line in a `decisions/` page cites its source (issue number or comment URL) and states no who/date attribution; a decision made in chat is first written as an issue comment, and that comment is cited. Existing pages stay as they are.'
-check "reviewer prompt: added statements checked against code wherever worded" grep -qF 'wherever its wording came from' "$REPO/claude/agents/reviewer.md"
-# advisor rule (#440): before code, rule-based conditions, report line; analyst and reviewer keep theirs
-AR=$(sed -n '/^- `advisor`:/,/^- Each task/p' "$REPO/claude/agents/implementer.md" | tr '\n' ' ' | tr -s ' ')
-ar() { grep -qF -- "$1" <<<"$AR"; }
-check "implementer advisor: at most once per ask, before writing code" ar 'at most once per ask, before writing code'
-check "implementer advisor: (a) command lines or shell text" ar '(a) parses or classifies command lines or shell text'
-check "implementer advisor: (b) permission or security check, hook, gate" ar '(b) is a permission or security check, a hook or a gate'
-check "implementer advisor: (c) code deleting user data or rewriting git history" ar '(c) adds code that deletes user data or rewrites git history'
-check "implementer advisor: (d) brief or AGENTS.md asks" ar '(d) is one where the brief or the repo'"'"'s `AGENTS.md` says to consult it'
-check "implementer advisor: otherwise no call" ar 'otherwise do not call it'
-check "implementer advisor: a brief that asks wins, else no call in a fix round (#441)" ar 'A brief that says to consult it wins, in a fix round too; without that, do not call it in a fix round (a follow-up brief that fixes review findings or a failed check)'
-check "implementer advisor: written as a text message" ar 'Just before the call, write as a text message (the advisor reads the transcript):'
-check "implementer advisor: puts the decision and alternatives" ar 'the decision; 2-3 alternatives, including the most conservative one;'
-check "implementer advisor: puts the input writer and allow/deny cost" ar 'who writes the input, and what a wrong allow costs versus a wrong deny;'
-check "implementer advisor: uncovered inputs question" ar '"which inputs does this design not cover?"'
-check "implementer advisor: one-shape question" ar '"is there a design that accepts one shape and refuses the rest?"'
-check "implementer advisor: report line" ar '`advisor: <advice in a sentence>; followed | not followed because <reason>`'
-check "implementer advisor: unavailable" ar '`advisor: unavailable` and go on'
-check "conductor: brief names the advisor design question (#440)" grep -qF 'For a task that meets condition (a), (b) or (c) of `implementer.md`'"'"'s `advisor` rule, and is not a fix round that keeps the design, the brief names the design question the implementer must take to the `advisor` before coding.' "$REPO/claude/agents/conductor.md"
-for f in analyst reviewer; do
-  check "$f prompt: advisor rule unchanged (#440)" bash -c 'sed -n "/^- \`advisor\`:/,+1p" "$1" | tr "\n" " " | tr -s " " | grep -qF "call it at most once per ask, only before the final report and only when the task needed a judgment call; never for mechanical work (commit, push, run tests)."' _ "$REPO/claude/agents/$f.md"
-done
-# no hook refuses an untested push any more (#483): the prompt sentence is what is left
-check "implementer prompt: harness-verify run before a push (#483)" says claude/agents/implementer.md 'Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop hook and the reviewer reuse that pass for the same tree. If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit them, or `git stash -u`, run `harness-verify run`, push, then `git stash pop`.'
-check "implementer prompt: see each new test fail" grep -qF 'see each new test fail' "$REPO/claude/agents/implementer.md"
-check "implementer prompt: brief wording checked against code" grep -qF 'against the code or the decision log before writing it into a document' "$REPO/claude/agents/implementer.md"
 
 printf '{"model":"keep"}\n' > "$CLAUDE_DIR/settings.json"
 run_install

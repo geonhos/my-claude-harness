@@ -107,7 +107,7 @@ cd ~/workspace/my-claude-harness
   /plugin install harness-workers@my-claude-harness
   ```
 - 제거: `/plugin uninstall harness-workers@my-claude-harness`, `/plugin marketplace remove my-claude-harness`. `install.sh`는 mod 설정을 건드리지 않습니다.
-- Claude Code 2.1.332 이상이 필요합니다(이 버전의 API로 확인했습니다).
+- 필요한 Claude Code 최소 버전은 [mod README](mods/harness-workers/README.md)의 "최소 버전"에 있습니다.
 
 ## 주요 명령
 
