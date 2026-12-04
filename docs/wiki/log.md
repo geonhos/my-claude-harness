@@ -166,3 +166,6 @@
 - 2026-12-03 · implementer · #452 · how-to/work-folders: `lane rm` also refuses while installed links resolve into the folder
 - 2026-12-04 · implementer · #481 · troubleshooting/half-assertion-tests: the reviewer checks the mutant proof only for diffs touching the six paths
 - 2026-12-04 · implementer · #483 · decisions/0024 added, 0022 superseded; troubleshooting/serial-suite-loop and half-assertion-tests: the pre-push and `git-hooks/` references updated; no troubleshooting page deleted (none is about the removed code)
+- 2026-12-04 · implementer · #492 · inbox #387 triage: 4 new pages (green-merge-tree-not-green-merge, rule-copies-drift, suite-helpers-outlive-their-run, verify-run-needs-main-ref); 67 lessons, 34 merged, 29 dropped
+- 2026-12-04 · implementer · #492 · merged into doc-rewrite-moves-scope (shapes 5-8), half-assertion-tests (shapes 13-14, parallel mutants), live-gate-edit, transcript-forensics, headless-probes, base-worktree-during-suite, work-folders, bash-signals-job-control, global-gitignore-masks-ignore-gaps, in-place-edit-breaks-running-scripts; index header: fetch origin first
+- 2026-12-04 · implementer · #492 · no troubleshooting page deleted: none cites the code removed in #479-#483
