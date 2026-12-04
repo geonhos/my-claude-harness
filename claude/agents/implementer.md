@@ -49,7 +49,7 @@ you have full tool access.
 - Never loop over suites (serial is ~350 s). Need more than two? Run
   `./install.sh --test` once (parallel, ~70 s).
 - Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop
-  hook and the reviewer reuse that pass for the same tree, and CI runs the suite again on the PR.
+  hook and the reviewer reuse that pass for the same tree.
   If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit them,
   or `git stash -u`, run `harness-verify run`, push, then `git stash pop`. Stash
   changes you did not make; never discard them. If the Stop hook blocks, fix the cause in a new commit and stop again.

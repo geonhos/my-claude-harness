@@ -415,7 +415,7 @@ check "conductor: a review FAIL is fixed and re-reviewed without asking" grep -q
 # Prompt lines wrap, so the sentences are matched on the whitespace-joined file.
 joined() { tr '\n' ' ' < "$REPO/$1" | tr -s ' '; }
 says() { grep -qF -- "$2" <<<"$(joined "$1")"; }
-check "conductor: watches the PR checks, a failed suite goes to the implementer (#483)" says claude/agents/conductor.md '`gh pr checks <n> --watch` (CI); a failed `suite` check goes to the implementer like a verify failure'
+check "conductor: watches the PR checks, a failed check goes to the implementer, no CI means review only (#483)" says claude/agents/conductor.md '`gh pr checks <n> --watch`; a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the review alone decides.'
 C=claude/agents/conductor.md R=claude/skills/review/SKILL.md
 for f in "$C" "$R"; do
   check "$f: Minor and Style fixed once in the same PR (#441)" says "$f" 'send the reviewer'"'"'s Minor and `Style` items together, once, to the implementer (`--keep`)'
@@ -493,7 +493,8 @@ check "conductor: prompt and skill edits are big tasks" grep -qF 'an agent promp
 check "conductor: merges only on the user's word (#413)" grep -qF 'Merge only when the user told you to in this conversation' "$REPO/claude/agents/conductor.md"
 check "conductor: merge is --squash, never --admin or -d" grep -qF '`gh pr merge <n> --squash`, never `--admin`, never `-d`' "$REPO/claude/agents/conductor.md"
 check "conductor: no merge after a FAIL or without a needed review (#459)" grep -qF 'Never merge a PR whose last review is FAIL, or that needs a review and has none' "$REPO/claude/agents/conductor.md"
-check "conductor: no merge before the suite check passes (#483)" grep -qF 'or whose `suite` check has not passed' "$REPO/claude/agents/conductor.md"
+check "conductor: no merge while a check fails or is pending (#483)" grep -qF 'or that has a failing or pending check' "$REPO/claude/agents/conductor.md"
+check "no protection claim next to suite; no suite name in machine-wide prompts (#483)" bash -c 'r="suite[^.]{0,60}(required|필수|protect)|(required|필수|protect)[^.]{0,60}suite"; t=$(cat "$1" "$2" "$3") && p=$(cat "$4"/agents/*.md "$4"/skills/*/SKILL.md) && ! tr "\n#" "  " <<<"$t" | grep -qiE "$r" && ! grep -qF "\`suite\`" <<<"$p"' _ "$REPO/AGENTS.md" "$REPO/README.md" "$REPO/.github/workflows/ci.yml" "$REPO/claude"
 check "conductor: harness ask Bash description form (#368)" grep -qF '`<agent> <Title-ko> (#issue)`' "$REPO/claude/agents/conductor.md"
 check "conductor: no-issue description leaves out (#issue)" grep -qF 'leaving out `(#issue)` when the task has no issue' "$REPO/claude/agents/conductor.md"
 check "conductor: harness wait gets the same description" grep -qF 'give `harness wait` the same description' "$REPO/claude/agents/conductor.md"
@@ -755,7 +756,7 @@ for f in analyst reviewer; do
   check "$f prompt: advisor rule unchanged (#440)" bash -c 'sed -n "/^- \`advisor\`:/,+1p" "$1" | tr "\n" " " | tr -s " " | grep -qF "call it at most once per ask, only before the final report and only when the task needed a judgment call; never for mechanical work (commit, push, run tests)."' _ "$REPO/claude/agents/$f.md"
 done
 # no hook refuses an untested push any more (#483): the prompt sentence is what is left
-check "implementer prompt: harness-verify run before a push, CI reruns the suite (#483)" says claude/agents/implementer.md 'Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop hook and the reviewer reuse that pass for the same tree, and CI runs the suite again on the PR. If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit them, or `git stash -u`, run `harness-verify run`, push, then `git stash pop`.'
+check "implementer prompt: harness-verify run before a push (#483)" says claude/agents/implementer.md 'Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop hook and the reviewer reuse that pass for the same tree. If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit them, or `git stash -u`, run `harness-verify run`, push, then `git stash pop`.'
 check "implementer prompt: see each new test fail" grep -qF 'see each new test fail' "$REPO/claude/agents/implementer.md"
 check "implementer prompt: brief wording checked against code" grep -qF 'against the code or the decision log before writing it into a document' "$REPO/claude/agents/implementer.md"
 
