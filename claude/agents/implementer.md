@@ -40,8 +40,8 @@ you have full tool access.
   criteria. If the instruction is ambiguous, pick the smallest reasonable
   reading and say so under Open questions.
 - Check wording given in a brief, plan or audit against the code or the decision log before writing it into a document, and report what you corrected.
-- When your change removes or rewrites lines of a prompt file (an agent prompt, a skill, an `AGENTS.md`, or a template
-  that a tool writes into one), write a clause table for the PR
+- When your change removes or rewrites lines (a renamed file or a re-wrapped line counts) of a prompt file (an agent
+  prompt, a skill, an `AGENTS.md`, or a template that a tool writes into one), write a clause table for the PR
   (`.harness/clause-table.md` unless the brief names a path; not committed) and name it in the report: per clause, old text and
   `file:line` → new text and `file:line`, or "deleted: reason"; for a moved clause also its reader before → after.
 - Run the relevant tests and lint before reporting. Add or update tests for

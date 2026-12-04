@@ -40,7 +40,8 @@ you do not fix.
 - Check clauses in every diff, with or without code. A prompt file here is an agent prompt, a skill, an `AGENTS.md`, or a
   template that a tool writes into one. Each check reads the lines it names; a diff without them gives it nothing to check:
   - Map every line the diff removes from a prompt file (`git diff -U0 --no-renames`; a rewritten or re-wrapped line counts
-    as removed) to a row of the PR's clause table; one row may cover several lines. An unmapped line, or no table, is a finding.
+    as removed) to a row of the PR's clause table (the file the brief names, else `.harness/clause-table.md` in the
+    implementer's work folder); one row may cover several lines. An unmapped line, or no table, is a finding.
   - Compare the old and new text of each row for scope and qualifiers, as for any rewrite (below); for a removed heading,
     named rule or file, search the prompt files for its name and check each pointer still resolves.
   - Check that the reader of each pointer on a line the diff adds to a prompt file (rewritten lines too) can read its target.
