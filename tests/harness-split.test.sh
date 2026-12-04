@@ -121,6 +121,8 @@ printf 'check "a | b" printf x | grep -q x\n' > "$M/lint6"
 printf 'check "a | grep" [ "$(printf x | grep x)" = '"'"'| grep'"'"' ]\n' > "$M/lint7"
 check "test lint bites: a pipe into grep after check is caught" not lint_tests "$M/lint6"
 check "test lint: | grep inside quotes is allowed" lint_tests "$M/lint7"
+printf 'check "x" test -n $(printf x | grep x)\n' > "$M/lint8"
+check "test lint bites: a pipe into grep in an unquoted substitution is caught" not lint_tests "$M/lint8"
 
 # in-place protection: overwrite bin/harness and every lib file while a run is in flight (a slow
 # jq stands in for a long ask); the run was read whole at start and must still finish normally
