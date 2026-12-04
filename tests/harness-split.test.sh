@@ -94,12 +94,14 @@ check "mutation: function before marker is caught" not eager_ok "$M/fnbefore"
 # test lint: `check LABEL [ a ] && <anything>` / `|| <anything>` runs the second command outside check (its
 # failure is not counted), and the `-q` form of not_grep passes a pattern slot to the wrong grep. Both are forbidden outside
 # a `bash -c '...'` string; lines marked lint-skip (this file's own patterns and plants) are exempt.
-# `check LABEL cmd | grep ...` pipes check itself (its count is lost): quotes and $(...) are blanked, then matched.
+# `check LABEL cmd | grep ...` pipes check itself (its count is lost): quoted strings are blanked, then matched; an
+# unquoted `$(…)` or backtick substitution holding `| grep` is flagged too (quote it).
+# Limits: only `| grep` is matched (not `| head`), only a `check` at line start (not `do check`, `; check`), no `\` lines.
 # lint_tests FILE... prints offending lines; fails if any.
 lint_tests() {
   OUT=$(grep -nE '^[[:space:]]*check .*\] (&&|\|\|) |not_grep -q' "$@" | grep -v 'bash -c' | grep -v 'lint-skip' | head -5)  # lint-skip
   OUT=$OUT$(grep -Hn '^[[:space:]]*check ' "$@" | grep -v 'lint-skip' \
-    | sed -E 's/\\.|'\''[^'\'']*'\''|"(\\.|[^"\\])*"//g; s/\$\([^()]*\)//g; s/\$\([^()]*\)//g' \
+    | sed -E 's/\\.|'\''[^'\'']*'\''|"(\\.|[^"\\])*"//g' \
     | grep -E ':[0-9]+:[[:space:]]*check .*[^|]\|[[:space:]]*grep' | head -5)
   [ -z "$OUT" ]
 }
@@ -118,7 +120,7 @@ check "test lint: ] && [ inside bash -c is allowed" lint_tests "$M/lint3"  # lin
 printf 'check "a | b" printf x | grep -q x\n' > "$M/lint6"
 printf 'check "a | grep" [ "$(printf x | grep x)" = '"'"'| grep'"'"' ]\n' > "$M/lint7"
 check "test lint bites: a pipe into grep after check is caught" not lint_tests "$M/lint6"
-check "test lint: | grep inside quotes or \$(...) is allowed" lint_tests "$M/lint7"
+check "test lint: | grep inside quotes is allowed" lint_tests "$M/lint7"
 
 # in-place protection: overwrite bin/harness and every lib file while a run is in flight (a slow
 # jq stands in for a long ask); the run was read whole at start and must still finish normally

@@ -1,9 +1,9 @@
 ---
 type: decision
 status: active
-updated: 2026-11-27
-sources: ["#276", bin/harness:settings_merge, lib/harness-headless.sh, claude/agents/conductor.md]
-verified_by: tests/harness.test.sh, tests/install.test.sh
+updated: 2026-12-04
+sources: ["#276", bin/harness:settings_merge, lib/harness-headless.sh, claude/agents/conductor.md, "#498"]
+verified_by: tests/harness.test.sh
 ---
 # 0018: the conductor compacts at 400000 tokens; `harness init` writes the key
 

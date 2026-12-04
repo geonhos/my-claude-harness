@@ -1,9 +1,9 @@
 ---
 type: decision
 status: active
-updated: 2026-12-03
-sources: ["#441", "#446", "#444", "#435", "127c1ab", "00e9ff7", "e654605"]
-verified_by: tests/install.test.sh
+updated: 2026-12-04
+sources: ["#441", "#446", "#444", "#435", "127c1ab", "00e9ff7", "e654605", "#498"]
+verified_by: human
 ---
 # 0023: Minors are fixed in the same PR; `needs-user`; another design after two same-class FAILs
 

@@ -1,9 +1,9 @@
 ---
 type: decision
 status: active
-updated: 2026-12-03
-sources: ["#384", "#383", "#398", "eec0ea6"]
-verified_by: tests/install.test.sh
+updated: 2026-12-04
+sources: ["#384", "#383", "#398", "eec0ea6", "#498"]
+verified_by: "tests/harness.test.sh (init labels: the three are created)"
 ---
 # 0020: three issue kinds: task, follow-up, lesson
 
@@ -24,7 +24,7 @@ Lesson triage:
 **Status.** Active. The prompts, skill, docs and code state this rule. The code landed in #398 (2026-11-30): `queue_learned` in `bin/harness` posts each evidence-backed Notes bullet (deduped; repeats become `recurred:` lines) as a comment on the `wiki inbox` issue. `AGENTS.md` ladder step 1, `docs/wiki/index.md:3` and `README.md` state the same.
 
 **Consequences.**
-- Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md`; `tests/install.test.sh` checks the `--label follow-up` wording.
+- Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md`; no test checks the `--label follow-up` wording (#498).
 - The `needs-decision` label (0017: nothing reads it) is to be deleted on GitHub by the user.
 - Existing `wiki` and unlabelled conductor-filed issues are relabelled or moved in a later migration, not by this page.
 - Undo: restore the previous wording from the commit that adds this page.
