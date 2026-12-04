@@ -8,7 +8,7 @@
 #   harness-verify format [file]          PostToolUse hook (reads hook JSON on stdin if no file)
 #   harness-verify stop                   Stop hook (reads hook JSON on stdin)
 #   harness-verify done ROLE              Stop hook, no checks: only the report gate
-#   harness-verify run [lint|test|all]    manual / reviewer: exit 0 pass, 1 fail; `all` records the pass (below)
+#   harness-verify run [lint|test|all]    manual / reviewer: exit 0 pass, 1 fail; `all` without --base records (below)
 #   harness-verify prepush [remote url]   git pre-push check (git-hooks/pre-push; ref lines on stdin): exit 1 for a tree with no pass record
 #   harness-verify pushguard              PreToolUse hook on Bash (implementer): deny `--no-verify` next to `push`
 #   harness-verify has-pass [REF]         read-only: exit 0 when REF's tree (default HEAD) has a pass record for the current cfg,
@@ -19,7 +19,7 @@
 # repo, or no config all exit 0 (with at most one stderr line). `prepush` also allows when jq is missing or
 # nothing is gated; once gated, anything it cannot read or resolve refuses the push.
 #
-# Pass records (#324): a full pass of `run all` or `stop` appends `<tree> <cfg> <epoch> <ask-id>` to
+# Pass records (#324): a passing `run all` without --base (#479) or `stop` appends `<tree> <cfg> <epoch> <ask-id>` to
 # <git-common-dir>/harness/verify.passes (one file per repo, shared by every worktree, never committed).
 # <tree> is `git write-tree` of the working tree through a temporary index (HEAD + `add -A`, .harness
 # excluded), so it is independent of HEAD and of the real index; <cfg> is the cksum of the resolved lint
@@ -442,8 +442,8 @@ cmd_run() {
     [ "$rc" -eq 0 ] || exit 1
   fi
   [ "$ran_any" -eq 1 ] || echo "harness-verify: nothing to run"
-  # a full pass is recorded (lint and test both ran; a partial run proves nothing about the pushed tree)
-  if [ "$what" = all ] && [ "$IS_GIT" = 1 ] && gate_configured; then record_pass; fi
+  # only `all` without --base records: --base picks the lint {files}, a partial run proves nothing
+  if [ "$explicit" = 0 ] && [ "$what" = all ] && [ "$IS_GIT" = 1 ] && gate_configured; then record_pass; fi
   exit 0
 }
 
