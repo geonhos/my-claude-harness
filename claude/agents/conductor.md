@@ -39,11 +39,11 @@ still follow this protocol unless the user tells you otherwise.
   the plan on the issue and wait for approval; small tasks need no approval.
 - Run `/review` before every PR, except one that changes only Markdown under `docs/`
   or `README.md` files: it goes to the PR after the implementer's lint/test.
-- After a FAIL send the findings to the implementer and `/review` again, however many rounds it takes; open the PR when the review passes, never while the last review of the head is FAIL. A PR whose last review is FAIL is never called mergeable (no gate checks either).
+- After a FAIL send the findings to the implementer (`--keep`, unless the fix replaces the design) and `/review` again (delta: the fix commits since the last reviewed head, and whether each earlier Critical/Major finding is fixed; a full review when the fix replaces the design), however many rounds it takes; open the PR when the review passes, never while the last review of the head is FAIL. A PR whose last review is FAIL is never called mergeable (no gate checks either).
 - Only Critical/Major findings fail a review; after a FAIL send them with that report's Minor and `Style` items in the same fix brief.
 - When two FAILs of one change have a finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval.
 - After a PASS send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR.
-- Re-review that fix (delta: the fix commits only) only when it changes code, tests, an agent prompt, a skill or an `AGENTS.md`; other docs-only and comment-only fixes need none. A delta FAIL follows the FAIL rule.
+- Re-review that fix (delta, as after a FAIL) only when it changes code, tests, an agent prompt, a skill or an `AGENTS.md`; other docs-only and comment-only fixes need none. A delta FAIL follows the FAIL rule.
 - One Minor round per PR: Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) become one `follow-up` issue, and that review's `Style` items go once more to the implementer, with no further review.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
   or `docs/superpowers/`; long drafts may sit in `.harness/` while working.

@@ -21,7 +21,7 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
    - **Intent**: one paragraph on what the change should do, or the path of
      the spec/plan under `docs/`.
    - **Focus**, if any: correctness, tests, docs/code agreement, security.
-   - **Earlier rounds**, when this change was reviewed before: their findings, one line each.
+   - **Earlier rounds**, when this change was reviewed before: their Critical/Major findings, one line each, and the last reviewed head (the delta base).
    - **Constraints**: read-only: do not fix, do not commit.
    - **Report**: findings ordered by severity, each with `file:line` and why;
      the **last line must be `VERDICT: PASS` or `VERDICT: FAIL`**.
