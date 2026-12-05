@@ -238,7 +238,7 @@ worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 
   - `HARNESS_LOG_KEEP`(기본 200개)
   - `HARNESS_LOG_DAYS`(14일)
   - `HARNESS_JSONL_MAX`(`progress.jsonl` 압축 기준, 바이트, 기본 1 MB)
-- 검증 명령은 명시적인 설정에서만 가져오고, 키마다 먼저 찾은 쪽이 이깁니다: `.harness/verify.local.json` > `.claude/harness.json`. 언어는 감지하지 않습니다. 없는 키(또는 `null`)는 그 단계를 건너뜁니다. lint와 test 키가 둘 다 없으면 건너뛰는 대신 결과가 `unconfigured`입니다. 이 저장소는 `{"test": "./install.sh --test"}`를 씁니다. `harness-verify detect`가 해석된 설정을 출력합니다.
+- 검증 명령은 명시적인 설정에서만 가져오고, 키마다 먼저 찾은 쪽이 이깁니다: `.harness/verify.local.json` > `.claude/harness.json`. 언어는 감지하지 않습니다. 없는 키(또는 `null`)는 그 단계를 건너뜁니다. lint와 test 키가 둘 다 없으면 건너뛰는 대신 결과가 `unconfigured`입니다. 이 저장소는 `{"test": "./install.sh --test", "lint": "command -v shellcheck >/dev/null 2>&1 || { echo 'lint: shellcheck not installed, skipped'; exit 0; }; shellcheck -s bash -S error bin/harness bin/harness-run bin/harness-verify bin/harness-view lib/*.sh claude/hooks/*.sh install.sh tests/*.sh tests/fake-claude/claude tests/fake-gh/gh"}`를 씁니다. 이 `lint`는 shellcheck의 error 수준만 검사합니다. shellcheck가 PATH에 없으면 `lint`는 안내 한 줄을 출력하고 exit 0으로 끝납니다. `harness-verify`는 이렇게 건너뛴 lint를 통과로 칩니다. 그래서 `--base` 없는 `run all`이나 Stop은 test까지 통과하면 pass 기록을 남깁니다. 트리와 설정이 같으면 그 기록은 shellcheck를 설치한 뒤에도 유효합니다. 목록에 적힌 파일의 이름을 바꾸면 값도 고쳐야 lint가 통과합니다. `harness-verify detect`가 해석된 설정을 출력합니다.
 
 ```json
 { "format": "prettier --write {files}", "lint": "eslint {files}", "test": "npm test",

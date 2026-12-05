@@ -69,14 +69,14 @@ conductor 세션의 PreToolUse 호출만 판정합니다.
 
 implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌립니다. 설정은 키마다 먼저 맞는 쪽(`.harness/verify.local.json` → `.claude/harness.json`)입니다. 감지는 없으며 null이거나 없는 키는 건너뜁니다(`maxAttempts` 기본 3).
 
-- `PostToolUse`(Edit/Write): 파일 포맷과 그 파일 lint. 실패하면 출력과 함께 block합니다(편집은 이미 끝난 뒤의 피드백).
+- `PostToolUse`(Edit/Write): `format` 명령을 돌립니다. `lint`에 `{files}`가 있을 때만 편집한 파일을 lint합니다. lint가 실패하면 출력과 함께 block합니다(편집은 이미 끝난 뒤의 피드백). format의 실패는 무시합니다.
 - `Stop`:
   - 리포트가 없으면 먼저 막아 쓰게 합니다(ask당 2번까지).
   - git 저장소가 아니거나 state id가 baseline과 같으면 건너뜁니다.
   - 작업 트리와 설정에 맞는 pass 기록이 이미 있으면 아래 분류보다 먼저 `pass`/`reused`로 끝냅니다. 이 기록은 `harness-verify run`이나 앞선 Stop이 남긴 것입니다. 이때 lint와 test 명령은 돌리지 않으며, `docs/`만 바꾼 ask도 기록이 있으면 같습니다.
   - 변경이 `docs/`나 `.harness/`뿐이면 건너뛰고, `docs/wiki`면 `wiki-lint`만 돕니다.
   - 위에 해당하지 않고 `lint`와 `test` 키가 둘 다 없으면 `unconfigured`로 기록합니다. 이때 stop은 허용합니다. `HARNESS_VERIFY_UNCONFIGURED`(기본 `warn`)는 Stop이 아니라 `harness ask`의 exit code를 정합니다.
-  - 그 밖에는 리포트를 `.pending`으로 숨기고 바뀐 파일에 lint, test를 돌립니다. 통과하면 리포트를 복원합니다. 실패하면 시도 횟수를 올려 끝 40줄과 함께 block합니다.
+  - 그 밖에는 리포트를 `.pending`으로 숨기고 lint, test를 돌립니다. 바뀐 파일 목록은 `{files}`가 있는 명령에만 넘깁니다. 그런 명령은 바뀐 파일이 없으면 돌리지 않습니다. 통과하면 리포트를 복원합니다. 실패하면 시도 횟수를 올려 끝 40줄과 함께 block합니다.
   - 상한에 닿으면 리포트를 복원하고 `result: fail`로 stop을 허용합니다.
 - pass 기록: `--base` 없는 `run all`이나 `stop`이 통과하면 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄이 남습니다. worktree는 이 파일 하나를 함께 쓰고, 이 파일은 커밋하지 않습니다.
 - reviewer는 먼저 `harness-verify has-pass <head sha>`를 실행하고, exit 0이면 suite를 돌리지 않습니다. exit 1이나 2이거나 리뷰 대상에 commit하지 않은 변경이 있으면 `harness-verify run all`을 실행합니다. 리포트에는 `reviewed: <전체 sha>` 줄을 적고, 마지막 줄에 `VERDICT: PASS|FAIL`을 적습니다.
