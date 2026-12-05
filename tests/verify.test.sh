@@ -750,5 +750,65 @@ check "has-pass runs nothing" [ "$(count)" = "$HP_N" ]
 NOGIT=$(mktemp -d); OUT=$(cd "$NOGIT" && /bin/bash "$VERIFY" has-pass 2>/dev/null); RC=$?; rm -rf "$NOGIT"
 check "has-pass: not a git repo -> 2" [ "$RC" -eq 2 ]
 
+# --- this repository's own lint step (.claude/harness.json, #464) --------------------
+# The expected file list is written here, not derived from the value under test. A stub shellcheck
+# covers options, files and exit status everywhere; the real one runs only where installed (not on CI).
+REPO_LINT=$(jq -r '.lint // empty' "$HERE/../.claude/harness.json")
+check "repo lint: .claude/harness.json has a lint value" [ -n "$REPO_LINT" ]
+LINT_FILES="bin/harness bin/harness-run bin/harness-verify bin/harness-view lib/a.sh claude/hooks/a.sh install.sh tests/a.sh tests/fake-claude/claude tests/fake-gh/gh"
+clean_sh() { printf '#!/bin/bash\necho ok\n' > "$R/$1"; }
+newrepo
+git -C "$R" branch -M main
+cfg "$(jq -n -c --arg l "$REPO_LINT" '{lint: $l}')"
+for f in $LINT_FILES; do mkdir -p "$(dirname "$R/$f")"; clean_sh "$f"; done
+# lintrun PATHVALUE -> `run lint` in $R under that PATH; sets OUT (stdout+stderr) and RC
+lintrun() { OUT=$(cd "$R" && PATH=$1 /bin/bash "$VERIFY" run lint 2>&1 </dev/null); RC=$?; }
+out_has() { printf '%s' "$OUT" | grep -qF -- "$1"; }
+
+STUB="$ROOT/sc-stub"; mkdir -p "$STUB"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "$SC_ARGS"\nexit "${SC_RC:-0}"\n' > "$STUB/shellcheck"
+chmod +x "$STUB/shellcheck"
+export SC_ARGS="$ROOT/sc-args" SC_RC=0
+lintrun "$STUB:$PATH"
+check "repo lint (stub): rc 0 when shellcheck passes" [ "$RC" -eq 0 ]
+check "repo lint (stub): error severity, bash dialect" [ "$(head -n 4 "$SC_ARGS" 2>/dev/null | tr '\n' ' ')" = "-s bash -S error " ]
+check "repo lint (stub): exactly the listed files" [ "$(tail -n +5 "$SC_ARGS" 2>/dev/null | sort)" = "$(printf '%s\n' $LINT_FILES | sort)" ]
+SC_RC=1
+lintrun "$STUB:$PATH"
+check "repo lint (stub): a failing shellcheck fails the step" [ "$RC" -ne 0 ]
+unset SC_ARGS SC_RC
+
+# The real binary off PATH: only jq and git are added to the system directories (without jq,
+# harness-verify exits 0 before any step)
+NOSC="$ROOT/no-sc"; mkdir -p "$NOSC"
+for t in jq git; do ln -s "$(command -v "$t")" "$NOSC/$t"; done
+check "repo lint (skip): the trimmed PATH has no shellcheck" not env PATH="$NOSC:/usr/bin:/bin" /bin/sh -c 'command -v shellcheck'
+lintrun "$NOSC:/usr/bin:/bin"
+check "repo lint (skip): rc 0 without shellcheck" [ "$RC" -eq 0 ]
+check "repo lint (skip): says it skipped" out_has "lint: shellcheck not installed, skipped"
+
+if command -v shellcheck >/dev/null 2>&1; then
+  lintrun "$PATH"
+  check "repo lint (real): clean files pass" [ "$RC" -eq 0 ]
+  for f in $LINT_FILES; do
+    printf '#!/bin/bash\n[[ -e *.txt ]] && echo ok\n' > "$R/$f"
+    lintrun "$PATH"
+    check "repo lint (real): an error in $f fails" [ "$RC" -ne 0 ]
+    check "repo lint (real): the error in $f is reported" out_has "In $f line 2"
+    clean_sh "$f"
+  done
+  printf '#!/bin/bash\nunused=1\n' > "$R/lib/a.sh"
+  quiet() { "$@" >/dev/null 2>&1; }
+  check "repo lint (real): the warning fixture does warn" not quiet shellcheck -s bash -S warning "$R/lib/a.sh"
+  lintrun "$PATH"
+  check "repo lint (real): a warning-only file passes" [ "$RC" -eq 0 ]
+  clean_sh lib/a.sh
+  rm "$R/bin/harness-view"
+  lintrun "$PATH"
+  check "repo lint (real): a missing listed file fails" [ "$RC" -ne 0 ]
+else
+  echo "skip: repo lint real-binary cases (shellcheck not installed)"
+fi
+
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]
