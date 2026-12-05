@@ -8,15 +8,25 @@ into `~/.claude` and `~/.local/bin`.
 
 <!-- harness:rules begin -->
 ## Working rules
-- Language and style: text for people (chat, issues, PR bodies, README.md) in Korean, 합니다체, following the `korean-writing` skill (`~/.claude/skills/korean-writing/SKILL.md`); machine-facing text (code, commits, PR titles in conventional-commit form, agent prompts, briefs, worker reports, wiki) in English. In a PR body, `## Summary`, `## Test plan` and `Fixes #N` stay English. No AI stock phrases or filler; plain sentences: fact, conclusion, evidence.
-- Every task the user asks for (chat request or user-filed issue) has a GitHub issue (no kind label; `Fixes #N`). Review Minor and Style items are fixed in the same PR (after a FAIL with the findings, after the PASS in one Minor round). A harness-found item that the PR cannot absorb becomes an issue labelled `follow-up`, at once: flake records, out-of-scope bugs, reminders, Minors left after that round, and items that wait for the user (a deferred decision, a needed user action). An issue a human must read or act on carries `needs-user`: a bug that blocks work, a needed user action, or a decision waiting for a date or event; a harness-found one keeps `follow-up` too, and a task issue may carry it while it waits for the user. A decision that blocks the work is asked, not filed. A lesson from a report's `## Notes` belongs in a comment on the one open `wiki inbox` issue, not in an issue of its own.
+- Language and style: text for people (chat, issues, PR bodies, README.md) in Korean, 합니다체, following the `korean-writing` skill (`~/.claude/skills/korean-writing/SKILL.md`); machine-facing text (code, commits, PR titles in conventional-commit form, agent prompts, briefs, worker reports, wiki) in English.
+- In a PR body, `## Summary`, `## Test plan` and `Fixes #N` stay English.
+- No AI stock phrases or filler; plain sentences: fact, conclusion, evidence.
+- Every task the user asks for (chat request or user-filed issue) has a GitHub issue (no kind label; `Fixes #N`).
+- Review Minor and Style items are fixed in the same PR (after a FAIL with the findings, after the PASS in one Minor round).
+- A harness-found item that the PR cannot absorb becomes an issue labelled `follow-up`, at once: flake records, out-of-scope bugs, reminders, Minors left after the Minor round, and items that wait for the user (a deferred decision, a needed user action).
+- An issue a human must read or act on carries `needs-user`: a bug that blocks work, a needed user action, or a decision waiting for a date or event; a harness-found one keeps `follow-up` too, and a task issue may carry it while it waits for the user. A decision that blocks the work is asked, not filed.
+- A lesson from a report's `## Notes` belongs in a comment on the one open `wiki inbox` issue, not in an issue of its own.
 - Branch `feat|fix|docs/<issue#>-<slug>`; conventional commits; PR body Summary / Test plan / `Fixes #N` (a PR that does not close its issue, a stage of staged work, writes `Refs #N`); squash merge; the user merges, or tells the conductor to.
+- A risky change is one whose mistake is costly or silent: code that decides permission or access (a gate, a hook, a permission rule, and the parsing of the commands or paths it decides on), code that decides whether work may go on (a verify or test gate), code that deletes user data or rewrites git history, and deploy or release steps. A repository's own rules may name more.
 <!-- harness:rules end -->
 
 ## Harness rules
 - No new mode or mechanism without removing one; a mechanism with no reader for two weeks is removed. Run `harness metrics` before proposing harness changes.
+- Prompts and skills (`claude/agents/`, `claude/skills/`, `AGENTS.md`) are this harness's behaviour: a change to them is a big task.
 - `bin/harness` sources `lib/` eagerly from an explicit list (wiki: `in-place-edit-breaks-running-scripts`).
 - Tests: `./install.sh --test` runs every suite in parallel (~70 s); all must pass before a push. Workers run only the affected suite(s) while iterating; an implementer runs `harness-verify run` before `git push`, and CI runs `./install.sh --test` as the `suite` check on every PR (decision 0024). Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
+- Base runs: a worktree at HEAD, then `git checkout <base> -- bin lib claude` in it.
+- `./install.sh --test` includes worktree-guard: a worktree registered under a temp directory while it runs fails it, from any checkout of the repository. Do not remove one you did not create; wait and rerun once (wiki: `base-worktree-during-suite`).
 - Shell: scripts must run on macOS default bash 3.2: no `declare -A`, `mapfile` or `${var^^}`; use awk for maps. BSD vs GNU `stat`/`date`: see the wiki troubleshooting pages.
 
 ## Wiki

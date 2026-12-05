@@ -227,6 +227,8 @@ harness: <링크> points into <작업 폴더>; run ./install.sh in <기본 폴�
 
 worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 돌리고, 완료는 `.harness/asks/<role>.exit.json`(프로세스 종료)입니다. 마감 시간에 실행을 죽이지 않고 exit 4로 돌려줍니다. 한 번의 실행 상한은 `headless_max_minutes`입니다. 기본값은 `harness _defaults`가 초 단위로 출력합니다. 이 키는 직접 만든 `.harness/config.json`에 두며, 파일이 없으면 기본값입니다. 키를 설정하면 implementer를 포함한 모든 역할에 적용됩니다. 환경 변수 `HARNESS_HL_MAX_S`(초)가 이 값을 덮어씁니다. `--keep`이 아니면 매번 새 세션입니다. 원본 스트림 `.harness/log/*.jsonl`은 gate가 conductor의 읽기를 막습니다.
 
+`harness ask`는 worker에게 주는 prompt 끝에 `Time budget: <n> min` 줄을 붙입니다. `<n>`은 실행 상한이며, 더 짧은 `--timeout`을 주면 그 값입니다. 분 단위로 올림하므로 60초 미만의 `--timeout`은 1분으로 표시됩니다.
+
 모든 역할(결정 0009, #166)의 러너는 `--permission-mode auto --permission-prompts none`으로 고정됩니다. 거부된 도구 호출은 `exit.json`의 `denied[]`에 남고, 리포트 없이 거부만 있으면 exit 2입니다. worker 세션(`HARNESS_ROLE=worker`)에서는 `harness ask`가 exit 1로 거부됩니다(중첩 위임 방지).
 
 ## 설정
