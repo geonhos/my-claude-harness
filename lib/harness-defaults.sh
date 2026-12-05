@@ -1,8 +1,7 @@
 # harness-defaults.sh — the one place for roles and default numbers (sourced by bin/harness
 # and bin/harness-verify). Definitions only: no side effects, no commands run at load time.
 # Sourced eagerly at the top of the script, never lazily (see docs/wiki: in-place edits).
-# Prose copies (usage text, conductor.md, implement/SKILL.md, config template) cannot source
-# this file; tests/harness.test.sh checks them against `harness _defaults`.
+# Prompts and skills quote no default number: `harness help` and the brief's time budget line print them.
 HARNESS_ROLES="analyst implementer reviewer"
 HARNESS_DEFAULT_TIMEOUT_MS=3600000           # ask --timeout default: analyst, reviewer = their headless cap below (60 min)
 HARNESS_IMPLEMENTER_TIMEOUT_MS=5400000       # same for the implementer = its cap (90 min); a background ask returns when the run ends
