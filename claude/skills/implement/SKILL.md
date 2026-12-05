@@ -21,20 +21,15 @@ change yourself (`harness ask` refuses to run in a worker session anyway).
      other attribution line), and whether to push.
      Say "do not commit" when unsure.
    - **Report**: files touched, how it verified, the commit hash.
-   - **Steps**: a `## Steps` numbered list, one line per step (the band shows `step/total`, the `/workers` pane the step list).
-   - **Korean**: `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not 합니다체).
+   - **Steps**: a `## Steps` numbered list, one line per step (the band shows `step/total`, the `/workers` pane the step list); the Korean title and step names are as conductor.md's Loop step 2 says.
 2. Work folder: `harness lane <issue#>` (once per issue; it prints the absolute folder path), then pass
    `-C <that path>` to every harness call below (`harness -C <path> ask implementer ...`, `wait`, `report`).
    The brief goes to `<path>/.harness/task-implementer.md`. Run independent tasks in parallel, one folder each.
-   Run it as conductor.md's Loop step 2 says (Bash `run_in_background: true` and `timeout: 7200000`, `description`: `<agent> <Title-ko> (#issue)`; the task notification wakes you):
+   Run it as conductor.md's Loop step 2 says:
 
    ```
    harness -C <path> ask implementer 'Read .harness/task-implementer.md and do it.'
    ```
-
-   The default wait is the implementer run cap (5400000 ms; analyst/reviewer 3600000). After a restart or compaction use `harness -C <path> wait implementer`, then `harness report implementer`. Use `--keep` only for a follow-up that needs its previous conversation.
 3. Handle the exit code as conductor.md's "Exit codes from `harness ask`"
    section says.
-4. Follow with `/review` before the PR, except when the PR changes only Markdown under `docs/` or `README.md` files:
-   open that PR after the implementer's lint/test pass.
-5. Relay the substance of the report, not the report verbatim.
+4. Relay the substance of the report, not the report verbatim.

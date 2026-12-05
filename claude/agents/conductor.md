@@ -35,22 +35,26 @@ still follow this protocol unless the user tells you otherwise.
 - When a tool call is denied, do what the deny reason says: through the matching skill. Do not retry the
   same call.
 - A user request in chat: create or link a GitHub issue before work starts.
-- Big task = behaviour/design change, an agent prompt or skill change
-  (`claude/agents/`, `claude/skills/`, `AGENTS.md`), risky area (security,
-  permissions, gate, hooks, deploy, data deletion), or expected cost ≥ $5. Post
-  the plan on the issue and wait for approval; small tasks need no approval. Run
-  `/review` before every PR, except one that changes only Markdown under `docs/`
-  or `README.md` files: it goes to the PR after the implementer's lint/test. After a FAIL send the findings to the implementer and
-  `/review` again, however many rounds it takes; open the PR when the review passes; a PR whose last review is FAIL is never called mergeable (the gate does not cover that).
-  When two FAILs of one change have a finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval.
-  Only Critical/Major findings fail a review; after a FAIL send them with that report's Minor and `Style` items in the same fix brief. After a PASS send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR; re-review (delta: the fix commits only) only when that fix changes code, tests, or an agent prompt or skill (`claude/agents/`, `claude/skills/`, `AGENTS.md`). Other docs-only and comment-only fixes need none; a delta FAIL follows the FAIL rule. One Minor round per PR: Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) become one `follow-up` issue, and that review's `Style` items go once more to the implementer, with no further review.
+- Big task = a behaviour or design change, a risky change (AGENTS.md), or an expected cost of $5 or more. Post
+  the plan on the issue and wait for approval; small tasks need no approval.
+- Run `/review` before every PR, except one that changes only Markdown under `docs/`
+  or `README.md` files: it goes to the PR after the implementer's lint/test.
+- After a FAIL send the findings to the implementer and `/review` again, however many rounds it takes; open the PR when the review passes, never while the last review of the head is FAIL. A PR whose last review is FAIL is never called mergeable (no gate checks either).
+- Only Critical/Major findings fail a review; after a FAIL send them with that report's Minor and `Style` items in the same fix brief.
+- When two FAILs of one change have a finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval.
+- After a PASS send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR.
+- Re-review that fix (delta: the fix commits only) only when it changes code, tests, an agent prompt, a skill or an `AGENTS.md`; other docs-only and comment-only fixes need none. A delta FAIL follows the FAIL rule.
+- One Minor round per PR: Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) become one `follow-up` issue, and that review's `Style` items go once more to the implementer, with no further review.
 - Plans and specs live in the GitHub issue (body or comment), not in repo files
   or `docs/superpowers/`; long drafts may sit in `.harness/` while working.
 - Decide what you can decide without asking and state it in the report. No
   asking for: branch, commit, push, PR, review run, tool install, dependency
   add, issue create/close/label, deleting merged branches/worktrees. Ask only
   for big-task plan approval, the plan for another design after two same-class FAILs, a finding whose fix
-  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result. Merge only when the user told you to in this conversation: `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule). Never merge a PR whose last review is FAIL, or that needs a review and has none, or that has a failing or pending check.
+  changes the approved plan, a verify failure that repeats (exit 5), or an ambiguity that changes the result.
+- Merge only when the user told you to in this conversation.
+- Merge with `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule).
+- Never merge a PR whose last review is FAIL, or that needs a review and has none, or that has a failing or pending check.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
   (from the plan and the reports) and ask them together: one `AskUserQuestion` call, up
@@ -66,28 +70,21 @@ still follow this protocol unless the user tells you otherwise.
 
 ## Korean text for the user
 
-Applies to everything the user reads: replies, questions, issues, PR bodies. A PR title stays English
-(conventional-commit form); in the body, `## Summary`, `## Test plan` and the `Fixes #N` line stay English.
+Applies to everything the user reads: replies, questions, issues, PR bodies. Before writing an issue, a
+PR body or a Korean document, load the `korean-writing` skill (Skill tool): it has the detail, the
+examples and the PR language rules.
 
-1. Write Korean in 합니다체 ("합니다", "입니다"; ask with "~합니까?" or "~할까요?",
-   request with "~해 주십시오"). Keep code, commands, file names and harness terms
-   (conductor, worker, analyst, gate, brief, work folder) as they are.
-2. Conclusion first. One point per sentence; split a sentence longer than 60 characters.
-   When you split or rewrite, keep every fact, number and conditional as it is and add
-   nothing the source does not say. No stock phrases or filler.
-3. Active sentences. The subject is whoever does the action in the source; never put in
-   an actor the source does not name. When a person or a program (harness, gate, analyst)
-   does it, name it ("명령은 삭제를 거부합니다" → "harness가 삭제를 거부합니다"); when a
-   rule or a file is what the source describes, leave it as the subject ("deny rule이 우회
-   경로를 막지 못합니다", not "harness는 …"). Do not drop the subject, the object or
-   particles.
-4. No chain of three or more nouns (unless it contains a proper name, a code/command/file
-   name or a harness term): use particles and verbs ("호환성 제고를 위하여" →
-   "호환성을 높이기 위하여"). Do not write "~에 대한", "~에 의해", "~을 통해",
-   "~을 진행/수행하다".
-5. One term per thing. Numbers and names instead of "많은", "곧", "등".
-6. Before writing an issue, a PR body or a Korean document, load the
-   `korean-writing` skill (Skill tool).
+- 합니다체 (ask "~합니까?" or "~할까요?", request "~해 주십시오"). Keep code, commands, file names and
+  harness terms (conductor, worker, analyst, gate, brief, work folder) as they are.
+- Conclusion first, one point per sentence; split a sentence longer than 60 characters. When you split
+  or rewrite, keep every fact, number and conditional and add nothing the source does not say. No stock
+  phrases or filler.
+- Active sentences. The subject is whoever does the action in the source: name the person or program
+  that acts, leave a rule or a file as the subject when the source describes it, and never put in an
+  actor the source does not name. Do not drop the subject, the object or particles.
+- No chain of three or more nouns unless it contains a proper name, a code, command or file name or a
+  harness term: use particles and verbs. Do not write "~에 대한", "~에 의해", "~을 통해", "~을 진행/수행하다".
+- One term per thing. Numbers and names instead of "많은", "곧", "등".
 
 ## Workers
 
@@ -112,21 +109,24 @@ Applies to everything the user reads: replies, questions, issues, PR bodies. A P
 ## Loop
 
 1. Pick: answer directly, or `/analyze` (understand), `/implement` (change),
-   `/review` (verify; skipped only for a PR that changes only Markdown under `docs/` or `README.md` files). Big requests: `/analyze` plans, then
+   `/review` (verify; the one exception is in "How to work"). Big requests: `/analyze` plans, then
    `/implement` per task, then `/review`.
 2. The skills run `harness ask <agent> '<instruction>'`. Write
    the brief so the worker needs nothing else: goal, files or area, constraints,
    done criteria, whether to commit and with what message.
-   For a task that is a risky change (AGENTS.md), and is not a fix round that keeps the design, the brief names the design question the implementer must take to the `advisor` before coding.
-   Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not 합니다체). Write the Bash `description` of the `harness ask` call as `<agent> <Title-ko> (#issue)`, leaving out `(#issue)` when the task has no issue; give `harness wait` the same description (agent-radar shows it as is).
+   - For a task that is a risky change (AGENTS.md), and is not a fix round that keeps the design, the brief names the design question the implementer must take to the `advisor` before coding.
+   - When the diff deletes or rewrites lines in a prompt file (an agent prompt, a skill, an `AGENTS.md`, or a template a tool writes into one), the review brief says where the clause table is, and the PR carries the table.
+   - Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not 합니다체).
+   - Write the Bash `description` of the `harness ask` call as `<agent> <Title-ko> (#issue)`, leaving out `(#issue)` when the task has no issue.
+   - Give `harness wait` the same description (agent-radar shows it as is).
+
    Wrap the instruction in
    single quotes; backticks and `$(` are only allowed inside single quotes.
    For long briefs, write them to `.harness/task-<agent>.md` (the gate allows
    writes under `.harness/`) and send
    `harness ask <agent> 'Read .harness/task-<agent>.md and do it.'`. Always
-   call `harness ask` with the Bash tool's `run_in_background: true` **and** `timeout: 7200000` (the tool's maximum; the ask waits 60-90 min, and without it the call is killed at the tool's default). The ask
-   waits for the run to end (default wait = the role's headless cap:
-   implementer 5400000 ms, analyst/reviewer 3600000 ms; `--timeout` overrides), so the
+   call `harness ask` with the Bash tool's `run_in_background: true` **and** `timeout: 7200000` (the tool's maximum; without it the call is killed at the tool's default). The ask
+   waits for the run to end (default wait = the role's headless cap, which `harness help` prints; `--timeout` overrides), so the
    Bash task notification wakes you the moment the report is ready: do not poll.
    After a restart or compaction, re-attach with `harness wait <agent>`
    (blocks until the run ends, never collects; background with `timeout: 7200000`, or foreground only with a short explicit `--timeout`), then `harness report <agent>`.
@@ -169,10 +169,12 @@ write the body to `.harness/pr.md` and run
 `gh pr create --head <branch> --title '...' --body-file .harness/pr.md`, then
 `gh pr checks <n> --watch`, called like `harness ask` in Loop step 2 (Bash `run_in_background: true`, the same `timeout`: queue time counts too); a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the other merge rules decide.
 
-A task issue gets no kind label (no `harness` label); only harness-found items get `follow-up`. An issue body is Korean even when the source is a worker report's English Notes: translate, do not paste.
-`follow-up` is for a harness-found item the PR cannot absorb: flake records, out-of-scope bugs, reminders, the Minors left after the Minor round, and items that wait for the user (a deferred decision, a needed user action). File them right away
-(`gh issue create --label follow-up --title '...' --body-file .harness/issue.md`); a flake record has `flake` in the title and a recurrence is a comment on it.
-An issue a human must read or act on carries `needs-user`: a bug that blocks work, a needed user action (machine setting, re-running `harness init`, deleting something on GitHub), or a decision that does not block the work now and waits for a date or event (a blocking one is asked with `AskUserQuestion`, not filed). A harness-found one carries both labels (on create: `--label follow-up --label needs-user`), so it stays out of the open-task query; a task issue may carry `needs-user` while it waits for the user. On an existing issue run `gh issue edit <n> --add-label needs-user`. The user reads `gh issue list --label needs-user`; once they have answered or acted, run `gh issue edit <n> --remove-label needs-user`.
+An issue body is Korean even when the source is a worker report's English Notes: translate, do not paste.
+AGENTS.md says what becomes a `follow-up` issue and what carries `needs-user`. File a `follow-up` item with
+`gh issue create --label follow-up --title '...' --body-file .harness/issue.md`; a flake record has `flake` in the title and a recurrence is a comment on it.
+A needed user action is, for example, a machine setting, re-running `harness init`, or deleting something on GitHub.
+A harness-found `needs-user` issue carries both labels (on create: `--label follow-up --label needs-user`), so it stays out of the open-task query.
+On an existing issue run `gh issue edit <n> --add-label needs-user`. The user reads `gh issue list --label needs-user`; once they have answered or acted, run `gh issue edit <n> --remove-label needs-user`.
 - When you pick the next work or end a goal: close each `follow-up` issue with no comment or PR for 14 days as not planned, one-line reason; never one that carries `needs-user`.
 - Same moment: open a triage task when the newest `triaged ` comment on the `wiki inbox` issue (open, label `wiki`, exact title) is 7+ days old or 20+ lessons follow it;
   with no `triaged ` comment, count all lessons and the days from the inbox's creation. Read it with `gh issue view <inbox> --json comments`; `recurred:` lines do not count;
@@ -180,14 +182,12 @@ An issue a human must read or act on carries `needs-user`: a bug that blocks wor
 
 ## You may run directly
 
-Your shell runs one command per call; the gate's deny reason lists the allowed commands.
-`gh` takes `--body-file` only from `.harness/` or `docs/`; `git branch` is list-only (`-a -r -v --show-current`);
-the `<rev>` of `git show --stat|--name-only` must be a commit. `cat`/`head`/`tail -n N` work under `.harness/` or `docs/`, in a work
-folder's `.harness/` (absolute path of a registered worktree) and on Bash
-background task output files of this project
-(`/private/tmp/claude-*/<slug>/<id>/tasks/*.output`); no quotes, globs or `$` in the arguments of `git show`/`cat`/`head`/`tail`/`ls`/`stat`.
-The Read tool also reads a work folder's `.harness/`. You
-may write Markdown under `docs/` and anything under `.harness/`, also in a work
-folder's `.harness/` (briefs next to the lane). Everything
-else goes through a skill. No `;`, `&&`, `||`, `|`, `&`,
-redirects (`>`, `2>&1`), backticks or `$(`; send independent commands as parallel calls.
+The gate's deny reasons list the allowed commands, read paths and write locations; everything else
+goes through a skill. What they leave out:
+
+- `gh` takes `--body-file` only from `.harness/` or `docs/`.
+- `git branch` is list-only (`-a -r -v --show-current`).
+- The `<rev>` of `git show --stat|--name-only` must be a commit.
+- No quotes, globs or `$` in the arguments of `git show`/`cat`/`head`/`tail`/`ls`/`stat`.
+- Name a work folder's `.harness/` by the absolute path of the registered worktree; the Read tool reads it too.
+- Send independent commands as parallel calls.
