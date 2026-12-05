@@ -35,7 +35,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [Green merge-tree is not a green merge](troubleshooting/green-merge-tree-not-green-merge.md): main's new grep test can fail a branch with no conflict; run suites on the merged tree; after main moves, push again for a new CI run (active, 2026-12-04)
 - [gh search index lag](troubleshooting/gh-search-index-lag.md): `gh issue list --label/--search` can miss an issue created seconds ago; use `gh issue view <n>` for a read after a write (active, 2026-11-30)
 - [wiki-lint dangling sources](troubleshooting/wiki-lint-dangling-sources.md): lint checks only non-empty `sources`; grep the slug before deleting a suite or page (active, 2026-11-26)
-- [No-edits brief skips report](troubleshooting/no-edits-brief-skips-report.md): say "no source edits (report still required)" or the worker may skip it (a Stop-hook report gate now blocks that twice per ask) (active, 2026-12-05)
+- [No-edits brief skips report](troubleshooting/no-edits-brief-skips-report.md): say "no source edits (report still required)" or the worker may skip it (a Stop-hook report gate now blocks that at most twice per ask, unless `[no-report]` opts out) (active, 2026-12-05)
 
 ## How-to
 - [Transcript forensics](how-to/transcript-forensics.md): real Stop-hook time, did /clear run, what a worker was given, denied calls, lane transcripts, advisor runs, --keep cost rows, known model noise (active, 2026-12-04)
