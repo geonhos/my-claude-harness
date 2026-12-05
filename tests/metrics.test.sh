@@ -255,5 +255,26 @@ run metrics --json
 J=$OUT
 check "exit 6: not abnormal, unconfigured counted (abnormal 1 of 3: only the exit 3 row)" [ "$(jv '.current.roles.implementer | "\(.abnormal)/\(.asks)/\(.unconfigured)"')" = "1/3/1" ]
 
+# --- golden: the metrics document the monitoring app reads (#517; paths in fixtures/app-fields.txt) ---
+# every role in both windows, headless rows, a --keep row, a previous-window row without runner and attempts.
+# `.wiki` depends on the checkout and is not part of the contract.
+msetup
+mkdir -p .harness
+cat > .harness/progress.jsonl <<'EOF'
+{"ts":"2026-09-10T10:00:00Z","agent":"analyst","exit":0,"dur_s":40}
+{"ts":"2026-09-11T10:00:00Z","agent":"implementer","exit":0,"dur_s":300,"runner":"headless","verify":"pass","cost_usd":1.5,"startup_s":3}
+{"ts":"2026-09-12T10:00:00Z","agent":"reviewer","exit":5,"dur_s":80,"runner":"headless","cost_usd":0.5,"startup_s":2}
+{"ts":"2026-10-02T10:00:00Z","agent":"analyst","exit":0,"dur_s":100,"runner":"headless","session":"s1","resume":false,"cost_usd":1.25,"startup_s":3}
+{"ts":"2026-10-03T10:00:00Z","agent":"analyst","exit":3,"dur_s":60,"runner":"headless","session":"s1","resume":true,"cost_usd":2.5,"startup_s":2}
+{"ts":"2026-10-04T10:00:00Z","agent":"implementer","exit":5,"dur_s":900,"runner":"headless","verify":"fail","verify_attempts":3,"cost_usd":4,"startup_s":4}
+{"ts":"2026-10-05T10:00:00Z","agent":"reviewer","exit":0,"dur_s":150,"runner":"headless","cost_usd":0.75,"startup_s":2}
+EOF
+export HARNESS_NOW=$NOW
+run metrics --json
+MGOLD="$HERE/fixtures/metrics-v1.json"
+printf '%s\n' "$OUT" | jq -S 'del(.wiki)' > "$WORK/mgold.out"
+if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/mgold.out" "$MGOLD"; fi
+check "golden: metrics --json equals tests/fixtures/metrics-v1.json" cmp -s "$WORK/mgold.out" "$MGOLD"
+
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

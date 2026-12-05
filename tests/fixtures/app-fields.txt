@@ -1,0 +1,83 @@
+# Paths the external monitoring app (a claude.ai artifact) reads from harness output (#517).
+# tests/mod.test.sh checks that each is present in the golden of its document; the suite named below
+# compares that golden with real output. Presence only: a null value passes, the conditions below are
+# what the app must expect, they are not asserted.
+#
+# Line: <doc> <path>. `[]` = any array element, `*` = any key of an object.
+# doc            golden (tests/fixtures/)   command or file                       compared in
+# status         status-v1.json             harness status --json (--all)         tests/dash.test.sh
+# status-recent  status-v1-recent.json      harness status --json --all --recent  tests/dash.test.sh
+# metrics        metrics-v1.json            harness metrics --json                tests/metrics.test.sh
+# exit           exit-v1.json               .harness/asks/<role>.exit.json        tests/headless-implementer.test.sh
+#
+# Not listed (not JSON), left to the existing headless and verify tests: `.harness/asks/<role>.run`
+# `max_s=`, and the report files `.harness/reports/<role>.md` and `<role>.md.pending`.
+
+# status. A worker object is absent when its role has no ask (`.current`) in that folder.
+# idle_s: null unless the worker is running and this ask's stream file exists.
+status folders[].workers[].idle_s
+# model: null without a stream of this ask, or when the stream names no model.
+status folders[].workers[].model
+# brief_title: null when the brief's first line is empty or "(untitled brief)".
+status folders[].workers[].brief_title
+# exit: null unless state is "exited"; cost_usd and result are null when exit.json lacks them.
+# cost_usd is the session total on a --keep run; result is claude's result subtype, not the report.
+status folders[].workers[].exit.cost_usd
+status folders[].workers[].exit.result
+
+# `recent` exists only with --recent (which needs --all); summary is null for a row without one.
+status-recent recent[].summary
+
+# exit.json: ask_id is always there. denied is absent when the runner could not parse the stream
+# (its fallback object has ask_id, rc, killed, stream_log only) and may be [].
+exit ask_id
+exit denied[].tool
+# input: a string, may be "". From the tool call: its first line, at most 120 characters; a denial
+# event without a tool call and without a matching result carries the denial message instead.
+exit denied[].input
+# reason: may be "".
+exit denied[].reason
+
+# metrics. `current` and `prev` have the same shape. The three roles are always there.
+# A rate or duration is null when the role (or total) has no asks (durations: no dur_s);
+# mean_verify_attempts is null when no row has verify_attempts.
+metrics window.days
+metrics current.total.asks
+metrics current.total.abnormal_rate
+metrics current.roles.analyst.asks
+metrics current.roles.analyst.abnormal_rate
+metrics current.roles.analyst.duration_median_s
+metrics current.roles.analyst.duration_p95_s
+metrics current.roles.implementer.asks
+metrics current.roles.implementer.abnormal_rate
+metrics current.roles.implementer.duration_median_s
+metrics current.roles.implementer.duration_p95_s
+metrics current.roles.implementer.verify_failure_rate
+metrics current.roles.implementer.mean_verify_attempts
+metrics current.roles.reviewer.asks
+metrics current.roles.reviewer.abnormal_rate
+metrics current.roles.reviewer.duration_median_s
+metrics current.roles.reviewer.duration_p95_s
+metrics current.roles.reviewer.fail_rate
+# by_runner keys are the literal strings "<role>/<runner>" ("<role>/null" for rows without a runner);
+# a key is absent when the role had no row in the window, so by_runner may be {}.
+# cost_usd_sum is over each run's own cost (not session totals), 0 when no row has a cost.
+metrics current.by_runner.*.cost_usd_sum
+metrics prev.total.asks
+metrics prev.total.abnormal_rate
+metrics prev.roles.analyst.asks
+metrics prev.roles.analyst.abnormal_rate
+metrics prev.roles.analyst.duration_median_s
+metrics prev.roles.analyst.duration_p95_s
+metrics prev.roles.implementer.asks
+metrics prev.roles.implementer.abnormal_rate
+metrics prev.roles.implementer.duration_median_s
+metrics prev.roles.implementer.duration_p95_s
+metrics prev.roles.implementer.verify_failure_rate
+metrics prev.roles.implementer.mean_verify_attempts
+metrics prev.roles.reviewer.asks
+metrics prev.roles.reviewer.abnormal_rate
+metrics prev.roles.reviewer.duration_median_s
+metrics prev.roles.reviewer.duration_p95_s
+metrics prev.roles.reviewer.fail_rate
+metrics prev.by_runner.*.cost_usd_sum

@@ -1,0 +1,260 @@
+{
+  "current": {
+    "by_runner": {
+      "analyst/headless": {
+        "abnormal": 1,
+        "abnormal_rate": 50,
+        "asks": 2,
+        "cost_usd_median": 1,
+        "cost_usd_sum": 2.5,
+        "duration_median_s": 80,
+        "duration_p95_s": 100,
+        "exit": {
+          "0": 1,
+          "3": 1
+        },
+        "exit5": 0,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "startup_s_median": 3,
+        "stopped": 0,
+        "unconfigured": 0
+      },
+      "implementer/headless": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "cost_usd_median": 4,
+        "cost_usd_sum": 4,
+        "duration_median_s": 900,
+        "duration_p95_s": 900,
+        "exit": {
+          "5": 1
+        },
+        "exit5": 1,
+        "lane_asks": 0,
+        "mean_verify_attempts": 3,
+        "startup_s_median": 4,
+        "stopped": 0,
+        "unconfigured": 0
+      },
+      "reviewer/headless": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "cost_usd_median": 0.75,
+        "cost_usd_sum": 0.75,
+        "duration_median_s": 150,
+        "duration_p95_s": 150,
+        "exit": {
+          "0": 1
+        },
+        "exit5": 0,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "startup_s_median": 2,
+        "stopped": 0,
+        "unconfigured": 0
+      }
+    },
+    "roles": {
+      "analyst": {
+        "abnormal": 1,
+        "abnormal_rate": 50,
+        "asks": 2,
+        "duration_median_s": 80,
+        "duration_p95_s": 100,
+        "exit": {
+          "0": 1,
+          "3": 1
+        },
+        "exit5": 0,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "stopped": 0,
+        "unconfigured": 0
+      },
+      "implementer": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "duration_median_s": 900,
+        "duration_p95_s": 900,
+        "exit": {
+          "5": 1
+        },
+        "exit5": 1,
+        "lane_asks": 0,
+        "mean_verify_attempts": 3,
+        "stopped": 0,
+        "unconfigured": 0,
+        "verify_failure_rate": 100
+      },
+      "reviewer": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "duration_median_s": 150,
+        "duration_p95_s": 150,
+        "exit": {
+          "0": 1
+        },
+        "exit5": 0,
+        "fail_rate": 0,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "stopped": 0,
+        "unconfigured": 0
+      }
+    },
+    "total": {
+      "abnormal": 1,
+      "abnormal_rate": 25,
+      "asks": 4,
+      "duration_median_s": 125,
+      "duration_p95_s": 900,
+      "exit": {
+        "0": 2,
+        "3": 1,
+        "5": 1
+      },
+      "exit5": 1,
+      "lane_asks": 0,
+      "mean_verify_attempts": 3,
+      "stopped": 0,
+      "unconfigured": 0
+    }
+  },
+  "prev": {
+    "by_runner": {
+      "analyst/null": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "cost_usd_median": null,
+        "cost_usd_sum": 0,
+        "duration_median_s": 40,
+        "duration_p95_s": 40,
+        "exit": {
+          "0": 1
+        },
+        "exit5": 0,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "startup_s_median": null,
+        "stopped": 0,
+        "unconfigured": 0
+      },
+      "implementer/headless": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "cost_usd_median": 1.5,
+        "cost_usd_sum": 1.5,
+        "duration_median_s": 300,
+        "duration_p95_s": 300,
+        "exit": {
+          "0": 1
+        },
+        "exit5": 0,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "startup_s_median": 3,
+        "stopped": 0,
+        "unconfigured": 0
+      },
+      "reviewer/headless": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "cost_usd_median": 0.5,
+        "cost_usd_sum": 0.5,
+        "duration_median_s": 80,
+        "duration_p95_s": 80,
+        "exit": {
+          "5": 1
+        },
+        "exit5": 1,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "startup_s_median": 2,
+        "stopped": 0,
+        "unconfigured": 0
+      }
+    },
+    "roles": {
+      "analyst": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "duration_median_s": 40,
+        "duration_p95_s": 40,
+        "exit": {
+          "0": 1
+        },
+        "exit5": 0,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "stopped": 0,
+        "unconfigured": 0
+      },
+      "implementer": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "duration_median_s": 300,
+        "duration_p95_s": 300,
+        "exit": {
+          "0": 1
+        },
+        "exit5": 0,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "stopped": 0,
+        "unconfigured": 0,
+        "verify_failure_rate": 0
+      },
+      "reviewer": {
+        "abnormal": 0,
+        "abnormal_rate": 0,
+        "asks": 1,
+        "duration_median_s": 80,
+        "duration_p95_s": 80,
+        "exit": {
+          "5": 1
+        },
+        "exit5": 1,
+        "fail_rate": 100,
+        "lane_asks": 0,
+        "mean_verify_attempts": null,
+        "stopped": 0,
+        "unconfigured": 0
+      }
+    },
+    "total": {
+      "abnormal": 0,
+      "abnormal_rate": 0,
+      "asks": 3,
+      "duration_median_s": 80,
+      "duration_p95_s": 300,
+      "exit": {
+        "0": 2,
+        "5": 1
+      },
+      "exit5": 1,
+      "lane_asks": 0,
+      "mean_verify_attempts": null,
+      "stopped": 0,
+      "unconfigured": 0
+    }
+  },
+  "previous": {
+    "end": "2026-10-01",
+    "start": "2026-09-03"
+  },
+  "window": {
+    "days": 28,
+    "end": "2026-10-29",
+    "start": "2026-10-01"
+  }
+}

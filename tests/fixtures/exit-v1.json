@@ -1,0 +1,24 @@
+{
+  "ask_id": "ASK",
+  "cost_usd": 0.0123,
+  "ctx": 60,
+  "denials": 1,
+  "denied": [
+    {
+      "input": "rm -rf /tmp/x",
+      "reason": "safetyCheck",
+      "tool": "Bash"
+    }
+  ],
+  "duration_ms": 1500,
+  "is_error": null,
+  "killed": null,
+  "num_turns": 3,
+  "perm": "auto",
+  "rc": 0,
+  "result": "success",
+  "session_id": "SESSION",
+  "stop_hook": true,
+  "stream_log": "STREAM_LOG",
+  "t_init": 0
+}

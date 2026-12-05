@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for the harness-workers mod (mods/harness-workers). Run: /bin/bash tests/mod.test.sh
-# jq checks of the manifests, a field-path check of the mod's parser against the golden, then
+# jq checks of the manifests, a field-path check of the mod's and the monitoring app's paths against the goldens, then
 # `claude plugin validate` and `claude plugin test` (unit and contract tests). The last two need the
 # real `claude` binary: the suite fails without it. No network, no model session; temp CLAUDE_CONFIG_DIR.
 set -u
@@ -10,6 +10,7 @@ MOD="$ROOT/mods/harness-workers"
 GOLDEN="$ROOT/tests/fixtures/status-v1.json"
 GOLDEN_RECENT="$ROOT/tests/fixtures/status-v1-recent.json" # the `--recent` document: the `recent[]` paths are checked against it
 FIELDS="$MOD/hooks/fields.txt"
+APP_FIELDS="$ROOT/tests/fixtures/app-fields.txt" # paths the external monitoring app reads (#517)
 OUT=""
 has() { printf '%s\n' "$OUT" | grep -qF -- "$1"; }
 
@@ -20,31 +21,50 @@ check "hooks.json names one module" jqt '.modules == ["./register.tsx"]' "$MOD/h
 check "hooks module exists" test -f "$MOD/hooks/register.tsx"
 check "marketplace lists the mod" jqt '.name == "my-claude-harness" and (.plugins | map(select(.name == "harness-workers" and .source == "./mods/harness-workers")) | length == 1)' "$ROOT/.claude-plugin/marketplace.json"
 
-# --- every field path the parser reads exists in the golden (always)
-# Paths look like `folders[].workers[].exit.rc`; `[]` is any element, and at least one element must have it.
-# A path starting `recent[]` is checked against the `--recent` golden, every other path against the plain one.
-check "field list is not empty" test "$(grep -c . "$FIELDS")" -gt 5
+# --- every field path a reader reads exists in the golden of its document (always)
+# Readers: the mod (hooks/fields.txt: status paths; a `recent[]` one is checked against the `--recent` golden) and
+# the monitoring app (fixtures/app-fields.txt: `<doc> <path>`, `#` comments). Paths look like
+# `folders[].workers[].exit.rc`: `[]` is any element, `*` any key of an object, and at least one must have the rest.
+# Key presence only: null passes. An unknown doc, a missing or empty golden or a line without a path is a miss.
+doc_golden() {
+  case "$1" in
+    status) echo "$GOLDEN" ;;
+    status-recent) echo "$GOLDEN_RECENT" ;;
+    metrics) echo "$ROOT/tests/fixtures/metrics-v1.json" ;;
+    exit) echo "$ROOT/tests/fixtures/exit-v1.json" ;;
+    *) return 1 ;;
+  esac
+}
+# has_path GOLDEN PATH
+has_path() {
+  [ -s "$1" ] && [ -n "$2" ] && jq -e --arg p "$2" '
+    def has_path($parts):
+      if ($parts | length) == 0 then true
+      else ($parts[0]) as $h
+        | if $h == "*" then
+            (type == "object" and ([.[]] | any(has_path($parts[1:]))))
+          elif ($h | endswith("[]")) then
+            ($h | .[0:-2]) as $k
+            | (type == "object" and has($k) and (.[$k] | type == "array") and (.[$k] | any(has_path($parts[1:]))))
+          else
+            (type == "object" and has($h) and (.[$h] | has_path($parts[1:])))
+          end
+      end;
+    has_path($p | split("."))' "$1" >/dev/null 2>&1
+}
+# both lists as `<doc> <path>` lines
+field_lines() {
+  awk 'NF { print (/^recent/ ? "status-recent" : "status"), $0 }' "$FIELDS"
+  awk '!/^[ \t]*(#|$)/' "$APP_FIELDS"
+}
+check "field list has more than 15 paths" test "$(grep -c . "$FIELDS")" -gt 15
+check "field list has the recent[] paths" test "$(grep -c '^recent' "$FIELDS")" -gt 5
+check "app field list is not empty" test "$(awk '!/^[ \t]*(#|$)/' "$APP_FIELDS" | grep -c .)" -gt 0
 missing=""
-while IFS= read -r path; do
-  [ -n "$path" ] || continue
-  gfile="$GOLDEN"
-  case "$path" in recent*) gfile="$GOLDEN_RECENT" ;; esac
-  if ! jq -e --arg p "$path" '
-        def has_path($parts):
-          if ($parts | length) == 0 then true
-          else ($parts[0]) as $h
-            | if ($h | endswith("[]")) then
-                ($h | .[0:-2]) as $k
-                | (type == "object" and has($k) and (.[$k] | type == "array") and (.[$k] | any(has_path($parts[1:]))))
-              else
-                (type == "object" and has($h) and (.[$h] | has_path($parts[1:])))
-              end
-          end;
-        has_path($p | split("."))' "$gfile" >/dev/null 2>&1; then
-    missing="$missing $path"
-  fi
-done < "$FIELDS"
-check "every field path exists in the golden (missing:${missing:- none})" test -z "$missing"
+while read -r doc path extra; do
+  { [ -z "$extra" ] && gfile=$(doc_golden "$doc") && has_path "$gfile" "$path"; } || missing="$missing $doc:$path"
+done < <(field_lines)
+check "every field path exists in its golden (missing:${missing:- none})" test -z "$missing"
 
 # --- the mod API needs Claude Code MIN_CLAUDE (the one place: the mod README must name it, ci.yml installs it)
 MIN_CLAUDE=2.1.332
@@ -67,7 +87,6 @@ claude_checks() {
   {
     printf 'export const golden: string = '; jq -Rs . "$GOLDEN"
     printf 'export const goldenRecent: string = '; jq -Rs . "$GOLDEN_RECENT"
-    printf 'export const fields: string[] = '; jq -Rsc 'split("\n") | map(select(. != ""))' "$FIELDS"
   } > "$tmp/harness-workers/tests/golden.ts"
 
   OUT=$(CLAUDE_CONFIG_DIR="$cfg" "$bin" plugin validate "$tmp/harness-workers" 2>&1); rc=$?
