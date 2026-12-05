@@ -1,34 +1,16 @@
 // Contract test: the mod's parser against the golden file that tests/dash.test.sh compares the
-// real `harness status --json` output with. If the harness changes a field the mod reads, one of
-// the two tests fails before the change is committed.
+// real `harness status --json` output with. If the harness changes a field the mod reads, that test
+// or the path check of hooks/fields.txt in tests/mod.test.sh fails before the change is committed.
 //
 // A test module cannot read files, so tests/mod.test.sh copies the mod to a temp dir and writes
-// ./golden.ts there from the two real files (tests/fixtures/status-v1.json, hooks/fields.txt).
+// ./golden.ts there from the two real files (tests/fixtures/status-v1.json, status-v1-recent.json).
 // Run this test through that suite, not by pointing `claude plugin test` at the repo folder.
 import { expect, test } from 'claude-code/testing'
 
 import { paneDetail, paneList, parseStatus, selectHistory, selectWorkers, summaryLine } from '../hooks/model'
-import { fields, golden, goldenRecent } from './golden'
+import { golden, goldenRecent } from './golden'
 
 if (golden === '' || goldenRecent === '') throw new Error('tests/golden.ts is the empty placeholder: run these tests through bash tests/mod.test.sh')
-
-test('every field path the mod reads exists in the golden', () => {
-  const has = (v: unknown, parts: string[]): boolean => {
-    if (parts.length === 0) return true
-    const [head = "", ...rest] = parts
-    const isArr = head.endsWith('[]')
-    const key = isArr ? head.slice(0, -2) : head
-    if (typeof v !== 'object' || v === null || !(key in v)) return false
-    const child = (v as Record<string, unknown>)[key]
-    if (!isArr) return has(child, rest)
-    return Array.isArray(child) && child.some(c => has(c, rest))
-  }
-  // `recent[]` paths live in the `--recent` golden, the others in the plain one
-  const missing = fields.filter(f => !has(JSON.parse(f.startsWith('recent') ? goldenRecent : golden), f.split('.')))
-  expect(missing).toEqual([])
-  expect(fields.length).toBeGreaterThan(15)
-  expect(fields.filter(f => f.startsWith('recent')).length).toBeGreaterThan(5)
-})
 
 test('the golden parses into the expected rows', () => {
   const s = parseStatus(golden)

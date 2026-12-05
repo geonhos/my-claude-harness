@@ -53,6 +53,14 @@ check "denied, no report: names tool and first line" grep -q 'Bash: rm -rf /tmp/
 check "denied, no report: only first line of the input" not_grep "second line" <(printf '%s' "$OUT")
 check "denied, no report: re-ask hint" grep -qF 'nothing to answer. Re-ask with a changed brief' <<<"$OUT"
 check "denied, no report: exit.json denied[]" jqt '.denied[0].tool == "Bash" and .denied[0].reason == "safetyCheck" and .denials == 1' .harness/asks/implementer.exit.json
+# golden: the exit.json the monitoring app reads (#517; paths in fixtures/app-fields.txt). A volatile field is
+# replaced only when its value has the expected type, so a dropped or nulled field still differs.
+XGOLD="$HERE/fixtures/exit-v1.json"
+jq -S 'def norm($k; $v): if (.[$k] | type) == ($v | type) then .[$k] = $v else . end;
+  norm("ask_id"; "ASK") | norm("session_id"; "SESSION") | norm("stream_log"; "STREAM_LOG") | norm("t_init"; 0)' \
+  .harness/asks/implementer.exit.json > "$WORK/xgold.out"
+if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/xgold.out" "$XGOLD"; fi
+check "golden: exit.json equals tests/fixtures/exit-v1.json" cmp -s "$WORK/xgold.out" "$XGOLD"
 check "denied, no report: progress exit 2" jqt '.exit == 2' <<<"$(lastprog)"
 check "next denied: last line (#460)" [ "$(printf '%s\n' "$OUT" | tail -n 1)" = "next: your call: re-ask implementer with a changed brief as the denial message above says, or ask the user to adjust the permissions." ]
 
