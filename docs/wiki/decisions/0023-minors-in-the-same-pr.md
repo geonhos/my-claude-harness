@@ -1,8 +1,8 @@
 ---
 type: decision
 status: active
-updated: 2026-12-04
-sources: ["#441", "#446", "#444", "#435", "127c1ab", "00e9ff7", "e654605", "#498"]
+updated: 2026-12-05
+sources: ["#441", "#446", "#444", "#435", "127c1ab", "00e9ff7", "e654605", "#498", "#461"]
 verified_by: human
 ---
 # 0023: Minors are fixed in the same PR; `needs-user`; another design after two same-class FAILs
@@ -42,7 +42,7 @@ Unchanged: the reviewer's verdict criteria, no PR after a FAIL, plan approval be
 **Consequences.**
 - Removed: the "one issue per review round" filing. Style and Minor share one path; Style items go alone only after a later passing review.
 - A Minor fix that touches code, tests, a prompt or a skill costs one more implementer call and one delta review.
-- Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/implementer.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md` and `README.md`. The review brief now lists the findings of earlier rounds, so the reviewer can name a repeated class.
+- Prompt text changed in `AGENTS.md` (and its template), `claude/agents/conductor.md`, `claude/agents/implementer.md`, `claude/agents/reviewer.md`, `claude/skills/review/SKILL.md` and `README.md`. The review brief lists the Critical/Major findings of earlier rounds (https://github.com/geonhos/my-claude-harness/issues/461), so the reviewer can name a repeated class.
 - The `needs-user` label was created on GitHub for this repository. The change adds no code that creates it elsewhere.
 - Undo: restore the previous wording from the commit that adds this page.
 
