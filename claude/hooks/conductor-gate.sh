@@ -88,14 +88,16 @@ GIT_DENY_LONG='output'                                            # writes files
 GIT_DENY_LONG="$GIT_DENY_LONG|delete|move|copy"                   # mutates branches
 GIT_DENY_LONG="$GIT_DENY_LONG|patch|unified|cc|binary|remerge-diff|dd|diff-merges|raw|check" # prints diff content
 
-# Initials of git short-flag groups that are denied (e.g. -D, -Df, -U3):
+# Letters of git short flags that are denied anywhere in a single-dash word (-D, -Df, -sp, -wpb, -sU5, -G., -o/x):
 #   o = --output (writes files)
 #   d D m M c C = branch delete / move / copy (mutates branches)
 #   p u U = patch / unified context (prints diff content)
 #   G S = git log pickaxe (probes file contents)
 GIT_DENY_SHORT='odDmMcCpuUGS'
 
-GIT_DENY="--($GIT_DENY_LONG)| -[$GIT_DENY_SHORT][A-Za-z0-9]* "
+# Short branch: ` -` + alnum letters + a denied letter + the rest of the word + a space. The leading
+# space keeps --oneline and --date= out; the [A-Za-z0-9]* prefix keeps a second dash out.
+GIT_DENY="--($GIT_DENY_LONG)| -[A-Za-z0-9]*[$GIT_DENY_SHORT][^ ]* "
 
 deny() {
   jq -n --arg r "$1" \
