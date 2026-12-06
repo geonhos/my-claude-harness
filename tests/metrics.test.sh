@@ -105,6 +105,21 @@ run metrics
 check "text: wiki pages line" grep -q '^wiki: pages active 2 · stale 1 · draft 1' <<<"$OUT"
 check "text: wiki index line" grep -q '^wiki: index 5 lines' <<<"$OUT"
 
+# a checkout path and a page name with spaces: each page is counted once (#513)
+msetup
+unset HARNESS_NOW
+SP="$WORK/my repo"
+mkdir -p "$SP/docs/wiki/sub dir"
+git -C "$SP" init -q
+printf -- '---\nstatus: active\n---\n# a\n' > "$SP/docs/wiki/sub dir/two words.md"
+printf -- '---\nstatus: stale\n---\n# b\n' > "$SP/docs/wiki/b.md"
+printf '# Wiki index\n' > "$SP/docs/wiki/index.md"
+cd "$SP" || exit 1
+run metrics --json
+J=$OUT
+check "wiki spaces: rc 0" [ "$RC" -eq 0 ]
+check "wiki spaces: pages counted by status, none as other" [ "$(jv '.wiki.pages|"\(.active)/\(.stale)/\(.draft)/\(.superseded)/\(.other)"')" = "1/1/0/0/0" ]
+
 # --- forced stops are not failures (#246) ---
 # fixture: close --force then the waiting ask's row 1-2 s later; unrelated failures stay abnormal
 msetup

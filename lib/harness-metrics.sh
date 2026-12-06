@@ -84,13 +84,13 @@ cmd_metrics() {
   fi
   top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$PWD
   if [ -d "$top/docs/wiki" ]; then
-    for f in $(find "$top/docs/wiki" -name '*.md' ! -name index.md ! -name log.md 2>/dev/null); do
+    while IFS= read -r -d '' f; do
       st=$(sed -n 's/^status: *//p' "$f" | head -n 1)
       case "$st" in
         active) act=$((act + 1)) ;; stale) stale=$((stale + 1)) ;;
         draft) draft=$((draft + 1)) ;; superseded) sup=$((sup + 1)) ;; *) oth=$((oth + 1)) ;;
       esac
-    done
+    done < <(find "$top/docs/wiki" -name '*.md' ! -name index.md ! -name log.md -print0 2>/dev/null)
     [ ! -f "$top/docs/wiki/index.md" ] || idxl=$(wc -l < "$top/docs/wiki/index.md" | tr -d ' ')
     [ ! -f "$top/docs/wiki/index.md" ] || inj=$(LC_ALL=C grep -F '(active,' "$top/docs/wiki/index.md" | wc -c | tr -d ' ')
     wiki=$(jq -n -c --argjson a "$act" --argjson s "$stale" --argjson d "$draft" --argjson u "$sup" --argjson o "$oth" \
