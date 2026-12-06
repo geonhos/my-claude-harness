@@ -63,6 +63,15 @@ if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/xgold.out" "$XGOLD"; fi
 check "golden: exit.json equals tests/fixtures/exit-v1.json" cmp -s "$WORK/xgold.out" "$XGOLD"
 check "denied, no report: progress exit 2" jqt '.exit == 2' <<<"$(lastprog)"
 check "next denied: last line (#460)" [ "$(printf '%s\n' "$OUT" | tail -n 1)" = "next: your call: re-ask implementer with a changed brief as the denial message above says, or ask the user to adjust the permissions." ]
+# is_error keeps false (#518): jq's // turned it into null; a missing field or a missing result stays null
+check "is_error: result false is kept as false" jqt '.is_error == false' .harness/asks/implementer.exit.json
+isetup; export FAKE_CLAUDE_MODE=error
+hrun ask implementer "q"
+check "is_error: result true is kept as true" jqt '.is_error == true' .harness/asks/implementer.exit.json
+isetup; export FAKE_CLAUDE_NO_IS_ERROR=1
+hrun ask implementer "q"
+check "is_error: field absent in the result gives null" jqt '.result == "success" and has("is_error") and .is_error == null' .harness/asks/implementer.exit.json
+unset FAKE_CLAUDE_NO_IS_ERROR
 
 isetup; export FAKE_CLAUDE_DENY=1
 hrun ask implementer "q"
