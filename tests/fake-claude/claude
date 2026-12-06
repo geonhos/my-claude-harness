@@ -10,6 +10,7 @@
 # $FAKE_PERM sets init permissionMode (default auto). hangpre sleeps before any output.
 #   success   init + tool_use + result success; writes the report via $FAKE_REPORT_CMD
 #   noreport  like success, no report      error  result is_error (rc 1)
+#   noresult  init + tool_use, no result event (rc 1)
 #   maxturns  error_max_turns (rc 1)       slow<N> sleeps N*0.1s, then success
 #   hang      sleeps until killed (TERM -> rc 143)   nostart  rc 127, no output
 #   junk      non-JSON and unknown event types mixed in, then success
@@ -90,6 +91,7 @@ case "$mode" in
   error) result error_during_execution true; exit 1 ;;
   maxturns) result error_max_turns true; exit 1 ;;
   noreport) result success false; exit 0 ;;
+  noresult) exit 1 ;;   # init + assistant events only: a run that ended before its result event (#518)
   *) [ -z "${FAKE_REPORT_CMD:-}" ] || /bin/bash -c "$FAKE_REPORT_CMD"
      result success false; exit 0 ;;
 esac

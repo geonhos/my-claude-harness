@@ -72,6 +72,11 @@ isetup; export FAKE_CLAUDE_NO_IS_ERROR=1
 hrun ask implementer "q"
 check "is_error: field absent in the result gives null" jqt '.result == "success" and has("is_error") and .is_error == null' .harness/asks/implementer.exit.json
 unset FAKE_CLAUDE_NO_IS_ERROR
+# no result event at all (killed or hung run): $r is null, so the `($r // {})` guard in bin/harness-run is what keeps
+# `has("is_error")` from erroring (jq 1.6 errors on has() of null, which would drop the whole exit.json to the fallback)
+isetup; export FAKE_CLAUDE_MODE=noresult
+hrun ask implementer "q"
+check "is_error: no result event gives null and exit.json is still full" jqt '.result == null and has("is_error") and .is_error == null and .denials == null and .session_id == "sess-1" and (.num_turns == null)' .harness/asks/implementer.exit.json
 
 isetup; export FAKE_CLAUDE_DENY=1
 hrun ask implementer "q"
