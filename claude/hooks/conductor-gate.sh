@@ -582,8 +582,10 @@ bash_ok() {
   out=$(printf '%s\n' "$cmd" | scan_command) || return 1
   seg=${out%%"$tab"*}
   raw=${out#*"$tab"}
-  seg=$(printf '%s' "$seg" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
-  raw=$(printf '%s' "$raw" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  # plain spaces only: [[:space:]] also removes CR, VT and FF, which the shell keeps in a file name
+  # (`cat .harness/a<CR>` opens a planted symlink `a<CR>`)
+  seg=$(printf '%s' "$seg" | sed 's/^ *//; s/ *$//')
+  raw=$(printf '%s' "$raw" | sed 's/^ *//; s/ *$//')
   [ -n "$seg" ] || return 1
   # plain shell text only (character allowlist); in a git show segment ~N rev
   # suffixes are exempt here (commit_rev_ok validates them strictly)

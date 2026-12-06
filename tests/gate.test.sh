@@ -832,6 +832,21 @@ expect deny  $C "cat task output id with dot"        "$(lb "cat $TD/a.b/tasks/x.
 expect deny  $C "cat task output no slug"    "$(lb "cat $TROOT/sess/tasks/abc.output")"
 expect deny  $C "cat task output deep"       "$(lb "cat $TD/x/sess/tasks/abc.output")"
 expect deny  $C "cat task output subdir"     "$(lb "cat $TASKS/d/abc.output")"
+# F2 (#443): the shell keeps CR, VT and FF in a file name; the trim must not remove them. Each
+# plain file `a` is what the old gate's trimmed command named; the planted symlink `a<CR>` is what the shell opens
+CR=$(printf '\r'); VT=$(printf '\v'); FF=$(printf '\f')
+mkdir -p "$LR/main/.harness" && echo ok > "$LR/main/.harness/ws.md"
+for n in a b c; do echo ok > "$LR/main/.harness/$n"; done
+ln -s ../bin/harness "$LR/main/.harness/a$CR"; ln -s ../bin/harness "$LR/main/.harness/b$VT"; ln -s ../bin/harness "$LR/main/.harness/c$FF"
+expect deny  $C "cat path with trailing CR over a planted symlink" "$(lb "cat .harness/a$CR")"
+expect deny  $C "cat path with trailing VT over a planted symlink" "$(lb "cat .harness/b$VT")"
+expect deny  $C "cat path with trailing FF over a planted symlink" "$(lb "cat .harness/c$FF")"
+expect deny  $C "cat path with trailing CR then space"             "$(lb "cat .harness/a$CR ")"
+expect deny  $C "leading CR before cat"                            "$(lb "${CR}cat .harness/a")"
+expect deny  $C "git log with trailing CR"                         "$(lb "git log -1$CR")"
+expect allow $C "cat with trailing spaces"                         "$(lb "cat .harness/ws.md  ")"
+expect allow $C "cat with leading spaces"                          "$(lb "  cat .harness/ws.md")"
+expect allow $C "cat with a tab between words"                     "$(lb "cat${TAB}.harness/ws.md")"
 expect allow $C "Read lane .harness"         "$(ltool Read "$(jq -n -c --arg p "$LR/lane/.harness/task.md" '{file_path:$p}')")"
 expect allow $C "Read lane .harness symlink dir" "$(ltool Read "$(jq -n -c --arg p "$LR/lanelink/task.md" '{file_path:$p}')")"
 expect deny  $C "Read lane raw stream"       "$(ltool Read "$(jq -n -c --arg p "$LR/lane/.harness/log/a.jsonl" '{file_path:$p}')")"
