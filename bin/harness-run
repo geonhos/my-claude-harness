@@ -173,7 +173,7 @@ jq -R -n -c --arg id "$id" --argjson rc "$rc" --arg killed "$killed" --arg raw "
           else . + [{tool: $d.tool, input: ($d.input // $d.msg), ids: [], reason: $d.reason, used: true}] end)
      | map({tool, input, reason})) as $den
   | {ask_id: $id, rc: $rc,
-     result: ($r.subtype // null), is_error: ($r.is_error // null),
+     result: ($r.subtype // null), is_error: (($r // {}) | if has("is_error") then .is_error else null end),
      num_turns: ($r.num_turns // null), cost_usd: ($r.total_cost_usd // null),
      duration_ms: ($r.duration_ms // null),
      session_id: ($init.session_id // $r.session_id // null),

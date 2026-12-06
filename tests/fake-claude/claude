@@ -6,9 +6,11 @@
 #   9 = 2 input-less events + 1 result; 10 = 2 events matched to 2 results by tool_use_id in reverse order.
 #   2 = Bash event + result {same Bash, Read(.env)}; 3 = Bash event only; 4 = result Read(.env) only.
 # $FAKE_CLAUDE_RESUME_MISSING=1: a --resume run fails like an unknown session (no init, rc 1).
+# $FAKE_CLAUDE_NO_IS_ERROR=1 drops is_error from the result event.
 # $FAKE_PERM sets init permissionMode (default auto). hangpre sleeps before any output.
 #   success   init + tool_use + result success; writes the report via $FAKE_REPORT_CMD
 #   noreport  like success, no report      error  result is_error (rc 1)
+#   noresult  init + tool_use, no result event (rc 1)
 #   maxturns  error_max_turns (rc 1)       slow<N> sleeps N*0.1s, then success
 #   hang      sleeps until killed (TERM -> rc 143)   nostart  rc 127, no output
 #   junk      non-JSON and unknown event types mixed in, then success
@@ -74,7 +76,9 @@ result() { # subtype is_error — FAKE_CLAUDE_DENY=1 adds one permission_denied 
        ev '{"type":"system","subtype":"permission_denied","tool_use_id":"t2","tool_name":"Bash","decision_reason":"reasonB","message":"m"}'
        ev '{"type":"system","subtype":"permission_denied","tool_use_id":"t1","tool_name":"Bash","decision_reason":"reasonA","message":"m"}' ;;
   esac
-  ev '{"type":"result","subtype":"'"$1"'","is_error":'"$2"',"num_turns":3,"duration_ms":1500,"total_cost_usd":0.0123,"session_id":"'"$sid"'","permission_denials":'"$den"'}'
+  local iserr='"is_error":'"$2"','
+  [ -z "${FAKE_CLAUDE_NO_IS_ERROR:-}" ] || iserr=''   # a result event without the field (#518)
+  ev '{"type":"result","subtype":"'"$1"'",'"$iserr"'"num_turns":3,"duration_ms":1500,"total_cost_usd":0.0123,"session_id":"'"$sid"'","permission_denials":'"$den"'}'
 }
 case "$mode" in
   hang) trap 'exit 143' TERM; while :; do sleep 0.1; done ;;
@@ -87,6 +91,7 @@ case "$mode" in
   error) result error_during_execution true; exit 1 ;;
   maxturns) result error_max_turns true; exit 1 ;;
   noreport) result success false; exit 0 ;;
+  noresult) exit 1 ;;   # init + assistant events only: a run that ended before its result event (#518)
   *) [ -z "${FAKE_REPORT_CMD:-}" ] || /bin/bash -c "$FAKE_REPORT_CMD"
      result success false; exit 0 ;;
 esac

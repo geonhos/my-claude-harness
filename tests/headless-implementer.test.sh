@@ -63,6 +63,20 @@ if [ -n "${GOLDEN_UPDATE:-}" ]; then cp "$WORK/xgold.out" "$XGOLD"; fi
 check "golden: exit.json equals tests/fixtures/exit-v1.json" cmp -s "$WORK/xgold.out" "$XGOLD"
 check "denied, no report: progress exit 2" jqt '.exit == 2' <<<"$(lastprog)"
 check "next denied: last line (#460)" [ "$(printf '%s\n' "$OUT" | tail -n 1)" = "next: your call: re-ask implementer with a changed brief as the denial message above says, or ask the user to adjust the permissions." ]
+# is_error keeps false (#518): jq's // turned it into null; a missing field or a missing result stays null
+check "is_error: result false is kept as false" jqt '.is_error == false' .harness/asks/implementer.exit.json
+isetup; export FAKE_CLAUDE_MODE=error
+hrun ask implementer "q"
+check "is_error: result true is kept as true" jqt '.is_error == true' .harness/asks/implementer.exit.json
+isetup; export FAKE_CLAUDE_NO_IS_ERROR=1
+hrun ask implementer "q"
+check "is_error: field absent in the result gives null" jqt '.result == "success" and has("is_error") and .is_error == null' .harness/asks/implementer.exit.json
+unset FAKE_CLAUDE_NO_IS_ERROR
+# no result event at all (killed or hung run): $r is null, so the `($r // {})` guard in bin/harness-run is what keeps
+# `has("is_error")` from erroring (jq 1.6 errors on has() of null, which would drop the whole exit.json to the fallback)
+isetup; export FAKE_CLAUDE_MODE=noresult
+hrun ask implementer "q"
+check "is_error: no result event gives null and exit.json is still full" jqt '.result == null and has("is_error") and .is_error == null and .denials == null and .session_id == "sess-1" and (.num_turns == null)' .harness/asks/implementer.exit.json
 
 isetup; export FAKE_CLAUDE_DENY=1
 hrun ask implementer "q"
