@@ -710,7 +710,22 @@ mkdir -p "$TD/other/notasks" && echo x > "$TD/other/notasks/y.output" && ln -sf 
 ln -sf /etc/hosts "$TASKS/lnk-hosts.output"
 mkdir -p "$LR/.claude/projects/p/s/subagents" && echo x > "$LR/.claude/projects/p/s/subagents/x.jsonl"
 ln -sf "$LR/.claude/projects/p/s/subagents/x.jsonl" "$TASKS/lnk-agent.output"
-ltool() { jq -n -c --arg t "$1" --argjson i "$2" --arg c "$LR/main" '{tool_name:$t, tool_input:$i, cwd:$c, session_id:"sess"}'; }
+# transcripts of this project's sessions (F1, #443): other = an earlier conductor session, the rest are not
+TR=$TROOT/transcripts
+mkdir -p "$TR"
+tline() { printf '{"type":"agent-setting","agentSetting":"%s","sessionId":"%s"}\n' "$1" "$2"; }
+{ echo '{"type":"last-prompt","sessionId":"other"}'; tline conductor other; } > "$TR/other.jsonl"
+{ echo '{"type":"last-prompt","sessionId":"ana"}'; tline analyst ana; } > "$TR/ana.jsonl"
+{ tline analyst late; tline conductor late; } > "$TR/late.jsonl"
+{ echo '{"type":"user","message":"x \"type\":\"agent-setting\"","sessionId":"esc"}'; tline analyst esc; } > "$TR/esc.jsonl"
+printf '%s\n' '{"type":"user","message":"{\"type\":\"agent-setting\",\"agentSetting\":\"conductor\",\"sessionId\":\"esc2\"}","sessionId":"esc2"}' > "$TR/esc2.jsonl"
+tline conductor someoneelse > "$TR/wrongid.jsonl"
+echo 'not json "type":"agent-setting"' > "$TR/junk.jsonl"
+for id in ana late esc esc2 wrongid junk nofile; do
+  mkdir -p "$TD/$id/tasks" && echo x > "$TD/$id/tasks/abc.output"
+done
+ln -sf "$TD/ana/tasks/abc.output" "$TASKS/lnk-worker.output"
+ltool() { jq -n -c --arg t "$1" --argjson i "$2" --arg c "$LR/main" --arg tp "$TR/sess.jsonl" '{tool_name:$t, tool_input:$i, cwd:$c, session_id:"sess", transcript_path:$tp}'; }
 lb() { ltool Bash "$(jq -n -c --arg c "$1" '{command:$c}')"; }
 lw() { ltool Write "$(jq -n -c --arg p "$1" '{file_path:$p, content:"x"}')"; }
 expect allow $C "ls -l any path"          "$(lb 'ls -l /etc')"
@@ -795,8 +810,20 @@ expect deny  $C "git show HEAD~1:src"        "$(lb 'git show HEAD~1:bin/harness'
 expect deny  $C "git show --stat HEAD~"      "$(lb 'git show --stat HEAD~x')"
 expect deny  $C "git show ~ at word start"   "$(lb 'git show --stat ~1')"
 expect deny  $C "git show glob"              "$(lb 'git show --stat HEAD*')"
-expect allow $C "cat another session of this project" "$(lb "cat $TD/other/tasks/abc.output")"
-expect allow $C "cat task output symlink to other session" "$(lb "cat $TASKS/lnk.output")"
+expect allow $C "cat earlier conductor session of this project" "$(lb "cat $TD/other/tasks/abc.output")"
+expect allow $C "cat task output symlink to earlier conductor session" "$(lb "cat $TASKS/lnk.output")"
+expect allow $C "cat task output of the current session, no transcript" "$(lb "cat $TASKS/abc.output")"
+expect deny  $C "cat task output of an analyst session"   "$(lb "cat $TD/ana/tasks/abc.output")"
+expect deny  $C "cat task output: later agent-setting says conductor" "$(lb "cat $TD/late/tasks/abc.output")"
+expect deny  $C "cat task output: agent-setting only escaped in a message" "$(lb "cat $TD/esc/tasks/abc.output")"
+expect deny  $C "cat task output: agent-setting inside a string" "$(lb "cat $TD/esc2/tasks/abc.output")"
+expect deny  $C "cat task output: transcript names another session" "$(lb "cat $TD/wrongid/tasks/abc.output")"
+expect deny  $C "cat task output: transcript is not json" "$(lb "cat $TD/junk/tasks/abc.output")"
+expect deny  $C "cat task output: no transcript file" "$(lb "cat $TD/nofile/tasks/abc.output")"
+expect deny  $C "cat task output symlink to a worker session" "$(lb "cat $TASKS/lnk-worker.output")"
+expect deny  $C "cat other session, payload has no transcript_path" "$(lb "cat $TD/other/tasks/abc.output" | jq -c 'del(.transcript_path)')"
+expect deny  $C "cat other session, relative transcript_path" "$(lb "cat $TD/other/tasks/abc.output" | jq -c '.transcript_path="transcripts/sess.jsonl"')"
+expect deny  $C "cat other session, transcript_path with .." "$(lb "cat $TD/other/tasks/abc.output" | jq -c --arg p "$TR/../transcripts/sess.jsonl" '.transcript_path=$p')"
 expect deny  $C "cat task symlink outside tasks dir" "$(lb "cat $TASKS/lnk-notasks.output")"
 expect deny  $C "cat task symlink to non-tasks dir"  "$(lb "cat $TASKS/lnk-notasksdir.output")"
 expect deny  $C "cat task symlink to /etc/hosts"     "$(lb "cat $TASKS/lnk-hosts.output")"

@@ -56,6 +56,8 @@ fi
 CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 [ -n "$CWD" ] || CWD=$PWD
 CWD=${CWD%/}
+SESSION_ID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)
+TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)
 
 # Fixed strings: never interpolate per-call data (keeps the prompt cache stable).
 MSG_WRITE="Conductor cannot edit source. Delegate with the /implement skill (implementer worker). Direct writes are allowed only under docs/**/*.md, .harness/, and the .harness/ of a registered work folder (git worktree)."
@@ -491,9 +493,10 @@ git_show_ok() {
 # task_output_ok PATH -> 0 for one of this project's Bash task output files:
 # /private/tmp/claude-<x>/<slug>/<id>/tasks/*.output (absolute, symlinks resolved);
 # <x> is non-empty and <slug> is this project's slug: CWD with every character outside
-# A-Za-z0-9 turned into '-' (Claude Code's project directory naming). <id> is any session
-# id, not only this session's: after a session switch Claude Code links carried tasks into
-# the new session dir and, after /clear, writes new ones under the old id (#335)
+# A-Za-z0-9 turned into '-' (Claude Code's project directory naming). <id> is this session's
+# or an earlier conductor session's (conductor_session_ok): after a session switch Claude Code
+# links carried tasks into the new session dir and, after /clear, writes new ones under the
+# old id (#335); a worker session's id in the same project is denied (#443)
 task_output_ok() {
   local full rest a b c d e slug
   case "$1" in /*) ;; *) return 1 ;; esac
@@ -510,8 +513,24 @@ RESTEOF
   [ -n "$b" ] && [ "$b" = "$slug" ] && [ -n "$c" ] && [ "$d" = tasks ] || return 1
   case "$c" in *[!A-Za-z0-9_-]*) return 1 ;; esac
   case "$e" in ''|*/*|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  case "$e" in *.output) return 0 ;; esac
-  return 1
+  case "$e" in *.output) ;; *) return 1 ;; esac
+  conductor_session_ok "$c"
+}
+
+# conductor_session_ok ID -> 0 when session ID is this session, or its transcript (next to this
+# session's transcript_path) opens as a conductor's: the first "agent-setting" line names the
+# conductor and carries ID. Anything else, missing transcript_path or file included, is 1.
+conductor_session_ok() {
+  local id=$1 tf line
+  [ -n "$id" ] || return 1
+  [ "$id" = "${SESSION_ID:-}" ] && return 0
+  case "${TRANSCRIPT:-}" in /*/*) ;; *) return 1 ;; esac
+  case "$TRANSCRIPT" in *..*) return 1 ;; esac
+  tf=${TRANSCRIPT%/*}/$id.jsonl
+  [ -f "$tf" ] || return 1
+  line=$(LC_ALL=C grep -m1 -F '"type":"agent-setting"' "$tf" 2>/dev/null) || return 1
+  printf '%s' "$line" | jq -e --arg id "$id" \
+    '.type == "agent-setting" and .agentSetting == "conductor" and .sessionId == $id' >/dev/null 2>&1
 }
 
 # cat_ls_segment_ok MASKED -> 0 when a cat / ls segment needs no quoting,
