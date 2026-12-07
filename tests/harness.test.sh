@@ -950,6 +950,9 @@ check "init labels: the three are created" [ "$(label_names)" = "follow-up needs
 check "init labels: one line names them" [ "$(label_lines)" = "created GitHub labels: follow-up, needs-user, wiki" ]
 check "init labels: each has a colour and a description" [ "$(awk -F'\t' 'length($2) == 6 && $2 !~ /[^0-9A-Fa-f]/ && $3 != ""' "$FAKE_GH_DIR/labels.tsv" | grep -c .)" = "$GHW" ]
 check "init labels: never --force" not_grep -e '--force' "$FAKE_GH_LOG"
+# the two descriptions are the `git` guidance plugin's setup text, so either creator gives the same label (decision 0026, #530)
+check "init labels: follow-up description matches the git plugin" grep -qxF "$(printf 'follow-up\tD93F0B\tFound while working on another change, left for a later change')" "$FAKE_GH_DIR/labels.tsv"
+check "init labels: needs-user description matches the git plugin" grep -qxF "$(printf 'needs-user\tD93F0B\tA person must read or act on this issue')" "$FAKE_GH_DIR/labels.tsv"
 cp "$FAKE_GH_DIR/labels.tsv" "$WORK/labels.1"; : > "$FAKE_GH_LOG"
 ghrun init
 check "init labels again: exit 0" [ "$RC" -eq 0 ]

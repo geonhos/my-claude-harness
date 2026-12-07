@@ -3,9 +3,11 @@ type: decision
 status: active
 updated: 2026-12-07
 sources: ["#525", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7467814903", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7468349623", claude/templates/agents-rules.md, claude/agents/conductor.md, tests/install.test.sh]
-verified_by: tests/install.test.sh (moved writing rules absent; pointer present in four prompts and the template; harness-terms line present in four prompts)
+verified_by: tests/install.test.sh (moved writing rules absent; pointer present in four prompts; harness-terms line present in four prompts)
 ---
 # 0025: writing guidance lives in a plugin outside the harness; the harness carries a generic pointer
+
+> Superseded in part by [0026](0026-rules-block-keeps-harness-rules.md) (#530): the rules block and the template no longer carry the language line (P2), and its test check is gone. The rest below stands.
 
 **Context.** The Korean writing rules (0015) sat in this repository: 17 lines in the conductor prompt, three lines in the rules block, the Style criteria in the reviewer prompt and the 90-line `korean-writing` skill. The harness is a process tool: the writing rules are managed separately, and the harness refers to them without naming them ([comment](https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7467814903), #525). Other repositories also held stale copies of the rules block (#525).
 

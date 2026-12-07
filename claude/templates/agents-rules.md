@@ -1,9 +1,4 @@
 ## Working rules
-- Language: machine-facing text (code, commits, PR titles in conventional-commit form, agent prompts, briefs, worker reports, wiki) is English; text for people (chat, issues, PR bodies, README.md) follows the writing guidance enabled for the repository, else the user's language.
-- Every task the user asks for (chat request or user-filed issue) has a GitHub issue (no kind label; `Fixes #N`).
 - Review Minor and Style items are fixed in the same PR (after a FAIL with the findings, after the PASS in one Minor round).
-- A harness-found item that the PR cannot absorb becomes an issue labelled `follow-up`, at once: flake records, out-of-scope bugs, reminders, Minors left after the Minor round, and items that wait for the user (a deferred decision, a needed user action).
-- An issue a human must read or act on carries `needs-user`: a bug that blocks work, a needed user action, or a decision waiting for a date or event; a harness-found one keeps `follow-up` too, and a task issue may carry it while it waits for the user. A decision that blocks the work is asked, not filed.
 - A lesson from a report's `## Notes` belongs in a comment on the one open `wiki inbox` issue, not in an issue of its own.
-- Branch `feat|fix|docs/<issue#>-<slug>`; conventional commits; PR body Summary / Test plan / `Fixes #N` (a PR that does not close its issue, a stage of staged work, writes `Refs #N`); squash merge; the user merges, or tells the conductor to.
 - A risky change is one whose mistake is costly or silent: code that decides permission or access (a gate, a hook, a permission rule, and the parsing of the commands or paths it decides on), code that decides whether work may go on (a verify or test gate), code that deletes user data or rewrites git history, and deploy or release steps. A repository's own rules may name more.
