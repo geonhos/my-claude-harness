@@ -688,6 +688,10 @@ for s in 'ONE command per call: harness (also harness -C <dir> ..., harness lane
   'date, date -u, date +FORMAT (read-only)' 'No ; & | redirects, backticks or $('; do
   expect_field $REASON "*$s*" "bash reason lists: $s" "$(bcmd 'npm test')"
 done
+# #443 F8: the reason states the gh file-flag limits for both groups, so a denied --attach or -T is explained
+expect_field $REASON "*--attach is denied on every subcommand*" "reason: gh issue comment --attach" "$(bcmd 'gh issue comment 5 --attach x')"
+expect_field $REASON "*-T/--template on create*"                "reason: gh issue create -T"        "$(bcmd 'gh issue create -T bug')"
+expect_field $REASON "*for both groups*"                        "reason: gh pr create --template"   "$(bcmd 'gh pr create --template x')"
 # every deny reason names the skill to use, not a raw `harness ask`
 expect_field $REASON "*/implement*" "skill named: write" "$(tool Write '{"file_path":"src/a.ts","content":"x"}')"
 expect_field $REASON "*/analyze*"   "skill named: read"  "$(tool Read '{"file_path":"src/a.ts"}')"
