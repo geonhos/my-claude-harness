@@ -56,13 +56,17 @@ fi
 CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 [ -n "$CWD" ] || CWD=$PWD
 CWD=${CWD%/}
+BYTE_CAP=8192   # longest command (bytes) and most cat/head/tail paths the gate resolves (#443)
+PATH_CAP=8
+CAP_HIT=0
 SESSION_ID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)
 TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)
 
 # Fixed strings: never interpolate per-call data (keeps the prompt cache stable).
 MSG_WRITE="Conductor cannot edit source. Delegate with the /implement skill (implementer worker). Direct writes are allowed only under docs/**/*.md, .harness/, and the .harness/ of a registered work folder (git worktree)."
 MSG_READ="Conductor does not read source. Delegate with the /analyze skill (analyst worker) and read its report. Direct reads are allowed only under .harness/, docs/, and *.md files."
-MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
+MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files of conductor sessions (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
+MSG_CAP="Conductor Bash command is over the cap: at most 8192 bytes, and at most 8 paths for cat, head or tail. Split it into several calls; put long text in a file under .harness/ and pass --body-file."
 
 # --- Bash allow/deny lists ---------------------------------------------------
 # Each piece below is one alternative; they are joined with | into one regex.
@@ -494,9 +498,9 @@ git_show_ok() {
 # /private/tmp/claude-<x>/<slug>/<id>/tasks/*.output (absolute, symlinks resolved);
 # <x> is non-empty and <slug> is this project's slug: CWD with every character outside
 # A-Za-z0-9 turned into '-' (Claude Code's project directory naming). <id> is this session's
-# or an earlier conductor session's (conductor_session_ok): after a session switch Claude Code
-# links carried tasks into the new session dir and, after /clear, writes new ones under the
-# old id (#335); a worker session's id in the same project is denied (#443)
+# or a conductor's (conductor_session_ok): after a session switch Claude Code links carried
+# tasks into the new session dir and, after /clear, writes new ones under the root session's
+# id (#335); a worker session's id in the same project is denied (#443)
 task_output_ok() {
   local full rest a b c d e slug
   case "$1" in /*) ;; *) return 1 ;; esac
@@ -517,20 +521,39 @@ RESTEOF
   conductor_session_ok "$c"
 }
 
-# conductor_session_ok ID -> 0 when session ID is this session, or its transcript (next to this
-# session's transcript_path) opens as a conductor's: the first "agent-setting" line names the
-# conductor and carries ID. Anything else, missing transcript_path or file included, is 1.
+# conductor_session_ok ID -> 0 when session ID is this session, or a conductor session, or one
+# this session was derived from. Transcripts are read next to this session's transcript_path:
+#  - a conductor's transcript names it in its first "agent-setting" line (after a session switch
+#    Claude Code links carried tasks into the new session dir, #335);
+#  - each transcript opens with a "derived-from" line naming its predecessor, followed from this
+#    session back: after /clear Claude Code keeps writing task output under the root session,
+#    whose own transcript may be a worker's or gone (#335).
+# A worker session of the project is on neither path. A missing transcript_path or file, a line
+# that does not parse or name its own session, or a chain over 64 links is 1.
 conductor_session_ok() {
-  local id=$1 tf line
+  local id=$1 cur=${SESSION_ID:-} dir line n=0
   [ -n "$id" ] || return 1
-  [ "$id" = "${SESSION_ID:-}" ] && return 0
+  [ "$id" = "$cur" ] && return 0
   case "${TRANSCRIPT:-}" in /*/*) ;; *) return 1 ;; esac
   case "$TRANSCRIPT" in *..*) return 1 ;; esac
-  tf=${TRANSCRIPT%/*}/$id.jsonl
-  [ -f "$tf" ] || return 1
-  line=$(LC_ALL=C grep -m1 -F '"type":"agent-setting"' "$tf" 2>/dev/null) || return 1
-  printf '%s' "$line" | jq -e --arg id "$id" \
-    '.type == "agent-setting" and .agentSetting == "conductor" and .sessionId == $id' >/dev/null 2>&1
+  dir=${TRANSCRIPT%/*}
+  case "$id" in *[!A-Za-z0-9_-]*) return 1 ;; esac
+  if [ -f "$dir/$id.jsonl" ]; then
+    line=$(LC_ALL=C grep -m1 -F '"type":"agent-setting"' "$dir/$id.jsonl" 2>/dev/null) && \
+      printf '%s' "$line" | jq -e --arg id "$id" \
+        '.type == "agent-setting" and .agentSetting == "conductor" and .sessionId == $id' >/dev/null 2>&1 && return 0
+  fi
+  while [ "$n" -lt 64 ]; do
+    case "$cur" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+    [ -f "$dir/$cur.jsonl" ] || return 1
+    line=$(LC_ALL=C grep -m1 -F '"type":"derived-from"' "$dir/$cur.jsonl" 2>/dev/null) || return 1
+    cur=$(printf '%s' "$line" | jq -r --arg c "$cur" \
+      'if .type == "derived-from" and .sessionId == $c and (.sessions | length) == 1
+          and (.sessions[0].via | IN("clear", "compact", "resume")) then .sessions[0].id else empty end' 2>/dev/null)
+    [ "$cur" = "$id" ] && return 0
+    n=$((n + 1))
+  done
+  return 1
 }
 
 # cat_ls_segment_ok MASKED -> 0 when a cat / ls segment needs no quoting,
@@ -559,6 +582,7 @@ cat_ls_segment_ok() {
         shift 2
       fi
       [ $# -ge 1 ] || return 1
+      [ $# -le "$PATH_CAP" ] || { CAP_HIT=1; return 1; }
       for tok in "$@"; do
         case "$tok" in -*) return 1 ;; esac
         # symlink-resolved: .harness/ or docs/ here, a task output file, or a work folder's .harness/
@@ -638,7 +662,10 @@ case "$TOOL" in
     case "$CANON_PHYS" in .harness|.harness/*|docs|docs/*) ;; *) deny "$MSG_READ" ;; esac ;;
   Bash)
     BCMD=$(field command)
-    bash_ok "$BCMD" || deny "$MSG_BASH" ;;
+    # bytes, not characters: a hook past its timeout lets the call run (wiki live-gate-edit), so
+    # scan_command and canon never see an input they could take minutes over
+    [ "$(printf '%s' "$BCMD" | LC_ALL=C wc -c | tr -d ' ')" -le "$BYTE_CAP" ] || deny "$MSG_CAP"
+    bash_ok "$BCMD" || { [ "$CAP_HIT" -eq 1 ] && deny "$MSG_CAP"; deny "$MSG_BASH"; } ;;
 esac
 
 exit 0
