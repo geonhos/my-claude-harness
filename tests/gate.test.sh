@@ -710,8 +710,9 @@ mkdir -p "$TD/other/notasks" && echo x > "$TD/other/notasks/y.output" && ln -sf 
 ln -sf /etc/hosts "$TASKS/lnk-hosts.output"
 mkdir -p "$LR/.claude/projects/p/s/subagents" && echo x > "$LR/.claude/projects/p/s/subagents/x.jsonl"
 ln -sf "$LR/.claude/projects/p/s/subagents/x.jsonl" "$TASKS/lnk-agent.output"
-# transcripts of this project's sessions (F1, #443): each opens with a derived-from line naming
-# its predecessor. sess -> other (clear) -> root (compact) is this conductor's chain; ana is a worker
+# transcripts of this project's sessions (F1, #443): a session that continues another has a
+# derived-from line (line 4 or 9 in real ones; a fresh session has none) naming its predecessors.
+# sess -> other (clear) -> root (compact) is this conductor's chain; ana is a worker
 TR=$TROOT/transcripts
 mkdir -p "$TR"
 dline() { printf '{"type":"derived-from","v":1,"sessionId":"%s","sessions":[{"type":"claude_code_session","id":"%s","via":"%s"}]}\n' "$1" "$2" "$3"; }
@@ -724,7 +725,21 @@ dline zzz x3 clear > "$TR/s3.jsonl"                                         # na
 echo 'not json "type":"derived-from"' > "$TR/s4.jsonl"
 { dline s5 s6 clear; } > "$TR/s5.jsonl"; { dline s6 s5 clear; } > "$TR/s6.jsonl"   # a loop
 printf '%s\n' '{"type":"user","message":"{\"type\":\"derived-from\"}"}' "$(dline s7 x7 clear)" > "$TR/s7.jsonl"   # an escaped copy in a message never matches
-dline s8 'a/../b' clear > "$TR/s8.jsonl"                                    # predecessor id is not a plain id
+# the predecessor id is a path: it would reach s8b.jsonl, whose sessionId is that same string and
+# whose own predecessor is a plain id with output
+dline s8 '../transcripts/s8b' clear > "$TR/s8.jsonl"; dline '../transcripts/s8b' tgt8 clear > "$TR/s8b.jsonl"
+# the real shapes of a forked conductor: [clear:<prev>, fork:<src>] (Claude Code writes the clear entry first)
+fline() { printf '{"type":"derived-from","v":1,"sessionId":"%s","sessions":[{"type":"claude_code_session","id":"%s","via":"%s"},{"type":"claude_code_session","id":"%s","via":"%s"}]}\n' "$1" "$2" "$3" "$4" "$5"; }
+fline sf1 rootf clear ana fork > "$TR/sf1.jsonl"        # clear entry leads to a root with no transcript
+fline sf2 gone clear ana fork > "$TR/sf2.jsonl"         # clear entry leads nowhere; the worker is only a fork source
+fline sf3 ana fork rootf clear > "$TR/sf3.jsonl"        # fork entry first
+fline sf4 other clear ana fork > "$TR/sf4.jsonl"        # clear entry leads through a chain of conductor transcripts
+fline sf5 rootr resume ana launch > "$TR/sf5.jsonl"     # resume + launch
+fline sf6 ana fork ana subprocess > "$TR/sf6.jsonl"     # no entry to follow
+dline sf7 ana fork > "$TR/sf7.jsonl"                    # a fork alone
+dline sf8 ana subprocess > "$TR/sf8.jsonl"
+# a chain of 65 transcripts: k0 is this session, k<N> derived from k<N+1>; k65 has none
+n=0; while [ "$n" -le 64 ]; do dline "k$n" "k$((n + 1))" clear > "$TR/k$n.jsonl"; n=$((n + 1)); done
 # a conductor session outside the chain (a session switch), and transcripts that are not one
 tline() { printf '{"type":"agent-setting","agentSetting":"%s","sessionId":"%s"}\n' "$1" "$2"; }
 { echo '{"type":"last-prompt","sessionId":"cond2"}'; tline conductor cond2; } > "$TR/cond2.jsonl"
@@ -734,7 +749,7 @@ printf '%s\n' '{"type":"user","message":"{\"type\":\"agent-setting\",\"agentSett
 tline conductor someoneelse > "$TR/wrongid.jsonl"
 echo 'not json "type":"agent-setting"' > "$TR/junk.jsonl"
 for id in cond2 late esc esc2 wrongid junk; do mkdir -p "$TD/$id/tasks" && echo x > "$TD/$id/tasks/abc.output"; done
-for id in other root ana x1 x2a x2b x3 x7 loopend 'a.b' ; do
+for id in other root ana x1 x2a x2b x3 x7 loopend 'a.b' tgt8 rootf rootr k64 k65; do
   mkdir -p "$TD/$id/tasks" && echo x > "$TD/$id/tasks/abc.output"
 done
 mkdir -p "$TD/nofile/tasks" && echo x > "$TD/nofile/tasks/abc.output"
@@ -848,7 +863,20 @@ expect deny  $C "chain: line names another session" "$(ls_as s3 x3)"
 expect deny  $C "chain: transcript is not json"    "$(ls_as s4 other)"
 expect deny  $C "chain: a loop ends in a deny"     "$(ls_as s5 loopend)"
 expect allow $C "chain: an escaped copy in a message is skipped" "$(ls_as s7 x7)"
-expect deny  $C "chain: predecessor id with a slash" "$(ls_as s8 'a.b')"
+expect deny  $C "chain: predecessor id is a path"  "$(ls_as s8 tgt8)"
+expect allow $C "chain: forked, clear entry to a root without transcript" "$(ls_as sf1 rootf)"
+expect deny  $C "chain: forked, worker fork source, clear entry leads nowhere" "$(ls_as sf2 ana)"
+expect allow $C "chain: forked, fork entry listed first"  "$(ls_as sf3 rootf)"
+expect deny  $C "chain: forked, fork entry is never followed (1)" "$(ls_as sf3 ana)"
+expect allow $C "chain: forked, clear entry through the chain" "$(ls_as sf4 root)"
+expect deny  $C "chain: forked, fork source of a chain session" "$(ls_as sf4 ana)"
+expect allow $C "chain: resume and launch entries"     "$(ls_as sf5 rootr)"
+expect deny  $C "chain: resume and launch, launch not followed" "$(ls_as sf5 ana)"
+expect deny  $C "chain: fork and subprocess only"      "$(ls_as sf6 ana)"
+expect deny  $C "chain: a fork alone"                  "$(ls_as sf7 ana)"
+expect deny  $C "chain: a subprocess alone"            "$(ls_as sf8 ana)"
+expect allow $C "chain: 64 links"                      "$(ls_as k0 k64)"
+expect deny  $C "chain: 65 links"                      "$(ls_as k0 k65)"
 expect deny  $C "chain: no transcript file"        "$(ls_as nofile other)"
 expect allow $C "chain: no transcript file, own id" "$(ls_as nofile nofile)"
 expect deny  $C "cat other session, payload has no transcript_path" "$(lb "cat $TD/other/tasks/abc.output" | jq -c 'del(.transcript_path)')"

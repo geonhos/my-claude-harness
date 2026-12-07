@@ -525,9 +525,13 @@ RESTEOF
 # this session was derived from. Transcripts are read next to this session's transcript_path:
 #  - a conductor's transcript names it in its first "agent-setting" line (after a session switch
 #    Claude Code links carried tasks into the new session dir, #335);
-#  - each transcript opens with a "derived-from" line naming its predecessor, followed from this
-#    session back: after /clear Claude Code keeps writing task output under the root session,
-#    whose own transcript may be a worker's or gone (#335).
+#  - a transcript of a session that continues another has a "derived-from" line (a few lines
+#    down; a fresh session has none) listing its predecessors, each with a "via". The chain is
+#    followed from this session back through the one entry whose via is clear, compact or resume:
+#    after /clear Claude Code keeps writing task output under the root session, whose own
+#    transcript may be a worker's or gone (#335). Entries with another via (fork, subprocess,
+#    launch) are never followed, so a conductor forked from a worker does not reach its outputs;
+#    a line with none or two such entries ends the chain.
 # A worker session of the project is on neither path. A missing transcript_path or file, a line
 # that does not parse or name its own session, or a chain over 64 links is 1.
 conductor_session_ok() {
@@ -548,8 +552,10 @@ conductor_session_ok() {
     [ -f "$dir/$cur.jsonl" ] || return 1
     line=$(LC_ALL=C grep -m1 -F '"type":"derived-from"' "$dir/$cur.jsonl" 2>/dev/null) || return 1
     cur=$(printf '%s' "$line" | jq -r --arg c "$cur" \
-      'if .type == "derived-from" and .sessionId == $c and (.sessions | length) == 1
-          and (.sessions[0].via | IN("clear", "compact", "resume")) then .sessions[0].id else empty end' 2>/dev/null)
+      'if .type == "derived-from" and .sessionId == $c and (.sessions | type) == "array" then
+         [.sessions[] | select(.via | IN("clear", "compact", "resume"))]
+         | if length == 1 and (.[0].id | type) == "string" then .[0].id else empty end
+       else empty end' 2>/dev/null)
     [ "$cur" = "$id" ] && return 0
     n=$((n + 1))
   done
