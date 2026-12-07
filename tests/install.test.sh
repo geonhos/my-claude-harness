@@ -294,7 +294,7 @@ MOVED='합니다체|korean-writing|translationese|stock phrase|filler|noun chain
 check "harness prompt text carries no moved writing rules" not_grep -E "$MOVED" <(agents_block) "$REPO/claude/templates/agents-rules.md" "$REPO"/claude/agents/*.md "$REPO"/claude/skills/*/SKILL.md
 check "skill korean-writing is not in the harness" [ ! -e "$REPO/claude/skills/korean-writing" ]
 # git and language rules come from the guidance plugins (decision 0026): the rules block carries none of them (#530)
-PLUGIN_RULES='- Language:|- Branch `feat|carries `needs-user`|labelled `follow-up`'
+PLUGIN_RULES='- Language:|- Every task the user asks for|- Branch `feat|carries `needs-user`|labelled `follow-up`'
 check "rules block carries no plugin-covered rules" not_grep -E -- "$PLUGIN_RULES" <(agents_block) "$REPO/claude/templates/agents-rules.md"
 P1="Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language."
 for f in claude/agents/conductor.md claude/agents/analyst.md claude/agents/implementer.md claude/agents/reviewer.md; do
