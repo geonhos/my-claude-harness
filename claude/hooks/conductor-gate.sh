@@ -531,7 +531,7 @@ RESTEOF
 #    after /clear Claude Code keeps writing task output under the root session, whose own
 #    transcript may be a worker's or gone (#335). Entries with another via (fork, subprocess,
 #    launch) are never followed, so a conductor forked from a worker does not reach its outputs;
-#    a line with none or two such entries ends the chain.
+#    a line with none or more than one such entry ends the chain.
 # A worker session of the project is on neither path. A missing transcript_path or file, a line
 # that does not parse or name its own session, or a chain over 64 links is 1.
 conductor_session_ok() {

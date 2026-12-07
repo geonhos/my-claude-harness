@@ -738,6 +738,10 @@ fline sf5 rootr resume ana launch > "$TR/sf5.jsonl"     # resume + launch
 fline sf6 ana fork ana subprocess > "$TR/sf6.jsonl"     # no entry to follow
 dline sf7 ana fork > "$TR/sf7.jsonl"                    # a fork alone
 dline sf8 ana subprocess > "$TR/sf8.jsonl"
+# JSON shapes the type checks refuse: sessions is an object, the id is a number or null (jq would print 5 and null)
+printf '%s\n' '{"type":"derived-from","v":1,"sessionId":"t1","sessions":{"k":{"id":"rooto","via":"clear"}}}' > "$TR/t1.jsonl"
+printf '%s\n' '{"type":"derived-from","v":1,"sessionId":"t2","sessions":[{"id":5,"via":"clear"}]}' > "$TR/t2.jsonl"
+printf '%s\n' '{"type":"derived-from","v":1,"sessionId":"t3","sessions":[{"id":null,"via":"clear"}]}' > "$TR/t3.jsonl"
 # a chain of 65 transcripts: k0 is this session, k<N> derived from k<N+1>; k65 has none
 n=0; while [ "$n" -le 64 ]; do dline "k$n" "k$((n + 1))" clear > "$TR/k$n.jsonl"; n=$((n + 1)); done
 # a conductor session outside the chain (a session switch), and transcripts that are not one
@@ -749,7 +753,7 @@ printf '%s\n' '{"type":"user","message":"{\"type\":\"agent-setting\",\"agentSett
 tline conductor someoneelse > "$TR/wrongid.jsonl"
 echo 'not json "type":"agent-setting"' > "$TR/junk.jsonl"
 for id in cond2 late esc esc2 wrongid junk; do mkdir -p "$TD/$id/tasks" && echo x > "$TD/$id/tasks/abc.output"; done
-for id in other root ana x1 x2a x2b x3 x7 loopend 'a.b' tgt8 rootf rootr k64 k65; do
+for id in other root ana x1 x2a x2b x3 x7 loopend 'a.b' tgt8 rootf rootr rooto 5 null k64 k65; do
   mkdir -p "$TD/$id/tasks" && echo x > "$TD/$id/tasks/abc.output"
 done
 mkdir -p "$TD/nofile/tasks" && echo x > "$TD/nofile/tasks/abc.output"
@@ -875,6 +879,9 @@ expect deny  $C "chain: resume and launch, launch not followed" "$(ls_as sf5 ana
 expect deny  $C "chain: fork and subprocess only"      "$(ls_as sf6 ana)"
 expect deny  $C "chain: a fork alone"                  "$(ls_as sf7 ana)"
 expect deny  $C "chain: a subprocess alone"            "$(ls_as sf8 ana)"
+expect deny  $C "chain: sessions is an object"        "$(ls_as t1 rooto)"
+expect deny  $C "chain: predecessor id is a number"    "$(ls_as t2 5)"
+expect deny  $C "chain: predecessor id is null"        "$(ls_as t3 null)"
 expect allow $C "chain: 64 links"                      "$(ls_as k0 k64)"
 expect deny  $C "chain: 65 links"                      "$(ls_as k0 k65)"
 expect deny  $C "chain: no transcript file"        "$(ls_as nofile other)"
