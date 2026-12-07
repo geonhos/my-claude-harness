@@ -10,7 +10,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 
 ## Troubleshooting: workers and env
 - [AGENTS.md is ignored when a CLAUDE.md exists](troubleshooting/agents-md-ignored-when-claude-md-exists.md): no CLAUDE.md on purpose; CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md hides AGENTS.md unless it imports it; init warns (active, 2026-11-26)
-- [Live gate edit](troubleshooting/live-gate-edit.md): a syntax error denies everything, other gate failures fail open silently; bash -n + suite before each save; probes assert empty stderr; gh flags parse as pflag does (active, 2026-12-04)
+- [Live gate edit](troubleshooting/live-gate-edit.md): a syntax error denies everything, other gate failures fail open silently; bash -n + suite before each save; probes assert empty stderr; gh flags parse as pflag does (active, 2026-12-07)
 - [In-place edit breaks running scripts](troubleshooting/in-place-edit-breaks-running-scripts.md): bin/ is live; bodies are brace-wrapped, edit via new inode; lib/ is safe while sourced eagerly; the loader lint is textual (active, 2026-12-04)
 - [cd "$VAR" deny false hit](troubleshooting/cd-var-deny-rule-false-hit.md): after an unresolvable cd, Claude Code tests relative reads against ~/.ssh/** rules; use absolute paths or git -C (active, 2026-12-05)
 - [Mod host UI defaults](troubleshooting/mod-host-ui-defaults.md): AbovePrompt is asked once per plugin, ordering is an `AbovePromptList` job; pane `Text` wraps, so a one-row cut is `truncate` (active, 2026-11-30)

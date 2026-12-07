@@ -495,6 +495,30 @@ expect deny  $C "gh recover source"         "$(bcmd 'gh pr create --recover src/
 expect deny  $C "gh recover= source"        "$(bcmd 'gh issue create --recover=src/a.sh')"
 expect deny  $C "gh quoted recover"         "$(bcmd 'gh pr create "--recover" src/a.sh')"
 expect allow $C "gh recover .harness"       "$(bcmd 'gh pr create --head feat-fixture --recover .harness/r.json')"
+# #443 F8: --attach and pr/issue create -T/--template publish a local file; view/list --template is a Go output template
+expect deny  $C "gh pr create --attach"          "$(bcmd 'gh pr create --head b --title t --attach src/a.png')"
+expect deny  $C "gh pr create --attach="         "$(bcmd 'gh pr create --head b --title t --attach=src/a.png')"
+expect deny  $C "gh pr create quoted --attach"   "$(bcmd 'gh pr create --head b --title t "--attach" src/a.png')"
+expect deny  $C "gh pr comment --attach"         "$(bcmd 'gh pr comment 1 --body-file .harness/pr.md --attach src/a.png')"
+expect deny  $C "gh pr edit --attach"            "$(bcmd 'gh pr edit 1 --attach src/a.png')"
+expect deny  $C "gh issue create --attach"       "$(bcmd 'gh issue create --title t --attach src/a.png')"
+expect deny  $C "gh issue comment --attach="     "$(bcmd 'gh issue comment 1 --attach=src/a.png')"
+expect deny  $C "gh issue edit --attach"         "$(bcmd 'gh issue edit 1 --attach src/a.png')"
+expect deny  $C "gh -R pr create --attach"       "$(bcmd 'gh -R o/r pr create --attach src/a.png')"
+expect deny  $C "gh pr create -T"                "$(bcmd 'gh pr create --head b --title t -T src/a.md')"
+expect deny  $C "gh pr create -Tf"               "$(bcmd 'gh pr create --head b --title t -Tsrc/a.md')"
+expect deny  $C "gh pr create --template"        "$(bcmd 'gh pr create --head b --title t --template src/a.md')"
+expect deny  $C "gh pr create --template="       "$(bcmd 'gh pr create --head b --title t --template=src/a.md')"
+expect deny  $C "gh pr create -dT cluster"       "$(bcmd 'gh pr create --head b --title t -dT src/a.md')"
+expect deny  $C "gh pr create -dTf cluster"      "$(bcmd 'gh pr create --head b --title t -dTsrc/a.md')"
+expect deny  $C "gh pr create quoted --template" "$(bcmd 'gh pr create --head b --title t "--template" src/a.md')"
+expect deny  $C "gh pr create -T docs file"      "$(bcmd 'gh pr create --head b --title t -T docs/x.md')"
+expect deny  $C "gh issue create -T"             "$(bcmd 'gh issue create --title t -T bug')"
+expect deny  $C "gh issue create --template"     "$(bcmd 'gh issue create --title t --template bug')"
+expect allow $C "gh pr view --template"          "$(bcmd 'gh pr view 1 --json title --template x')"
+expect allow $C "gh pr list -t"                  "$(bcmd 'gh pr list --json title -t x')"
+expect allow $C "gh issue list --template"       "$(bcmd 'gh issue list --json title --template x')"
+expect allow $C "gh pr create draft, no -T"      "$(bcmd 'gh pr create -d --head b --title t --body-file .harness/pr.md')"
 
 
 # --- round 4: character allowlist for unquoted text -------------------------------
@@ -664,6 +688,10 @@ for s in 'ONE command per call: harness (also harness -C <dir> ..., harness lane
   'date, date -u, date +FORMAT (read-only)' 'No ; & | redirects, backticks or $('; do
   expect_field $REASON "*$s*" "bash reason lists: $s" "$(bcmd 'npm test')"
 done
+# #443 F8: the reason states the gh file-flag limits for both groups, so a denied --attach or -T is explained
+expect_field $REASON "*--attach is denied on every subcommand*" "reason: gh issue comment --attach" "$(bcmd 'gh issue comment 5 --attach x')"
+expect_field $REASON "*-T/--template on create*"                "reason: gh issue create -T"        "$(bcmd 'gh issue create -T bug')"
+expect_field $REASON "*for both groups*"                        "reason: gh pr create --template"   "$(bcmd 'gh pr create --template x')"
 # every deny reason names the skill to use, not a raw `harness ask`
 expect_field $REASON "*/implement*" "skill named: write" "$(tool Write '{"file_path":"src/a.ts","content":"x"}')"
 expect_field $REASON "*/analyze*"   "skill named: read"  "$(tool Read '{"file_path":"src/a.ts"}')"
