@@ -293,12 +293,13 @@ check "AGENTS.md rules block equals claude/templates/agents-rules.md" cmp -s <(a
 MOVED='합니다체|korean-writing|translationese|stock phrase|filler|noun chain|~에 대한|60 char'
 check "harness prompt text carries no moved writing rules" not_grep -E "$MOVED" <(agents_block) "$REPO/claude/templates/agents-rules.md" "$REPO"/claude/agents/*.md "$REPO"/claude/skills/*/SKILL.md
 check "skill korean-writing is not in the harness" [ ! -e "$REPO/claude/skills/korean-writing" ]
+# git and language rules come from the guidance plugins (decision 0026): the rules block carries none of them (#530)
+PLUGIN_RULES='- Language:|- Branch `feat|carries `needs-user`|labelled `follow-up`'
+check "rules block carries no plugin-covered rules" not_grep -E -- "$PLUGIN_RULES" <(agents_block) "$REPO/claude/templates/agents-rules.md"
 P1="Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language."
-P2="- Language: machine-facing text (code, commits, PR titles in conventional-commit form, agent prompts, briefs, worker reports, wiki) is English; text for people (chat, issues, PR bodies, README.md) follows the writing guidance enabled for the repository, else the user's language."
 for f in claude/agents/conductor.md claude/agents/analyst.md claude/agents/implementer.md claude/agents/reviewer.md; do
   check "writing-guidance pointer in $f" grep -qF -- "$P1" "$REPO/$f"
 done
-check "language line (P2) in the rules template" grep -qxF -- "$P2" "$REPO/claude/templates/agents-rules.md"
 # the harness owns its vocabulary rule; the plugin is generic (decision 0025)
 for f in claude/agents/conductor.md claude/agents/analyst.md claude/agents/implementer.md claude/agents/reviewer.md; do
   check "harness-terms line in $f" grep -qF -- "Keep harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) as they are" "$REPO/$f"

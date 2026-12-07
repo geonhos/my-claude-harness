@@ -156,7 +156,7 @@ write the body to `.harness/pr.md` and run
 `gh pr checks <n> --watch`, called like `harness ask` in Loop step 2 (Bash `run_in_background: true`, the same `timeout`: queue time counts too); a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the other merge rules decide.
 
 An issue body is in the user's language even when the source is a worker report's English Notes: translate, do not paste.
-AGENTS.md says what becomes a `follow-up` issue and what carries `needs-user`. File a `follow-up` item with
+File a harness-found item that the PR cannot absorb as a `follow-up` issue, at once. Such items are flake records, out-of-scope bugs, reminders, and Minors left after the Minor round. So are items that wait for the user (a deferred decision, a needed user action). `needs-user` marks an issue a human must read or act on. Create a `follow-up` issue with
 `gh issue create --label follow-up --title '...' --body-file .harness/issue.md`; a flake record has `flake` in the title and a recurrence is a comment on it.
 A needed user action is, for example, a machine setting, re-running `harness init`, or deleting something on GitHub.
 A harness-found `needs-user` issue carries both labels (on create: `--label follow-up --label needs-user`), so it stays out of the open-task query.

@@ -1,0 +1,34 @@
+---
+type: decision
+status: active
+updated: 2026-12-07
+sources: ["#530", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825", claude/templates/agents-rules.md, claude/agents/conductor.md, bin/harness, lib/harness-lane.sh, tests/install.test.sh]
+verified_by: tests/install.test.sh (rules block equals the template and carries no plugin-covered rules)
+---
+# 0026: the rules block keeps only harness rules; git and language rules come from the guidance plugins
+
+**Context.** The plugins `ko`, `en` and `git` of `geonhos/my-agent-guidance` cover five of the eight rules in the harness rules block (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)). Those five are the language rule, the issue per task, `follow-up`, `needs-user`, and branch, commit, PR and merge (#530). A repository with the plugins enabled therefore read the same rules twice (#530).
+
+**Decision.**
+- The rules block and the template keep three rules: the Minor round, the `wiki inbox` comment and the definition of a risky change (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
+- Git and language rules come from the guidance plugins; the language line (P2 of 0025) leaves the block (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
+- A repository without the plugins gets no replacement line, warning or check from the harness; `README.md` and `docs/reference.md` say what to install (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
+- The harness code keeps the branch form `feat|fix|docs/<issue#>-` (`lib/harness-lane.sh`) and creates the labels `follow-up` and `needs-user` (`bin/harness`, `HARNESS_LABELS`) (#530).
+- The `git` plugin uses the same branch form and label names. A change on either side needs the other side matched; the change to match is made in this repository (#530).
+- The conductor prompt states itself what becomes a `follow-up` issue and what `needs-user` marks, because it files both labels (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
+
+**Status.** Active. Supersedes the language-line part (P2) of 0025; the rest of 0025 stands (#530).
+
+**Consequences.**
+- A repository without the plugins has no git or language rules in its `AGENTS.md` (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
+- Agents other than Claude Code that read `AGENTS.md` lose these rules, because the plugins reach Claude Code only (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
+- The sentence "machine-facing text is English" now sits in the `en` skill, which loads on demand; the `en` hook lists the kinds of English text (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
+- The label descriptions in `HARNESS_LABELS` differ from the plugin's and are not aligned here. Neither side uses `--force`, so the first creator wins (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
+- No test spans both repositories, so a mismatch in the branch form or a label name shows up only in use (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
+- Another repository gets the short block at its next `harness init` (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
+- Rollback: restore the five lines in `claude/templates/agents-rules.md` and `AGENTS.md` from the squash commit's parent, with their test checks (#530).
+
+**Rejected options.**
+- One generic pointer line in the block: noise where the plugins are enabled (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
+- A warning from `harness init`, or a block that depends on the plugins: harness code would read plugin names, against 0025 (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
+- A `doctor` check: no `doctor` command exists, so it would be a new mechanism (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
