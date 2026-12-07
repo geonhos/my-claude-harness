@@ -3,7 +3,7 @@ type: decision
 status: active
 updated: 2026-12-07
 sources: ["#525", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7467814903", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7468349623", claude/templates/agents-rules.md, claude/agents/conductor.md, tests/install.test.sh]
-verified_by: tests/install.test.sh (moved writing rules absent; pointer present in four prompts and the template)
+verified_by: tests/install.test.sh (moved writing rules absent; pointer present in four prompts and the template; harness-terms line present in four prompts)
 ---
 # 0025: writing guidance lives in a plugin outside the harness; the harness carries a generic pointer
 
@@ -14,7 +14,7 @@ verified_by: tests/install.test.sh (moved writing rules absent; pointer present 
 - The conductor, analyst, implementer and reviewer prompts carry one pointer line (P1) that names no plugin or skill: load each listed writing-guidance skill whose description names the kind of text, else write plainly in the user's language. It covers writing and reviewing, so a reviewer loads the criteria before it reports Style (#525).
 - The rules block and the template carry one language line (P2): machine-facing text is English; text for people follows the writing guidance enabled for the repository, else the user's language (#525).
 - The harness keeps what its code or the review loop reads: `Title-ko` and `[ko: ]`, the Korean Bash `description` shown in `/workers`, the `## Style` section with `Style: <n> items`, `VERDICT:`, `reviewed:`, and English machine tokens. With no writing guidance listed, the reviewer writes no `## Style` section (#525).
-- The harness keeps its own vocabulary line, because the plugin is generic and must not know the harness: harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) stay untranslated in any language. It sits in the conductor prompt and in the analyst and implementer prompts, the two workers that write issues, PR bodies and READMEs (#525).
+- The harness keeps its own vocabulary line, because the plugin is generic and must not know the harness: harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) stay untranslated in any language. It sits in the prompt of every role whose output people read: conductor, analyst, implementer and reviewer (#525).
 - Deleted: `claude/skills/korean-writing/` (install.sh prunes the stale link, #354), the conductor's Korean section, the rules-block lines on PR headings and stock phrases, and the implementer's fallback that read the skill by path (#525).
 - No harness code reads the plugin. `tests/install.test.sh` pins both sides: no moved rule marker in the prompts, the template or the skills, and the pointer lines present (#525).
 
