@@ -174,4 +174,6 @@
 - 2026-12-05 · implementer · #498 · troubleshooting/half-assertion-tests, serial-suite-loop, no-edits-brief-skips-report: sentences made stale by the prompt changes and the report gate corrected; rule-copies-drift, base-worktree-during-suite, cd-var-deny-rule-false-hit, doc-rewrite-moves-scope: line refs; no page deleted
 - 2026-12-05 · implementer · #461 · decisions/0023-minors-in-the-same-pr: the review brief lists only the Critical/Major findings of earlier rounds; no page deleted
 - 2026-12-07 · implementer · #509 · troubleshooting/global-gitignore-masks-ignore-gaps: stale tests/harness.test.sh:507-518 citation replaced by test and comment names; no page deleted
+- 2026-12-07 · implementer · #525 · decisions/0025-writing-guidance-outside-the-harness: new; 0015 gets a superseded-in-part banner; how-to/release.md skill path replaced; no page deleted
+- 2026-12-07 · implementer · #525 · decisions/0025-writing-guidance-outside-the-harness: review round 1: harness-owned vocabulary line, attribution and count fixed, stock-phrase scope noted; no page deleted
 - 2026-12-07 · implementer · #443 · troubleshooting/live-gate-edit: stale conductor-gate.sh:347-404 and :398-400 citations replaced by function and case names; no page deleted

@@ -1,11 +1,13 @@
 ---
 type: decision
 status: active
-updated: 2026-11-20
+updated: 2026-12-07
 sources: [issue #169, issue #183, issue #201, https://github.com/geonhos/claude-code-setup/issues/169#issuecomment-7001880191]
 verified_by: human
 ---
 # 0015: Korean text for the user is written directly under six prompt rules
+
+> Superseded in part by [0025](0025-writing-guidance-outside-the-harness.md) (#525): the rules and the `korean-writing` skill no longer live in this repository or its conductor prompt; they live in a guidance plugin. The evidence and the other choices below stand.
 
 ## Context
 Korean output varied: long mixed sentences, translationese and passives, unstable terms,

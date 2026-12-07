@@ -72,7 +72,7 @@ check "install does not write agent conductor (other agent kept)" [ "$(jq -r .ag
 for a in analyst implementer reviewer conductor solo; do
   check "agent symlink $a" [ "$(readlink "$CLAUDE_DIR/agents/$a.md")" = "$REPO/claude/agents/$a.md" ]
 done
-for s in analyze implement review korean-writing; do
+for s in analyze implement review; do
   check "skill symlink $s" [ "$(readlink "$CLAUDE_DIR/skills/$s")" = "$REPO/claude/skills/$s" ]
   check "skill symlink $s resolves" [ -f "$CLAUDE_DIR/skills/$s/SKILL.md" ]
 done
@@ -182,7 +182,7 @@ printf 'live' > "$T12/liveother.md"
 CLAUDE_DIR="$T12/claude" BIN_DIR="$T12/bin" /bin/bash "$T12/old/install.sh" >"$T12/out0.txt" 2>&1
 rm -rf "$T12/old"
 ln -sfn "$T12/liveother.md" "$T12/claude/agents/solo.md"   # a live symlink that is not ours
-check "moved: premise: dangling links exist" [ "$(find "$T12/claude" "$T12/bin" -type l ! -exec test -e {} \; -print | wc -l | tr -d ' ')" -ge 12 ]
+check "moved: premise: dangling links exist" [ "$(find "$T12/claude" "$T12/bin" -type l ! -exec test -e {} \; -print | wc -l | tr -d ' ')" -ge 11 ]
 install_in "$T12"
 check "moved: rc 0" [ "$RC" -eq 0 ]
 check "moved: 0 dangling links" [ "$(find "$T12/claude" "$T12/bin" -type l ! -exec test -e {} \; -print | wc -l | tr -d ' ')" -eq 0 ]
@@ -275,9 +275,6 @@ check "write failure message" grep -q "failed to write" "$T11/out.txt"
 check "write failure no success banner" [ -z "$(grep '^installed:' "$T11/out.txt")" ]
 
 # --- skills: static checks -----------------------------------------------------------------
-KW="$REPO/claude/skills/korean-writing/SKILL.md"
-check "skill korean-writing name" [ "$(sed -n 's/^name: *//p' "$KW" | head -1)" = korean-writing ]
-check "skill korean-writing has description" grep -q '^description: ' "$KW"
 for s in analyze implement review; do
   SK="$REPO/claude/skills/$s/SKILL.md"
   check "skill $s exists" [ -f "$SK" ]
@@ -292,6 +289,20 @@ done
 agents_block() { awk '$0=="<!-- harness:rules end -->"{s=0} s{print} $0=="<!-- harness:rules begin -->"{s=1}' "$REPO/AGENTS.md"; }
 check "AGENTS.md has one rules begin and one end marker" bash -c '[ "$(grep -cxF "<!-- harness:rules begin -->" "$1")" = 1 ] && [ "$(grep -cxF "<!-- harness:rules end -->" "$1")" = 1 ]' _ "$REPO/AGENTS.md"
 check "AGENTS.md rules block equals claude/templates/agents-rules.md" cmp -s <(agents_block) "$REPO/claude/templates/agents-rules.md"
+# the writing rules live in the guidance plugin (decision 0025): the harness text carries a generic pointer and no moved rule (#525)
+MOVED='합니다체|korean-writing|translationese|stock phrase|filler|noun chain|~에 대한|60 char'
+check "harness prompt text carries no moved writing rules" not_grep -E "$MOVED" <(agents_block) "$REPO/claude/templates/agents-rules.md" "$REPO"/claude/agents/*.md "$REPO"/claude/skills/*/SKILL.md
+check "skill korean-writing is not in the harness" [ ! -e "$REPO/claude/skills/korean-writing" ]
+P1="Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language."
+P2="- Language: machine-facing text (code, commits, PR titles in conventional-commit form, agent prompts, briefs, worker reports, wiki) is English; text for people (chat, issues, PR bodies, README.md) follows the writing guidance enabled for the repository, else the user's language."
+for f in claude/agents/conductor.md claude/agents/analyst.md claude/agents/implementer.md claude/agents/reviewer.md; do
+  check "writing-guidance pointer in $f" grep -qF -- "$P1" "$REPO/$f"
+done
+check "language line (P2) in the rules template" grep -qxF -- "$P2" "$REPO/claude/templates/agents-rules.md"
+# the harness owns its vocabulary rule; the plugin is generic (decision 0025)
+for f in claude/agents/conductor.md claude/agents/analyst.md claude/agents/implementer.md claude/agents/reviewer.md; do
+  check "harness-terms line in $f" grep -qF -- "Keep harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) as they are" "$REPO/$f"
+done
 
 # --- SessionStart resume hook ----------------------------------------------------------------
 RESUME="$REPO/claude/hooks/conductor-resume.sh"

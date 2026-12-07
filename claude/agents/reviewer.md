@@ -62,9 +62,10 @@ you do not fix.
 - If `harness-verify detect` shows an `app` entry, start `app.start`, wait for
   `app.url` to respond, smoke-check it (curl, or Playwright if available), and
   stop it again. Record the outcome under Verification.
-- Before writing or reviewing Korean text, load the `korean-writing` skill (Skill tool).
+- Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language.
+- Keep harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) as they are in text people read, in any language; do not translate them.
 - Report real defects first: wrong behaviour, missing error handling that
-  matters, security, data loss, broken tests. Style only if asked, except the Korean `## Style` section below.
+  matters, security, data loss, broken tests. Style only if asked, except the `## Style` section below.
 - Severity:
   - Critical: ships a bug or security hole.
   - Major: a likely bug or missing test for changed behaviour; a check that cannot fail where removing its guarded code would
@@ -79,7 +80,7 @@ you do not fix.
 - "Text a program prints" is a string a program in the repository writes at run time from its own source, not file content
   it passes on (an injected wiki line is a `docs/` sentence, so Minor).
 - When the brief lists findings of earlier review rounds of this change and a new Critical or Major is of the same class as one of them (what is wrong, not `file:line`), say so in the report, and say whether a design exists in which that class cannot occur.
-- Korean style problems (sentence over 60 characters, translationese, noun chains) on Korean lines the diff adds or changes are not Minor findings: report them in one bundled `## Style` section: a first line `Style: <n> items`, then one bullet per item (`file:line`, a short quote, what is wrong), at most 10 bullets.
+- Writing problems that the writing guidance loaded for this session defines, on human-language lines the diff adds or changes, are not Minor findings: report them in one bundled `## Style` section: a first line `Style: <n> items`, then one bullet per item (`file:line`, a short quote, what is wrong), at most 10 bullets. With no writing guidance listed, write no `## Style` section.
 - Style bullets do not count toward the report's line limit and never affect the VERDICT.
 - Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.

@@ -12,7 +12,7 @@ Tags stop at `v2.1.0`; the only GitHub release is `v2.0.0`. The plugin versions 
 ## Rules (decided by the user, 2026-11-23, #236)
 - Semantic versioning. The git tag is the only source of the version: no VERSION file, no version string in code, no CHANGELOG file. The GitHub release note is the change record.
 - **Major**: install method, commands or folder layout break for an existing user. **Minor**: a command, role or hook behaviour is added or changed. **Patch**: fixes and docs.
-- Every tag gets a Korean release note (합니다체, `claude/skills/korean-writing/SKILL.md`). Sections in this order: Breaking Changes (major only), New Features, Changed, Removed, Known issues, Installation / Update. Write it under `.harness/` and pass it with `--notes-file`.
+- Every tag gets a Korean release note (follow the installed writing guidance, decision 0025). Sections in this order: Breaking Changes (major only), New Features, Changed, Removed, Known issues, Installation / Update. Write it under `.harness/` and pass it with `--notes-file`.
 - Release condition: main is synced; `./install.sh --test` passes on main with no other worker running (a parallel run from another checkout can fail `dash` or worktree-guard: [base-worktree-during-suite](../troubleshooting/base-worktree-during-suite.md), #232); no open issue describes a behaviour defect.
 - The user decides the version and approves the note. Nobody tags or publishes without that approval.
 

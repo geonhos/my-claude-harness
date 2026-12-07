@@ -22,7 +22,7 @@ cd ~/workspace/my-claude-harness
 ```
 
 `install.sh`가 하는 일:
-- `claude/agents/*.md`와 `claude/skills/*/`(한국어 작성 스킬 `korean-writing` 포함)를 `~/.claude/`에 심링크합니다.
+- `claude/agents/*.md`와 `claude/skills/*/`를 `~/.claude/`에 심링크합니다. 글쓰기 규칙은 이 저장소에 없습니다. `github.com/geonhos/my-agent-guidance`의 plugin `ko`가 제공합니다. `/plugin marketplace add geonhos/my-agent-guidance`를 실행한 다음 `/plugin install ko@my-agent-guidance`를 실행하면 켜집니다. 설치 범위는 user로 고르십시오. 명령줄에서는 `claude plugin install ko@my-agent-guidance --scope user`를 씁니다. local 범위로 설치하면 작업 폴더(lane)에는 적용되지 않습니다. plugin은 선택 사항입니다. 없으면 harness는 사용자의 언어로 평이하게 씁니다.
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다.
 - `~/.claude/settings.json`에 gate·SessionStart·알림 훅과 환경 변수를 병합합니다(백업을 남깁니다).
 
