@@ -1,7 +1,5 @@
 ## Working rules
-- Language and style: text for people (chat, issues, PR bodies, README.md) in Korean, 합니다체, following the `korean-writing` skill (`~/.claude/skills/korean-writing/SKILL.md`); machine-facing text (code, commits, PR titles in conventional-commit form, agent prompts, briefs, worker reports, wiki) in English.
-- In a PR body, `## Summary`, `## Test plan` and `Fixes #N` stay English.
-- No AI stock phrases or filler; plain sentences: fact, conclusion, evidence.
+- Language: machine-facing text (code, commits, PR titles in conventional-commit form, agent prompts, briefs, worker reports, wiki) is English; text for people (chat, issues, PR bodies, README.md) follows the writing guidance enabled for the repository, else the user's language.
 - Every task the user asks for (chat request or user-filed issue) has a GitHub issue (no kind label; `Fixes #N`).
 - Review Minor and Style items are fixed in the same PR (after a FAIL with the findings, after the PASS in one Minor round).
 - A harness-found item that the PR cannot absorb becomes an issue labelled `follow-up`, at once: flake records, out-of-scope bugs, reminders, Minors left after the Minor round, and items that wait for the user (a deferred decision, a needed user action).

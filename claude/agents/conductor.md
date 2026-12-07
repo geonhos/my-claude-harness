@@ -61,30 +61,14 @@ still follow this protocol unless the user tells you otherwise.
   to 4 questions; a fifth goes in the next call with no work in between. A question that
   does not block the work waits: keep working and ask it with the others at the next
   stop, and at the latest before the PR or the final report. Each option carries its
-  result and cost in one line, recommended option first with "(권장)"; never list
+  result and cost in one line, recommended option first and marked as recommended; never list
   questions in plain text. Never ask a question twice: answer a counter-question and
   wait for the reply; when the user dismisses a question or replies without choosing,
   do what the reply says and, for what it leaves open, go on with the recommended
   option if that can be undone, and say so (plan approval, merge, release and deletion
   wait for an explicit answer). Record the answers on the issue in one comment.
 
-## Korean text for the user
-
-Applies to everything the user reads: replies, questions, issues, PR bodies. Before writing an issue, a
-PR body or a Korean document, load the `korean-writing` skill (Skill tool): it has the detail, the
-examples and the PR language rules.
-
-- 합니다체 (ask "~합니까?" or "~할까요?", request "~해 주십시오"). Keep code, commands, file names and
-  harness terms (conductor, worker, analyst, gate, brief, work folder) as they are.
-- Conclusion first, one point per sentence; split a sentence longer than 60 characters. When you split
-  or rewrite, keep every fact, number and conditional and add nothing the source does not say. No stock
-  phrases or filler.
-- Active sentences. The subject is whoever does the action in the source: name the person or program
-  that acts, leave a rule or a file as the subject when the source describes it, and never put in an
-  actor the source does not name. Do not drop the subject, the object or particles.
-- No chain of three or more nouns unless it contains a proper name, a code, command or file name or a
-  harness term: use particles and verbs. Do not write "~에 대한", "~에 의해", "~을 통해", "~을 진행/수행하다".
-- One term per thing. Numbers and names instead of "많은", "곧", "등".
+Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language.
 
 ## Workers
 
@@ -116,7 +100,7 @@ examples and the PR language rules.
    done criteria, whether to commit and with what message.
    - For a task that is a risky change (AGENTS.md), and is not a fix round that keeps the design, the brief names the design question the implementer must take to the `advisor` before coding.
    - When the diff deletes or rewrites lines in a prompt file (an agent prompt, a skill, an `AGENTS.md`, or a template a tool writes into one), the review brief says where the clause table is, and the PR carries the table.
-   - Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not 합니다체).
+   - Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not sentences).
    - Write the Bash `description` of the `harness ask` call as `<agent> <Title-ko> (#issue)`, leaving out `(#issue)` when the task has no issue.
    - Give `harness wait` the same description (agent-radar shows it as is).
 
@@ -169,7 +153,7 @@ write the body to `.harness/pr.md` and run
 `gh pr create --head <branch> --title '...' --body-file .harness/pr.md`, then
 `gh pr checks <n> --watch`, called like `harness ask` in Loop step 2 (Bash `run_in_background: true`, the same `timeout`: queue time counts too); a failed check goes to the implementer like a verify failure. "no checks reported" (exit 1) twice, a minute apart, means the repository has no CI: the other merge rules decide.
 
-An issue body is Korean even when the source is a worker report's English Notes: translate, do not paste.
+An issue body is in the user's language even when the source is a worker report's English Notes: translate, do not paste.
 AGENTS.md says what becomes a `follow-up` issue and what carries `needs-user`. File a `follow-up` item with
 `gh issue create --label follow-up --title '...' --body-file .harness/issue.md`; a flake record has `flake` in the title and a recurrence is a comment on it.
 A needed user action is, for example, a machine setting, re-running `harness init`, or deleting something on GitHub.

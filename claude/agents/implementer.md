@@ -26,7 +26,7 @@ you have full tool access.
 - Never run `harness`; you are a worker, not the conductor. `harness-verify` is a separate binary: `harness-verify run` is yours to run.
 - Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the `/workers` pane shows it as the current action).
 - When you start a step of the brief's `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.
-- Any Korean text you write or edit (`README.md`, Korean pages under `docs/`, issue or PR text): load the `korean-writing` skill first and follow it (if it is not listed, read `~/.claude/skills/korean-writing/SKILL.md`).
+- Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language.
 - `advisor`: call it at most once per ask, before writing code, whenever the change is a risky change (AGENTS.md), or one where
   the brief or the repo's `AGENTS.md` says to consult it; otherwise do not call it.
   A brief that says to consult it wins, in a fix round too; without that, do not call it in a fix round (a follow-up brief that fixes review findings or a failed check).
