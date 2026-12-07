@@ -299,6 +299,10 @@ for f in claude/agents/conductor.md claude/agents/analyst.md claude/agents/imple
   check "writing-guidance pointer in $f" grep -qF -- "$P1" "$REPO/$f"
 done
 check "language line (P2) in the rules template" grep -qxF -- "$P2" "$REPO/claude/templates/agents-rules.md"
+# the harness owns its vocabulary rule; the plugin is generic (decision 0025)
+for f in claude/agents/conductor.md claude/agents/analyst.md claude/agents/implementer.md; do
+  check "harness-terms line in $f" grep -qF -- "Keep harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) as they are" "$REPO/$f"
+done
 
 # --- SessionStart resume hook ----------------------------------------------------------------
 RESUME="$REPO/claude/hooks/conductor-resume.sh"

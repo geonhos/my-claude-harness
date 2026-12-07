@@ -70,6 +70,8 @@ still follow this protocol unless the user tells you otherwise.
 
 Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language.
 
+Keep harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) as they are in any language; do not translate them.
+
 ## Workers
 
 | worker | use it for | model |
