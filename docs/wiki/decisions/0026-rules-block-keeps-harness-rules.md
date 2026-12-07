@@ -2,8 +2,8 @@
 type: decision
 status: active
 updated: 2026-12-07
-sources: ["#530", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825", claude/templates/agents-rules.md, claude/agents/conductor.md, bin/harness, lib/harness-lane.sh, tests/install.test.sh]
-verified_by: tests/install.test.sh (rules block equals the template and carries no plugin-covered rules)
+sources: ["#530", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474761454", claude/templates/agents-rules.md, claude/agents/conductor.md, bin/harness, lib/harness-lane.sh, tests/install.test.sh]
+verified_by: tests/install.test.sh (rules block equals the template and carries no plugin-covered rules); tests/harness.test.sh (init labels: the two descriptions)
 ---
 # 0026: the rules block keeps only harness rules; git and language rules come from the guidance plugins
 
@@ -23,8 +23,9 @@ verified_by: tests/install.test.sh (rules block equals the template and carries 
 - A repository without the plugins has no git or language rules in its `AGENTS.md` (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
 - Agents other than Claude Code that read `AGENTS.md` lose these rules, because the plugins reach Claude Code only (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
 - The sentence "machine-facing text is English" now sits in the `en` skill, which loads on demand; the `en` hook lists the kinds of English text (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
-- The label descriptions in `HARNESS_LABELS` differ from the plugin's and are not aligned here. Neither side uses `--force`, so the first creator wins (#530, [answers](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825)).
-- No test spans both repositories, so a mismatch in the branch form or a label name shows up only in use (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
+- The descriptions of `follow-up` and `needs-user` in `HARNESS_LABELS` equal the `git` plugin's setup text. A change on either side needs the other side matched (#530, [label change](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474761454)).
+- Neither side uses `--force`, so a label that already exists keeps its old description (#530, [label change](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474761454)).
+- No test spans both repositories, so a mismatch in the branch form, a label name or a label description shows up only in use (#530, [label change](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474761454), [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
 - Another repository gets the short block at its next `harness init` (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
 - Rollback: restore the five lines in `claude/templates/agents-rules.md` and `AGENTS.md` from the squash commit's parent, with their test checks (#530).
 

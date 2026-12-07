@@ -937,8 +937,8 @@ rules_apply() {
 # --- issue labels (#390) ---
 # The labels the harness files issues with: `name colour description` per line. init creates the missing ones
 # without --force, so a label the repository already has keeps its colour and description.
-HARNESS_LABELS='follow-up D93F0B Found by the harness, left for a later change
-needs-user D93F0B A human must read or act on this issue
+HARNESS_LABELS='follow-up D93F0B Found while working on another change, left for a later change
+needs-user D93F0B A person must read or act on this issue
 wiki F9D0C4 Wiki inbox: lessons from worker reports'
 
 # labels_gh ARGS... — gh with no prompt and no stdin, killed after HARNESS_LABEL_TIMEOUT_S (default 10) s,

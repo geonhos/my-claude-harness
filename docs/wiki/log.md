@@ -178,3 +178,4 @@
 - 2026-12-07 · implementer · #525 · decisions/0025-writing-guidance-outside-the-harness: review round 1: harness-owned vocabulary line, attribution and count fixed, stock-phrase scope noted; no page deleted
 - 2026-12-07 · implementer · #443 · troubleshooting/live-gate-edit: stale conductor-gate.sh:347-404 and :398-400 citations replaced by function and case names; no page deleted
 - 2026-12-07 · implementer · #530 · decisions/0026-rules-block-keeps-harness-rules: new; 0025 gets a superseded-in-part banner for the language line (P2); no page deleted
+- 2026-12-07 · implementer · #530 · decisions/0026-rules-block-keeps-harness-rules: HARNESS_LABELS descriptions of follow-up and needs-user aligned with the git plugin; no page deleted
