@@ -65,7 +65,7 @@ TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/nul
 # Fixed strings: never interpolate per-call data (keeps the prompt cache stable).
 MSG_WRITE="Conductor cannot edit source. Delegate with the /implement skill (implementer worker). Direct writes are allowed only under docs/**/*.md, .harness/, and the .harness/ of a registered work folder (git worktree)."
 MSG_READ="Conductor does not read source. Delegate with the /analyze skill (analyst worker) and read its report. Direct reads are allowed only under .harness/, docs/, and *.md files."
-MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files of conductor sessions (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
+MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin, no --attach, no create -T/--template); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files of conductor sessions (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
 MSG_CAP="Conductor Bash command is over the cap: at most 8192 bytes, and at most 8 paths for cat, head or tail. Split it into several calls; put long text in a file under .harness/ and pass --body-file."
 
 # --- Bash allow/deny lists ---------------------------------------------------
@@ -346,7 +346,7 @@ bodyfile_ok() {
 }
 
 # gh_segment_ok MASKED RAW -> 0 only for "gh pr|issue <sub>" with <sub> in GH_ALLOW
-# (merge without -d and --admin, close without -d). Global flags -R/--repo/--hostname (and --x=y) may precede
+# (merge without -d and --admin, close without -d, no --attach, create without -T/--template). Global flags -R/--repo/--hostname (and --x=y) may precede
 # the group. Everything up to and including the subcommand is read from the
 # MASKED segment and must be plain unquoted tokens, so quoting cannot make this
 # parser disagree with gh. --body-file/-F values must be plain paths under
@@ -400,8 +400,14 @@ gh_segment_ok() {
       --body-file|--body-file=*|--recover|--recover=*) nflag=$((nflag + 1)) ;;
       --delete-branch|--delete-branch=*) [ "$group $sub" != 'pr merge' ] && [ "$group $sub" != 'pr close' ] || return 1 ;;
       --admin|--admin=*) [ "$group $sub" != 'pr merge' ] || return 1 ;;   # #413: branch protection must not be bypassed
+      --attach|--attach=*) return 1 ;;   # #443 F8: uploads a local file to GitHub; no allowed subcommand needs it
+      --template|--template=*) [ "$sub" != create ] || return 1 ;;   # #443 F8: create reads a local file as the body (view/list --template is a Go output template)
       --*) ;;
       -*F*) nflag=$((nflag + 1)) ;;
+    esac
+    case "$tok" in
+      --*) ;;
+      -*T*) [ "$sub" != create ] || return 1 ;;   # #443 F8: -T is --template; clusters (-dT f, -Tf) too
     esac
     case "$tok" in
       --*) ;;
