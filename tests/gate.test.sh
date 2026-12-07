@@ -710,7 +710,56 @@ mkdir -p "$TD/other/notasks" && echo x > "$TD/other/notasks/y.output" && ln -sf 
 ln -sf /etc/hosts "$TASKS/lnk-hosts.output"
 mkdir -p "$LR/.claude/projects/p/s/subagents" && echo x > "$LR/.claude/projects/p/s/subagents/x.jsonl"
 ln -sf "$LR/.claude/projects/p/s/subagents/x.jsonl" "$TASKS/lnk-agent.output"
-ltool() { jq -n -c --arg t "$1" --argjson i "$2" --arg c "$LR/main" '{tool_name:$t, tool_input:$i, cwd:$c, session_id:"sess"}'; }
+# transcripts of this project's sessions (F1, #443): a session that continues another has a
+# derived-from line (line 4 or 9 in real ones; a fresh session has none) naming its predecessors.
+# sess -> other (clear) -> root (compact) is this conductor's chain; ana is a worker
+TR=$TROOT/transcripts
+mkdir -p "$TR"
+dline() { printf '{"type":"derived-from","v":1,"sessionId":"%s","sessions":[{"type":"claude_code_session","id":"%s","via":"%s"}]}\n' "$1" "$2" "$3"; }
+{ dline sess other clear; echo '{"type":"last-prompt","sessionId":"sess"}'; } > "$TR/sess.jsonl"
+{ dline other root compact; echo '{"type":"last-prompt","sessionId":"other"}'; } > "$TR/other.jsonl"
+echo '{"type":"agent-setting","agentSetting":"analyst","sessionId":"ana"}' > "$TR/ana.jsonl"
+dline s1 x1 fork > "$TR/s1.jsonl"                                           # via is not clear, compact or resume
+printf '%s\n' '{"type":"derived-from","v":1,"sessionId":"s2","sessions":[{"id":"x2a","via":"clear"},{"id":"x2b","via":"clear"}]}' > "$TR/s2.jsonl"
+dline zzz x3 clear > "$TR/s3.jsonl"                                         # names another session
+echo 'not json "type":"derived-from"' > "$TR/s4.jsonl"
+{ dline s5 s6 clear; } > "$TR/s5.jsonl"; { dline s6 s5 clear; } > "$TR/s6.jsonl"   # a loop
+printf '%s\n' '{"type":"user","message":"{\"type\":\"derived-from\"}"}' "$(dline s7 x7 clear)" > "$TR/s7.jsonl"   # an escaped copy in a message never matches
+# the predecessor id is a path: it would reach s8b.jsonl, whose sessionId is that same string and
+# whose own predecessor is a plain id with output
+dline s8 '../transcripts/s8b' clear > "$TR/s8.jsonl"; dline '../transcripts/s8b' tgt8 clear > "$TR/s8b.jsonl"
+# the real shapes of a forked conductor: [clear:<prev>, fork:<src>] (Claude Code writes the clear entry first)
+fline() { printf '{"type":"derived-from","v":1,"sessionId":"%s","sessions":[{"type":"claude_code_session","id":"%s","via":"%s"},{"type":"claude_code_session","id":"%s","via":"%s"}]}\n' "$1" "$2" "$3" "$4" "$5"; }
+fline sf1 rootf clear ana fork > "$TR/sf1.jsonl"        # clear entry leads to a root with no transcript
+fline sf2 gone clear ana fork > "$TR/sf2.jsonl"         # clear entry leads nowhere; the worker is only a fork source
+fline sf3 ana fork rootf clear > "$TR/sf3.jsonl"        # fork entry first
+fline sf4 other clear ana fork > "$TR/sf4.jsonl"        # clear entry leads through a chain of conductor transcripts
+fline sf5 rootr resume ana launch > "$TR/sf5.jsonl"     # resume + launch
+fline sf6 ana fork ana subprocess > "$TR/sf6.jsonl"     # no entry to follow
+dline sf7 ana fork > "$TR/sf7.jsonl"                    # a fork alone
+dline sf8 ana subprocess > "$TR/sf8.jsonl"
+# JSON shapes the type checks refuse: sessions is an object, the id is a number or null (jq would print 5 and null)
+printf '%s\n' '{"type":"derived-from","v":1,"sessionId":"t1","sessions":{"k":{"id":"rooto","via":"clear"}}}' > "$TR/t1.jsonl"
+printf '%s\n' '{"type":"derived-from","v":1,"sessionId":"t2","sessions":[{"id":5,"via":"clear"}]}' > "$TR/t2.jsonl"
+printf '%s\n' '{"type":"derived-from","v":1,"sessionId":"t3","sessions":[{"id":null,"via":"clear"}]}' > "$TR/t3.jsonl"
+# a chain of 65 transcripts: k0 is this session, k<N> derived from k<N+1>; k65 has none
+n=0; while [ "$n" -le 64 ]; do dline "k$n" "k$((n + 1))" clear > "$TR/k$n.jsonl"; n=$((n + 1)); done
+# a conductor session outside the chain (a session switch), and transcripts that are not one
+tline() { printf '{"type":"agent-setting","agentSetting":"%s","sessionId":"%s"}\n' "$1" "$2"; }
+{ echo '{"type":"last-prompt","sessionId":"cond2"}'; tline conductor cond2; } > "$TR/cond2.jsonl"
+{ tline analyst late; tline conductor late; } > "$TR/late.jsonl"
+{ echo '{"type":"user","message":"x \"type\":\"agent-setting\"","sessionId":"esc"}'; tline analyst esc; } > "$TR/esc.jsonl"
+printf '%s\n' '{"type":"user","message":"{\"type\":\"agent-setting\",\"agentSetting\":\"conductor\",\"sessionId\":\"esc2\"}","sessionId":"esc2"}' > "$TR/esc2.jsonl"
+tline conductor someoneelse > "$TR/wrongid.jsonl"
+echo 'not json "type":"agent-setting"' > "$TR/junk.jsonl"
+for id in cond2 late esc esc2 wrongid junk; do mkdir -p "$TD/$id/tasks" && echo x > "$TD/$id/tasks/abc.output"; done
+for id in other root ana x1 x2a x2b x3 x7 loopend 'a.b' tgt8 rootf rootr rooto 5 null k64 k65; do
+  mkdir -p "$TD/$id/tasks" && echo x > "$TD/$id/tasks/abc.output"
+done
+mkdir -p "$TD/nofile/tasks" && echo x > "$TD/nofile/tasks/abc.output"
+ln -sf "$TD/ana/tasks/abc.output" "$TASKS/lnk-worker.output"
+ln -sf "$TD/root/tasks/abc.output" "$TASKS/lnk-root.output"
+ltool() { jq -n -c --arg t "$1" --argjson i "$2" --arg c "$LR/main" --arg tp "$TR/sess.jsonl" '{tool_name:$t, tool_input:$i, cwd:$c, session_id:"sess", transcript_path:$tp}'; }
 lb() { ltool Bash "$(jq -n -c --arg c "$1" '{command:$c}')"; }
 lw() { ltool Write "$(jq -n -c --arg p "$1" '{file_path:$p, content:"x"}')"; }
 expect allow $C "ls -l any path"          "$(lb 'ls -l /etc')"
@@ -795,8 +844,51 @@ expect deny  $C "git show HEAD~1:src"        "$(lb 'git show HEAD~1:bin/harness'
 expect deny  $C "git show --stat HEAD~"      "$(lb 'git show --stat HEAD~x')"
 expect deny  $C "git show ~ at word start"   "$(lb 'git show --stat ~1')"
 expect deny  $C "git show glob"              "$(lb 'git show --stat HEAD*')"
-expect allow $C "cat another session of this project" "$(lb "cat $TD/other/tasks/abc.output")"
-expect allow $C "cat task output symlink to other session" "$(lb "cat $TASKS/lnk.output")"
+expect allow $C "cat earlier conductor session of this project" "$(lb "cat $TD/other/tasks/abc.output")"
+expect allow $C "cat conductor session outside the chain"  "$(lb "cat $TD/cond2/tasks/abc.output")"
+expect deny  $C "cat task output: later agent-setting says conductor" "$(lb "cat $TD/late/tasks/abc.output")"
+expect deny  $C "cat task output: agent-setting only escaped in a message" "$(lb "cat $TD/esc/tasks/abc.output")"
+expect deny  $C "cat task output: agent-setting inside a string" "$(lb "cat $TD/esc2/tasks/abc.output")"
+expect deny  $C "cat task output: transcript names another session" "$(lb "cat $TD/wrongid/tasks/abc.output")"
+expect deny  $C "cat task output: transcript is not json" "$(lb "cat $TD/junk/tasks/abc.output")"
+expect allow $C "cat root of the clear/compact chain"   "$(lb "cat $TD/root/tasks/abc.output")"
+expect allow $C "cat task output symlink to earlier conductor session" "$(lb "cat $TASKS/lnk.output")"
+expect allow $C "cat task output symlink to the chain root" "$(lb "cat $TASKS/lnk-root.output")"
+expect allow $C "cat task output of the current session, no transcript" "$(lb "cat $TASKS/abc.output")"
+expect deny  $C "cat task output of an analyst session"   "$(lb "cat $TD/ana/tasks/abc.output")"
+expect deny  $C "cat task output symlink to a worker session" "$(lb "cat $TASKS/lnk-worker.output")"
+# the chain is read from this session's transcript only; every break in it is a deny
+ls_as() { lb "cat $TD/$2/tasks/abc.output" | jq -c --arg s "$1" --arg p "$TR/$1.jsonl" '.session_id=$s | .transcript_path=$p'; }
+expect allow $C "chain: one link"                  "$(ls_as other root)"
+expect deny  $C "chain: via fork"                  "$(ls_as s1 x1)"
+expect deny  $C "chain: two predecessors (1)"      "$(ls_as s2 x2a)"
+expect deny  $C "chain: two predecessors (2)"      "$(ls_as s2 x2b)"
+expect deny  $C "chain: line names another session" "$(ls_as s3 x3)"
+expect deny  $C "chain: transcript is not json"    "$(ls_as s4 other)"
+expect deny  $C "chain: a loop ends in a deny"     "$(ls_as s5 loopend)"
+expect allow $C "chain: an escaped copy in a message is skipped" "$(ls_as s7 x7)"
+expect deny  $C "chain: predecessor id is a path"  "$(ls_as s8 tgt8)"
+expect allow $C "chain: forked, clear entry to a root without transcript" "$(ls_as sf1 rootf)"
+expect deny  $C "chain: forked, worker fork source, clear entry leads nowhere" "$(ls_as sf2 ana)"
+expect allow $C "chain: forked, fork entry listed first"  "$(ls_as sf3 rootf)"
+expect deny  $C "chain: forked, fork entry is never followed (1)" "$(ls_as sf3 ana)"
+expect allow $C "chain: forked, clear entry through the chain" "$(ls_as sf4 root)"
+expect deny  $C "chain: forked, fork source of a chain session" "$(ls_as sf4 ana)"
+expect allow $C "chain: resume and launch entries"     "$(ls_as sf5 rootr)"
+expect deny  $C "chain: resume and launch, launch not followed" "$(ls_as sf5 ana)"
+expect deny  $C "chain: fork and subprocess only"      "$(ls_as sf6 ana)"
+expect deny  $C "chain: a fork alone"                  "$(ls_as sf7 ana)"
+expect deny  $C "chain: a subprocess alone"            "$(ls_as sf8 ana)"
+expect deny  $C "chain: sessions is an object"        "$(ls_as t1 rooto)"
+expect deny  $C "chain: predecessor id is a number"    "$(ls_as t2 5)"
+expect deny  $C "chain: predecessor id is null"        "$(ls_as t3 null)"
+expect allow $C "chain: 64 links"                      "$(ls_as k0 k64)"
+expect deny  $C "chain: 65 links"                      "$(ls_as k0 k65)"
+expect deny  $C "chain: no transcript file"        "$(ls_as nofile other)"
+expect allow $C "chain: no transcript file, own id" "$(ls_as nofile nofile)"
+expect deny  $C "cat other session, payload has no transcript_path" "$(lb "cat $TD/other/tasks/abc.output" | jq -c 'del(.transcript_path)')"
+expect deny  $C "cat other session, relative transcript_path" "$(lb "cat $TD/other/tasks/abc.output" | jq -c '.transcript_path="transcripts/sess.jsonl"')"
+expect deny  $C "cat other session, transcript_path with .." "$(lb "cat $TD/other/tasks/abc.output" | jq -c --arg p "$TR/../transcripts/sess.jsonl" '.transcript_path=$p')"
 expect deny  $C "cat task symlink outside tasks dir" "$(lb "cat $TASKS/lnk-notasks.output")"
 expect deny  $C "cat task symlink to non-tasks dir"  "$(lb "cat $TASKS/lnk-notasksdir.output")"
 expect deny  $C "cat task symlink to /etc/hosts"     "$(lb "cat $TASKS/lnk-hosts.output")"
@@ -805,6 +897,40 @@ expect deny  $C "cat task output id with dot"        "$(lb "cat $TD/a.b/tasks/x.
 expect deny  $C "cat task output no slug"    "$(lb "cat $TROOT/sess/tasks/abc.output")"
 expect deny  $C "cat task output deep"       "$(lb "cat $TD/x/sess/tasks/abc.output")"
 expect deny  $C "cat task output subdir"     "$(lb "cat $TASKS/d/abc.output")"
+# F2 (#443): the shell keeps CR, VT and FF in a file name; the trim must not remove them. Each
+# plain file `a` is what the old gate's trimmed command named; the planted symlink `a<CR>` is what the shell opens
+CR=$(printf '\r'); VT=$(printf '\v'); FF=$(printf '\f')
+mkdir -p "$LR/main/.harness" && echo ok > "$LR/main/.harness/ws.md"
+for n in a b c; do echo ok > "$LR/main/.harness/$n"; done
+ln -s ../bin/harness "$LR/main/.harness/a$CR"; ln -s ../bin/harness "$LR/main/.harness/b$VT"; ln -s ../bin/harness "$LR/main/.harness/c$FF"
+expect deny  $C "cat path with trailing CR over a planted symlink" "$(lb "cat .harness/a$CR")"
+expect deny  $C "cat path with trailing VT over a planted symlink" "$(lb "cat .harness/b$VT")"
+expect deny  $C "cat path with trailing FF over a planted symlink" "$(lb "cat .harness/c$FF")"
+expect deny  $C "cat path with trailing CR then space"             "$(lb "cat .harness/a$CR ")"
+expect deny  $C "leading CR before cat"                            "$(lb "${CR}cat .harness/a")"
+expect deny  $C "git log with trailing CR"                         "$(lb "git log -1$CR")"
+expect allow $C "cat with trailing spaces"                         "$(lb "cat .harness/ws.md  ")"
+expect allow $C "cat with leading spaces"                          "$(lb "  cat .harness/ws.md")"
+expect allow $C "cat with a tab between words"                     "$(lb "cat${TAB}.harness/ws.md")"
+# F5 (#443): 8192 bytes and 8 cat/head/tail paths; the cap denies with its own reason
+padto() { printf '%s%*s' "$1" $(( $2 - ${#1} )) ''; }   # ASCII only: one byte per character
+capcmd=$(padto 'cat .harness/ws.md' 8192)
+expect allow $C "command of exactly 8192 bytes"  "$(lb "$capcmd")"
+expect deny  $C "command of 8193 bytes"          "$(lb "$capcmd ")"
+expect_field $REASON '*over the cap*' "8193 bytes: cap reason"  "$(lb "$capcmd ")"
+expect_field $REASON '!*over the cap*' "ordinary deny: not the cap reason" "$(lb 'git push')"
+kor=$(awk 'BEGIN { for (i = 0; i < 2800; i++) printf "한"; }')   # 2800 characters, 8400 bytes
+expect deny  $C "2800 Korean characters (8400 bytes)" "$(lb "harness status '$kor'")"
+expect_field $REASON '*over the cap*' "Korean: counted in bytes" "$(lb "harness status '$kor'")"
+kor=$(awk 'BEGIN { for (i = 0; i < 2700; i++) printf "한"; }')   # 8100 bytes
+expect allow $C "2700 Korean characters (8100 bytes)" "$(lb "harness status '$kor'")"
+p8="cat"; for i in 1 2 3 4 5 6 7 8; do p8="$p8 .harness/ws.md"; done
+expect allow $C "cat with 8 paths"               "$(lb "$p8")"
+expect deny  $C "cat with 9 paths"               "$(lb "$p8 .harness/ws.md")"
+expect_field $REASON '*over the cap*' "9 paths: cap reason" "$(lb "$p8 .harness/ws.md")"
+expect deny  $C "head with 9 paths"              "$(lb "${p8/cat/head} .harness/ws.md")"
+expect deny  $C "tail -n 5 with 9 paths"         "$(lb "${p8/cat/tail -n 5} .harness/ws.md")"
+expect allow $C "ls with 9 paths is not capped"  "$(lb "ls -l bin bin bin bin bin bin bin bin bin")"
 expect allow $C "Read lane .harness"         "$(ltool Read "$(jq -n -c --arg p "$LR/lane/.harness/task.md" '{file_path:$p}')")"
 expect allow $C "Read lane .harness symlink dir" "$(ltool Read "$(jq -n -c --arg p "$LR/lanelink/task.md" '{file_path:$p}')")"
 expect deny  $C "Read lane raw stream"       "$(ltool Read "$(jq -n -c --arg p "$LR/lane/.harness/log/a.jsonl" '{file_path:$p}')")"
