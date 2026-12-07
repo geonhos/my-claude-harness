@@ -22,7 +22,7 @@ cd ~/workspace/my-claude-harness
 ```
 
 `install.sh`가 하는 일:
-- `claude/agents/*.md`와 `claude/skills/*/`(한국어 작성 스킬 `korean-writing` 포함)를 `~/.claude/`에 심링크합니다.
+- `claude/agents/*.md`와 `claude/skills/*/`를 `~/.claude/`에 심링크합니다. 글쓰기 규칙은 이 저장소가 아니라 guidance 저장소의 plugin이 제공합니다.
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다.
 - `~/.claude/settings.json`에 gate·SessionStart·알림 훅과 환경 변수를 병합합니다(백업을 남깁니다).
 

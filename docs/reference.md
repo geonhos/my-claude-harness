@@ -25,7 +25,7 @@ cd ~/workspace/my-claude-harness
 그 밖의 인자와 남는 인자(`--test x`, `--help --test`, 빈 문자열)는 거부합니다. `install: unknown argument '<인자>'` 한 줄과 usage를 stderr에 출력하고 exit 1입니다. 이 검사는 파일을 옮기거나 링크하거나 백업하기 전에 합니다.
 
 - `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/<이름>.<타임스탬프>`로 옮깁니다).
-- `claude/skills/korean-writing/`은 conductor와 worker가 모두 쓰는 한국어 작성 스킬입니다(결정 0015). 나머지 스킬은 conductor 전용입니다.
+- `claude/skills/`의 스킬은 모두 conductor 전용입니다. 글쓰기 규칙은 guidance 저장소의 plugin이 제공하며, 이 저장소에는 없습니다(결정 0025).
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다. `lib/`는 링크 없이 실제 경로로 찾습니다. 작업 폴더(`harness lane`)에서 설치하면 링크가 그 폴더를 가리킵니다.
 - `~/.claude/settings.json`에 다음을 병합합니다.
   - PreToolUse gate 훅, SessionStart 훅(`conductor-resume.sh`), Notification 훅(`notify-decision.sh`)
