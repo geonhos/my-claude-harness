@@ -1,8 +1,8 @@
 ---
 type: decision
 status: active
-updated: 2026-11-30
-sources: ["#316", "#177", issue #165, issue #162, issue #166, commit feat/165-init-deny-rules, bin/harness:settings_merge]
+updated: 2026-12-08
+sources: ["#316", "#177", issue #165, issue #162, issue #166, commit feat/165-init-deny-rules, bin/harness:settings_merge, "#525", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7509058368", claude/agents/implementer.md]
 verified_by: tests/harness.test.sh, tests/lane.test.sh
 ---
 # 0014: `harness init` writes worker deny rules; `harness ask` warns when they are missing
@@ -13,7 +13,7 @@ verified_by: tests/harness.test.sh, tests/lane.test.sh
 - D1: the rules always go to `.claude/settings.local.json` (untracked) of the checkout where `harness init` ran. `--shared` moves only the `agent` key to the committed `settings.json`; `--no-agent` skips only the key. Rules exist only where init ran.
 - D2: no opt-out flag; every init run re-adds any missing rule.
 - D3: the set, in order: `Bash(git reset *--hard*)`, `Bash(git clean *)`, `Bash(git push *--force*)`, `Bash(git push -f*)`, `Bash(git push * -f*)`, `Read(.env)`, `Read(.env.*)`, `Read(~/.ssh/**)`, `Read(~/.aws/**)`. One constant, `HARNESS_DENY_RULES` in `bin/harness`.
-- D4: the command names live only in the rules; the implementer prompt says "never rewrite history or discard uncommitted changes you did not make". The analyst prompt keeps its no-delete line (rm/mv/stash are covered by no rule).
+- D4: the command names live only in the rules. The implementer prompt keeps the clause about never discarding changes you did not make (`claude/agents/implementer.md:55`). Its history clause moved to the `git` plugin, for published history only (#525, [answer](https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7509058368)). The analyst prompt keeps its no-delete line (rm/mv/stash are covered by no rule).
 - D5: `require_checkout` (once per ask, one jq call) prints one stderr warning naming the checkout path when the local file lacks any rule (missing file, no `permissions.deny`, partial set). The ask proceeds.
 - D6: one `.bak`, never overwritten; the added rules are printed. `settings_merge` replaced `settings_set_agent` (one read, one write only on change).
 

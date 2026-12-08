@@ -2,7 +2,7 @@
 type: decision
 status: active
 updated: 2026-12-08
-sources: ["#530", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7508802268", claude/agents/implementer.md, "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474761454", claude/templates/agents-rules.md, claude/agents/conductor.md, bin/harness, lib/harness-lane.sh, tests/install.test.sh]
+sources: ["#530", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7508802268", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7509058368", claude/agents/implementer.md, "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474761454", claude/templates/agents-rules.md, claude/agents/conductor.md, bin/harness, lib/harness-lane.sh, tests/install.test.sh]
 verified_by: tests/install.test.sh (rules block equals the template and carries no plugin-covered rules); tests/harness.test.sh (init labels: the two descriptions)
 ---
 # 0026: the rules block keeps only harness rules; git and language rules come from the guidance plugins
@@ -16,7 +16,7 @@ verified_by: tests/install.test.sh (rules block equals the template and carries 
 - The harness code keeps the branch form `feat|fix|docs/<issue#>-` (`lib/harness-lane.sh`) and creates the labels `follow-up` and `needs-user` (`bin/harness`, `HARNESS_LABELS`) (#530).
 - The `git` plugin uses the same branch form and label names. A change on either side needs the other side matched; the change to match is made in this repository (#530).
 - The conductor prompt states itself what becomes a `follow-up` issue and what `needs-user` marks, because it files both labels (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)).
-- The git-safety line leaves `claude/agents/implementer.md`. The `git-workflow` skill says to stage named files and never to rewrite published history. The prompt still says never to discard changes the worker did not make (#525, [plan](https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7508802268)).
+- The git-safety line leaves `claude/agents/implementer.md`. The `git-workflow` skill says to stage named files and never to rewrite published history. The prompt still says never to discard changes the worker did not make (#525, [plan](https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7508802268)). The removed line covered all history; the difference is accepted, and a local `commit --amend` or `rebase` before the push is allowed (#525, [answer](https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7509058368)).
 
 **Status.** Active. Supersedes the language-line part (P2) of 0025; the rest of 0025 stands (#530).
 
