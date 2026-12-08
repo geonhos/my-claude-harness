@@ -4,7 +4,7 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 
 ## Troubleshooting: ask completion and timeouts
 - [ask --timeout is ms](troubleshooting/ask-timeout-is-milliseconds.md): `--timeout 1200` = 1.2s, in tests too (`007` = 7 ms); defaults are role-aware (active, 2026-11-27)
-- [Serial suite loop](troubleshooting/serial-suite-loop.md): workers looping over suites cost 5x the parallel run; run singly or `./install.sh --test` once (active, 2026-12-05)
+- [Serial suite loop](troubleshooting/serial-suite-loop.md): workers looping over suites cost 5x the parallel run; run singly or `./install.sh --test` once (active, 2026-12-08)
 - [.harness root lookup](troubleshooting/harness-root-lookup.md): hook finds root by nearest `.harness/asks/`; one definition in lib/harness-root.sh; probe the gate from a checkout (active, 2026-11-16)
 - [Docs-only skip scope](troubleshooting/docs-only-asks-skip-the-suite.md): Stop hook skips the suite only for `docs/`/`.harness/`; wiki runs wiki-lint only (active, 2026-11-03)
 
@@ -71,3 +71,4 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [0024 suite check in CI](decisions/0024-suite-check-in-ci.md): GitHub Actions `suite` job on PRs and `main`; pre-push, pushguard, PR gate check and review verdicts removed; pass records and `has-pass` stay (active, 2026-12-04)
 - [0025 Writing guidance outside the harness](decisions/0025-writing-guidance-outside-the-harness.md): rules live in a guidance plugin; prompts carry one generic pointer, else plain text in the user's language; contracts (Title-ko, Style, VERDICT) stay; language line (P2) superseded by 0026 (active, 2026-12-07)
 - [0026 Rules block keeps harness rules](decisions/0026-rules-block-keeps-harness-rules.md): block keeps Minor round, wiki inbox, risky change; git/language rules come from the guidance plugins; branch form, label names and label descriptions must match the `git` plugin (active, 2026-12-07)
+- [0027 Test rules outside the harness](decisions/0027-test-rules-outside-the-harness.md): the `testing` plugin owns how to write and select tests; the harness keeps process steps; old-code fail standard for a risky change only; `flake` title rule now in the `git` skill (active, 2026-12-08)
