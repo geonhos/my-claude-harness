@@ -310,14 +310,15 @@ learned_title() {
 # lagging search index): same title and same ask id -> skipped; same title from another ask
 # -> one `recurred: <title> (<ask-id>)` comment. Indented continuation lines are joined to
 # their bullet. Status-only bullets (commit/push/PR info) and bullets without evidence are
-# dropped with a one-line stderr warning. Without docs/wiki/index.md under the cwd (the
-# checkout root) nothing is posted: one stdout line, the Notes stay in the report. Prints
+# dropped with a one-line stderr warning. Nothing is filed unless the repository gh resolves has
+# the `wiki` label (`harness init` creates it; the name matches in any letter case): without it,
+# no issue call, one stdout line, the Notes stay in the report. Prints
 # `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)` when the
 # inbox was reached. Never fails the caller: no gh, a failing gh or no ask-id print one
 # warning and continue.
 queue_learned() {
   local agent=$1 report=$2 raw line kept="" n=0 st_only=0 no_ev=0 askid date title inbox url recs rec made=0 recurred=0 skipped=0 failed=0 summary
-  local kind id first have status tmp
+  local kind id first have status tmp labels
   raw=$(awk '
     function flush() { if (cur != "") print cur; cur = "" }
     /^## Notes[ \t]*$/ { on = 1; next }
@@ -344,10 +345,6 @@ $raw
 EOF_LEARNED
   [ $((st_only + no_ev)) -eq 0 ] || echo "harness: wiki: dropped $((st_only + no_ev)) Notes bullet(s): $st_only only task status, $no_ev without evidence (need a lesson plus ask-id, commit, file:line or log)" >&2
   [ -n "$kept" ] || return 0
-  if [ ! -f docs/wiki/index.md ]; then
-    echo "wiki: no docs/wiki here; $n Notes bullet(s) left in the report"
-    return 0
-  fi
   askid=$(awk 'NR == 1 { print $1 }' "$ASK_DIR/$agent.current" 2>/dev/null)
   if [ -z "$askid" ]; then
     echo "harness: wiki: no ask-id for $agent; Notes bullets not filed" >&2
@@ -355,6 +352,14 @@ EOF_LEARNED
   fi
   if ! command -v gh >/dev/null 2>&1; then
     echo "harness: wiki: gh not found; Notes bullets not filed as issues" >&2
+    return 0
+  fi
+  labels=$(gh label list --limit 1000 --json name --jq '.[].name' 2>/dev/null) || {
+    echo "harness: wiki: gh label list failed; $n Notes bullet(s) not filed as issues, they remain in the report" >&2
+    return 0
+  }
+  if ! grep -qixF wiki <<<"$labels"; then
+    echo "wiki: no 'wiki' label in this repository (run harness init); $n Notes bullet(s) left in the report"
     return 0
   fi
   date=$(date +%Y-%m-%d)

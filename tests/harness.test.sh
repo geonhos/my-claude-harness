@@ -101,9 +101,10 @@ posts() { grep -c '^issue comment ' "$FAKE_GH_LOG"; }
 creates() { grep -c '^issue create ' "$FAKE_GH_LOG"; }
 # seed_comment BODY [DAYS_AGO] — a comment already on the inbox
 seed_comment() { jq -n -c --arg b "$1" --arg t "$(ISOAGO "${2:-1}")" '{body: $b, createdAt: $t}' >> "$FAKE_GH_DIR/comments-$INBOX.jsonl"; }
-# gh_state — fresh fake gh: an open inbox #387 (created 10 days ago), no comments, unless NOINBOX is set
+# gh_state — fresh fake gh: the `wiki` label and an open inbox #387 (created 10 days ago), no comments; NOINBOX drops the inbox
 gh_state() {
   export FAKE_GH_DIR="$WORK/gh"; rm -rf "$FAKE_GH_DIR"; mkdir -p "$FAKE_GH_DIR"; : > "$FAKE_GH_DIR/issues.tsv"
+  printf 'wiki\tF9D0C4\tinbox\n' > "$FAKE_GH_DIR/labels.tsv"
   if [ -z "${NOINBOX:-}" ]; then
     printf '%s\twiki inbox\tOPEN\t%s\n' "$INBOX" "$(ISOAGO 10)" > "$FAKE_GH_DIR/issues.tsv"
     : > "$FAKE_GH_DIR/comments-$INBOX.jsonl"
@@ -112,8 +113,7 @@ gh_state() {
 # ask_case ASKID BODY — checkout (fresh unless KEEP) whose analyst report has Notes BODY, ask id ASKID
 ask_case() {
   [ -n "${KEEP:-}" ] || { setup; : > "$FAKE_GH_LOG"; unset FAKE_GH_FAIL FAKE_GH_COMMENT_OK FAKE_GH_CREATE_FAIL; gh_state; }
-  mkdir -p .harness/reports .harness/asks docs/wiki
-  [ -n "${NOWIKI:-}" ] || : > docs/wiki/index.md
+  mkdir -p .harness/reports .harness/asks
   printf '%s 1700000000\n' "$1" > .harness/asks/analyst.current
   printf '# analyst report\nstatus: done\n## Notes\n%b## Open questions\n- none\n' "$2" > .harness/reports/analyst.md
   fin analyst; ghrun report analyst
@@ -259,17 +259,44 @@ fin analyst; FAKE_GH_FAIL=1 ghrun report analyst
 check "notes gh fail: rc 0" [ "$RC" -eq 0 ]
 check "notes gh fail: warns once" [ "$(grep -c 'harness: wiki: gh' <<<"$OUT")" -eq 1 ]
 check "notes gh fail: report still printed" grep -q '^# analyst report' <<<"$OUT"
-# no docs/wiki/index.md: no gh call, one line, Notes stay in the archived report
-NOWIKI=1 notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n- vague claim\n'
-check "notes no wiki: rc 0" [ "$RC" -eq 0 ]
-check "notes no wiki: gh not called" [ ! -s "$FAKE_GH_LOG" ]
-check "notes no wiki: prints the line" grep -qx 'wiki: no docs/wiki here; 2 Notes bullet(s) left in the report' <<<"$OUT"
-check "notes no wiki: report still printed" grep -q '^# analyst report' <<<"$OUT"
-# docs/wiki/index.md, gh failing: the warning names the count, rc unchanged
+# #538: no docs/wiki, `wiki` label present: the inbox is created and takes the lesson
+NOINBOX=1 notes_case '- seen in bin/harness:1\n'
+check "notes no docs/wiki: rc 0" [ "$RC" -eq 0 ]
+check "notes no docs/wiki: the fixture has none" [ ! -e docs/wiki ]
+check "notes no docs/wiki: inbox created" [ "$(creates)" -eq 1 ]
+check "notes no docs/wiki: lesson lands in it" [ "$(lessons 900)" -eq 1 ]
+# the label name is matched case-insensitively, as on GitHub
+setup; : > "$FAKE_GH_LOG"; gh_state; printf 'Wiki\t123456\tmine\n' > "$FAKE_GH_DIR/labels.tsv"
+KEEP=1 notes_case '- seen in bin/harness:1\n'
+check "label Wiki: lesson posted" [ "$(lessons)" -eq 1 ]
+# report_split — `report analyst` with stdout (SOUT) and stderr (SERR) apart
+report_split() {
+  fin analyst
+  SOUT=$(HOME="$FAKE_HOME" PATH="$GH_PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" report analyst 2>"$WORK/err"); RC=$?
+  SERR=$(cat "$WORK/err"); OUT="$SOUT
+$SERR"
+}
+# no label named exactly `wiki`: no issue call, one stdout line, the Notes stay in the report
+notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'
+printf 'wiki-old\t123456\twiki\nmy wiki\t123456\twiki\n' > "$FAKE_GH_DIR/labels.tsv"; : > "$FAKE_GH_LOG"
+report_split
+check "no label: rc 0" [ "$RC" -eq 0 ]
+check "no label: no issue call" not_grep '^issue ' "$FAKE_GH_LOG"
+check "no label: skip line on stdout" grep -qx "wiki: no 'wiki' label in this repository (run harness init); 2 Notes bullet(s) left in the report" <<<"$SOUT"
+check "no label: no warning on stderr" [ -z "$SERR" ]
+check "no label: report still printed" grep -q '^# analyst report' <<<"$SOUT"
+# the label lookup fails (no auth, no remote): one stderr warning, no issue call
 notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'; : > "$FAKE_GH_LOG"
-fin analyst; FAKE_GH_FAIL=1 ghrun report analyst
-check "notes wiki gh fail: warning names the count" grep -q 'harness: wiki: .*2 Notes bullet(s) not filed.*remain in the report' <<<"$OUT"
-check "notes wiki gh fail: rc 0" [ "$RC" -eq 0 ]
+FAKE_GH_FAIL=1 report_split
+check "label lookup fails: rc 0" [ "$RC" -eq 0 ]
+check "label lookup fails: no issue call" not_grep '^issue ' "$FAKE_GH_LOG"
+check "label lookup fails: the one stderr line" [ "$SERR" = 'harness: wiki: gh label list failed; 2 Notes bullet(s) not filed as issues, they remain in the report' ]
+check "label lookup fails: no wiki line on stdout" not_grep '^wiki:' <<<"$SOUT"
+# label present, the inbox lookup fails: its own warning, rc unchanged
+notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'; : > "$FAKE_GH_LOG"
+fin analyst; FAKE_GH_ISSUE_LIST_FAIL=1 ghrun report analyst
+check "notes issue list fails: warning names the count" grep -qx 'harness: wiki: gh issue list failed; 2 Notes bullet(s) not filed as issues, they remain in the report' <<<"$OUT"
+check "notes issue list fails: rc 0" [ "$RC" -eq 0 ]
 # comment fails after one success: n - made - recurred - skipped (4 bullets, 1 made, 1 duplicate -> 2 left); the loop stops
 setup; : > "$FAKE_GH_LOG"; gh_state
 FAKE_GH_COMMENT_OK=1 KEEP=1 notes_case '- seen in bin/harness:1\n- seen in bin/harness:1\n- second in bin/harness:2\n- third in bin/harness:3\n'
@@ -283,17 +310,17 @@ FAKE_GH_CREATE_FAIL=1 KEEP=1 notes_case '- seen in bin/harness:1\n'
 check "inbox create fails: rc 0" [ "$RC" -eq 0 ]
 check "inbox create fails: no comment attempted" [ "$(posts)" -eq 0 ]
 check "inbox create fails: warns once" [ "$(grep -c 'gh issue create failed' <<<"$OUT")" -eq 1 ]
-# docs/wiki/index.md, working gh: posted as before
+# working gh: posted as before
 notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'
 check "notes wiki: two lessons posted" [ "$(lessons)" -eq 2 ]
-check "notes wiki: no-wiki line absent" not grep -q 'no docs/wiki here' <<<"$OUT"
+check "notes wiki: no-label line absent" not grep -q "no 'wiki' label" <<<"$OUT"
 
 # gh missing: PATH holds only the tools harness needs, no gh
 setup; mkdir -p nogh
 for t in bash sh awk sed cut grep date git jq mkdir cat printf ls wc tr head tail sort rm find stat perl env dirname basename uname mktemp; do
   p=$(command -v "$t" 2>/dev/null) && [ -x "$p" ] && ln -sf "$p" "nogh/$t"
 done
-mkdir -p .harness/reports .harness/asks docs/wiki; : > docs/wiki/index.md; printf '1700000000-1-1 1700000000\n' > .harness/asks/analyst.current
+mkdir -p .harness/reports .harness/asks; printf '1700000000-1-1 1700000000\n' > .harness/asks/analyst.current
 printf '# analyst report\nstatus: done\n## Notes\n- seen in bin/harness:1\n' > .harness/reports/analyst.md
 fin analyst; OUT=$(PATH="$WORK/nogh" /bin/bash "$HARNESS" report analyst 2>&1); RC=$?
 check "notes gh missing: rc 0" [ "$RC" -eq 0 ]
@@ -310,7 +337,7 @@ check "empty Notes: gh not called" [ ! -s "$FAKE_GH_LOG" ]
 
 # reviewer: Notes before VERDICT
 setup; : > "$FAKE_GH_LOG"; gh_state
-mkdir -p .harness/reports .harness/asks docs/wiki; : > docs/wiki/index.md
+mkdir -p .harness/reports .harness/asks
 printf '1700000001-1-2 1700000001\n' > .harness/asks/reviewer.current
 printf '# reviewer report\nstatus: done\n## Notes\n- race seen in .harness/progress.jsonl\nVERDICT: PASS\n' > .harness/reports/reviewer.md
 fin reviewer; ghrun report reviewer
@@ -319,7 +346,7 @@ check "notes reviewer posted" [ "$(lessons)" -eq 1 ]
 check "reviewer VERDICT still last line" [ "$(printf '%s\n' "$OUT" | tail -1)" = "VERDICT: PASS" ]
 
 # reviewer verdict: exit status and the next: line (#460)
-vsetup() { setup; mkdir -p .harness/reports .harness/asks docs/wiki; : > docs/wiki/index.md
+vsetup() { setup; mkdir -p .harness/reports .harness/asks
   printf '1700000001-1-2 1700000001\n' > .harness/asks/reviewer.current; fin reviewer; }
 vsetup
 printf '# reviewer report\nstatus: done\nVERDICT: FAIL\n' > .harness/reports/reviewer.md
