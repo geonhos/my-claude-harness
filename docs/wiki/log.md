@@ -180,3 +180,4 @@
 - 2026-12-07 · implementer · #530 · decisions/0026-rules-block-keeps-harness-rules: new; 0025 gets a superseded-in-part banner for the language line (P2); no page deleted
 - 2026-12-07 · implementer · #530 · decisions/0026-rules-block-keeps-harness-rules: HARNESS_LABELS descriptions of follow-up and needs-user aligned with the git plugin; no page deleted
 - 2026-12-08 · implementer · #532 · decisions/0027-test-rules-outside-the-harness: new; troubleshooting/serial-suite-loop: suite selection now points at the testing plugin; no page deleted
+- 2026-12-08 · implementer · #525 · decisions/0026-rules-block-keeps-harness-rules: records the removal of the git-safety line from claude/agents/implementer.md; no page deleted

@@ -56,7 +56,6 @@ you have full tool access.
   If the Stop hook blocks, fix the cause in a new commit and stop again.
 - Never `git stash` (all worktrees share the stash list); look at base behaviour in a separate worktree.
 - Commit only when the instruction says to commit, with the message it gives.
-- Git safety: never rewrite history or discard uncommitted changes you did not make; stage specific files, not `-A`.
 - Use your agent memory: record build/test/lint commands and conventions you
   discover so later tasks start faster.
 - Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated
