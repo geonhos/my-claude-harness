@@ -31,4 +31,4 @@ verified_by: tests/install.test.sh (moved test clauses absent from the agent pro
 - Rule 7 accepts a fail against a deliberately wrong expected value, and an agent sees the rule only after it loads the skill (#532, [plan](https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506057848)).
 - The `flake` title rule of [0020](0020-issue-kinds.md) now lives in the `git` skill only; the rule itself stands (#532, [answers](https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506268621)).
 - A conductor without the `git` plugin has no `flake` title or recurrence rule, so duplicate flake issues are possible (#532).
-- Rollback: restore the clauses in `claude/agents/implementer.md` and `claude/agents/conductor.md` from the squash commit's parent, with their test checks (#532).
+- Rollback: restore the clauses in `claude/agents/implementer.md` and `claude/agents/conductor.md` from the squash commit's parent (#532). Also remove the checks that this change adds at `tests/install.test.sh:307-312`, or the suite fails (#532).

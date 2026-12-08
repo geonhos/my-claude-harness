@@ -309,7 +309,7 @@ for c in 'Add or update tests for' 'the 1-2 suites your change affects' 'Run the
   check "agent prompts carry no moved test rule: $c" not_grep -F -- "$c" "$REPO"/claude/agents/*.md
 done
 check "implementer keeps the harness-verify run exception" grep -qF -- "that run counts as their pass" "$REPO/claude/agents/implementer.md"
-check "implementer keeps the risky-change fail standard" grep -qF -- "with the guarded code removed" "$REPO/claude/agents/implementer.md"
+check "implementer keeps the risky-change fail standard" grep -qF -- "For a risky change (AGENTS.md), it must fail on the old code" "$REPO/claude/agents/implementer.md"
 
 # --- SessionStart resume hook ----------------------------------------------------------------
 RESUME="$REPO/claude/hooks/conductor-resume.sh"
