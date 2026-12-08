@@ -311,7 +311,7 @@ learned_title() {
 # -> one `recurred: <title> (<ask-id>)` comment. Indented continuation lines are joined to
 # their bullet. Status-only bullets (commit/push/PR info) and bullets without evidence are
 # dropped with a one-line stderr warning. Nothing is filed unless the repository gh resolves has
-# the `wiki` label (`harness init` creates it; the name matches in any letter case): without it,
+# the `wiki` label (`harness init` creates it; the name matches in any letter case). Without it:
 # no issue call, one stdout line, the Notes stay in the report. Prints
 # `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)` when the
 # inbox was reached. Never fails the caller: no gh, a failing gh or no ask-id print one
@@ -354,7 +354,7 @@ EOF_LEARNED
     echo "harness: wiki: gh not found; Notes bullets not filed as issues" >&2
     return 0
   fi
-  labels=$(gh label list --limit 1000 --json name --jq '.[].name' 2>/dev/null) || {
+  labels=$(labels_gh label list --limit 1000 --json name --jq '.[].name' 2>/dev/null) || {
     echo "harness: wiki: gh label list failed; $n Notes bullet(s) not filed as issues, they remain in the report" >&2
     return 0
   }

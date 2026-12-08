@@ -28,7 +28,7 @@ Lesson triage:
 - The `needs-decision` label (0017: nothing reads it) is to be deleted on GitHub by the user.
 - Existing `wiki` and unlabelled conductor-filed issues are relabelled or moved in a later migration, not by this page.
 - Undo: restore the previous wording from the commit that adds this page.
-- The `wiki` label gate in `queue_learned` replaces the `docs/wiki` gate of #244 (#538). An init'd repository without `docs/wiki/` now gets a `wiki inbox` issue when a report has a lesson (#538).
+- The `wiki` label gate in `queue_learned` replaces the `docs/wiki` gate of #244 (#538). A repository with the `wiki` label now gets a `wiki inbox` issue when a report has a lesson, even without `docs/wiki/` (#538). `harness init` creates the label when gh, a remote and auth are available (#538).
 
 **Rejected options.**
 - Labels only (`follow-up` on conductor items, `wiki` stays): leaves 33 lesson issues in the open list and the duplicate trap of #383.

@@ -292,6 +292,11 @@ check "label lookup fails: rc 0" [ "$RC" -eq 0 ]
 check "label lookup fails: no issue call" not_grep '^issue ' "$FAKE_GH_LOG"
 check "label lookup fails: the one stderr line" [ "$SERR" = 'harness: wiki: gh label list failed; 2 Notes bullet(s) not filed as issues, they remain in the report' ]
 check "label lookup fails: no wiki line on stdout" not_grep '^wiki:' <<<"$SOUT"
+# a label lookup that never answers is killed (labels_gh): the same warning and rc; unbounded, GUARD kills the report
+notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'
+HARNESS_LABEL_TIMEOUT_S=1 FAKE_GH_HANG=1 report_split
+check "label lookup hangs: rc 0" [ "$RC" -eq 0 ]
+check "label lookup hangs: the one stderr line" [ "$SERR" = 'harness: wiki: gh label list failed; 2 Notes bullet(s) not filed as issues, they remain in the report' ]
 # label present, the inbox lookup fails: its own warning, rc unchanged
 notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'; : > "$FAKE_GH_LOG"
 fin analyst; FAKE_GH_ISSUE_LIST_FAIL=1 ghrun report analyst
