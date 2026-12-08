@@ -304,6 +304,12 @@ done
 for f in claude/agents/conductor.md claude/agents/analyst.md claude/agents/implementer.md claude/agents/reviewer.md; do
   check "harness-terms line in $f" grep -qF -- "Keep harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) as they are" "$REPO/$f"
 done
+# how to write and select tests comes from the testing plugin (decision 0027): no moved clause, the process clauses stay (#532)
+for c in 'Add or update tests for' 'the 1-2 suites your change affects' 'Run the relevant tests' '`flake` in the title'; do
+  check "agent prompts carry no moved test rule: $c" not_grep -F -- "$c" "$REPO"/claude/agents/*.md
+done
+check "implementer keeps the harness-verify run exception" grep -qF -- "that run counts as their pass" "$REPO/claude/agents/implementer.md"
+check "implementer keeps the risky-change fail standard" grep -qF -- "For a risky change (AGENTS.md), it must fail on the old code" "$REPO/claude/agents/implementer.md"
 
 # --- SessionStart resume hook ----------------------------------------------------------------
 RESUME="$REPO/claude/hooks/conductor-resume.sh"

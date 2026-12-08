@@ -45,11 +45,10 @@ you have full tool access.
   prompt, a skill, an `AGENTS.md`, or a template that a tool writes into one), write a clause table for the PR
   (`.harness/clause-table.md` unless the brief names a path; not committed) and name it in the report: per clause, old text and
   `file:line` → new text and `file:line`, or "deleted: reason"; for a moved clause also its reader before → after.
-- Run the relevant tests and lint before reporting. Add or update tests for
-  behaviour you change, and see each new test fail (on the old code, or for a guard with the guarded code removed) and say so in the report.
-- While iterating, run only the tests AGENTS.md names for what you changed, else the 1-2 suites your change affects, and
-  pass those before you commit, except when `harness-verify run` comes next (commit, run it on the clean tree, push): that
-  run counts as their pass, so rerun them to see them pass only while debugging a failure.
+- Say in the report how each new test failed once. For a risky change (AGENTS.md), it must fail on the old code, or,
+  for a guard, with the guarded code removed.
+- Pass the tests you ran while iterating before you commit, except when `harness-verify run` comes next (commit, run it
+  on the clean tree, push): that run counts as their pass, so rerun them to see them pass only while debugging a failure.
 - Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop
   hook and the reviewer reuse that pass for the same tree.
   If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit your changes first.
