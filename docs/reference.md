@@ -235,6 +235,8 @@ worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 
 
 모든 역할(결정 0009, #166)의 러너는 `--permission-mode auto --permission-prompts none`으로 고정됩니다. 거부된 도구 호출은 `exit.json`의 `denied[]`에 남고, 리포트 없이 거부만 있으면 exit 2입니다. worker 세션(`HARNESS_ROLE=worker`)에서는 `harness ask`가 exit 1로 거부됩니다(중첩 위임 방지).
 
+실행이 로드한 plugin은 `exit.json`의 `plugins`에, 로드 오류는 `plugin_errors`에 남습니다. `harness ask`는 이 폴더에서 같은 역할의 직전 실행보다 빠진 plugin을 stderr에 알립니다. 로드 오류와, Stop hook 없이 성공한 실행도 각각 한 줄로 알리며, exit code는 바꾸지 않습니다.
+
 ## 설정
 
 - `.harness/config.json`의 최상위 키 `headless_max_minutes`(분)는 모든 역할의 실행 상한입니다. 파일은 직접 만드는 선택 사항이고, 없으면 기본값을 씁니다. 초 단위 환경 변수 `HARNESS_HL_MAX_S`가 우선합니다. 실행은 항상 백그라운드(로그 `.harness/asks/<role>.runner.log`)이고, 진행은 harness-workers band나 `harness status`로 봅니다.

@@ -61,7 +61,7 @@ hl_progress_obj() {
       {runner: "headless", ask_id: (.ask_id // null), cost_usd: (.cost_usd // null), turns: (.num_turns // null), result: (.result // null),
        denials: (.denials // null), stream_log: (.stream_log // null), resume: $resume,
        startup_s: (if (.t_init | type) == "number" and $t0 != null then (.t_init - $t0) else null end),
-       session: (.session_id // ""), ctx_after: (.ctx // "")}' "$ej" 2>/dev/null && return 0
+       plugins: (.plugins // null), session: (.session_id // ""), ctx_after: (.ctx // "")}' "$ej" 2>/dev/null && return 0
   fi
   jq -n -c --argjson resume "$resume" '{runner: "headless", resume: $resume, session: "", ctx_after: ""}'
 }
@@ -152,7 +152,7 @@ next_running() {
 # First match wins (spec §3). Never returns.
 hl_collect() {
   local role=$1 ej="$ASK_DIR/$1.exit.json" report="$REPORT_DIR/$1.md" cur="$ASK_DIR/$1.current"
-  local rc res iserr killed sid tinit perm ejc denied
+  local rc res iserr killed sid tinit perm ejc denied plugins dropped perrs
   ejc=$(cat "$ej" 2>/dev/null)   # one read
   rc=$(jq -r '.rc // empty' <<<"$ejc" 2>/dev/null); res=$(jq -r '.result // empty' <<<"$ejc" 2>/dev/null)
   iserr=$(jq -r '.is_error // false' <<<"$ejc" 2>/dev/null); killed=$(jq -r '.killed // empty' <<<"$ejc" 2>/dev/null)
@@ -160,6 +160,21 @@ hl_collect() {
   perm=$(jq -r '.perm // empty' <<<"$ejc" 2>/dev/null)
   if [ -n "$perm" ] && [ "$perm" != auto ]; then
     echo "harness: warning: $role was launched with permission mode auto but ran in '$perm'; tools may have been denied (see harness report <role>)" >&2
+  fi
+  # plugins and the Stop hook (#539): lines on stderr only; a jq error here prints nothing and changes nothing
+  plugins=$(jq -c '.plugins | arrays' <<<"$ejc" 2>/dev/null)
+  if [ -n "$plugins" ]; then
+    # compared with this role's last row here: this run's row is written later; "lane" rows are mirrored from work folders
+    dropped=$(jq -R -n -r --arg r "$role" --argjson now "$plugins" '
+      [inputs | fromjson? | objects | select(.agent == $r and (has("lane") | not) and (.plugins | type) == "array")]
+      | (last | .plugins // []) - $now | join(", ")' "$JSONL" 2>/dev/null)
+    [ -z "$dropped" ] || echo "harness: note: $role ran without plugin(s) present in its last run: $dropped" >&2
+  fi
+  perrs=$(jq -r '(.plugin_errors // []) | select(length > 0)
+    | "\(length) plugin load error(s): " + (map("\(.plugin) (\(.type)): \(.message)") | join("; "))' <<<"$ejc" 2>/dev/null)
+  [ -z "$perrs" ] || echo "harness: warning: $role ran with $perrs" >&2
+  if jq -e '.result == "success" and .stop_hook == false' <<<"$ejc" >/dev/null 2>&1; then
+    echo "harness: warning: $role's run ended without its Stop hook; hooks did not run, so the report gate and implementer verify were skipped (bare mode?)" >&2
   fi
   denied=$(jq -r '(.denied // [])[] | "  - \(.tool):\(if .input == "" then "" else " " + .input end)\(if (.reason // "") != "" then " (" + .reason + ")" else "" end)"' <<<"$ejc" 2>/dev/null)
   restore_interrupted "$role" "$report"
