@@ -1,9 +1,9 @@
 ---
 type: how-to
 status: active
-updated: 2026-12-04
-sources: [ask 1795053727-6527-491, ask 1795069451-73146-26789, "#164", "#182", .harness/perm-pin-experiment-detail.md, .harness/169-experiment/gen.sh, ask 1796025379-58857-31597, "#316"]
-verified_by: human (read both scripts and logs)
+updated: 2026-12-08
+sources: [ask 1795053727-6527-491, ask 1795069451-73146-26789, "#164", "#182", .harness/perm-pin-experiment-detail.md, .harness/169-experiment/gen.sh, ask 1796025379-58857-31597, "#316", ask 1796435592-92823-18280]
+verified_by: human (read both scripts and logs; CLAUDE_CODE_SIMPLE probe rerun on 2.1.339)
 ---
 # Probing Claude Code headlessly: permissions and clean generation calls
 
@@ -19,3 +19,5 @@ verified_by: human (read both scripts and logs)
 **Transcripts.** Without `--no-session-persistence` a probe writes a transcript under the real `~/.claude/projects`.
 
 **Real CLI parsing.** A test that pins argv with a fake claude cannot show how the real CLI splits a flag value such as `--disallowedTools`; settle it with one real call (a fake helper binary on PATH that logs its argv, `--setting-sources local`, haiku, about 0.004 USD; #316 review).
+
+**Bare-mode reproduction.** `CLAUDE_CODE_SIMPLE=1 claude -p --agent <role>` reproduces bare-by-default with no flag and no API cost. It fails at `--agent` resolution, before any model call (2.1.337; rechecked on 2.1.339).

@@ -174,6 +174,107 @@ logf=$(ls .harness/log/*-analyst.md | head -n 1)
 check "run line: section in the log" grep -q '^## Run' "$logf"
 check "run line: result turns cost stream" grep -Eq 'result success.*turns 3.*cost.*0\.01.*stream .*\.jsonl' "$logf"
 
+# 14b. plugin record and Stop hook (#539): exit.json keys, progress row, three stderr lines
+# hsplit ARGS... -> OUT (stdout), ERR (stderr), RC: hrun, with the two streams apart
+hsplit() {
+  OUT=$(HOME="$FAKE_HOME" HARNESS_HL_START_S=5 PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm(60);exec(@ARGV)' \
+    env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>"$WORK/hsplit.err")
+  RC=$?
+  ERR=$(cat "$WORK/hsplit.err")
+}
+# no_notes — neither stream carries one of the three lines
+no_notes() { ! grep -Eq 'ran without plugin|plugin load error|without its Stop hook' <<<"$OUT$ERR"; }
+EJ=.harness/asks/analyst.exit.json
+P1='{"name":"p1","path":"/x"}'
+P2='{"name":"p2","path":"/y"}'
+P3='{"name":"p3","path":"/z"}'
+STOPW="harness: warning: analyst's run ended without its Stop hook; hooks did not run, so the report gate and implementer verify were skipped (bare mode?)"
+NOTE="harness: note: analyst ran without plugin(s) present in its last run:"
+
+# T1 plugins, no error
+hsetup; export FAKE_PLUGINS="[$P1]"
+hsplit ask analyst "q"
+check "plugins: rc 0" [ "$RC" -eq 0 ]
+check "plugins: exit.json names them, no errors" jqt '.plugins == ["p1"] and .plugin_errors == []' "$EJ"
+check "plugins: no note or warning" no_notes
+# T2 no plugins
+hsetup; export FAKE_PLUGINS='[]'
+hsplit ask analyst "q"
+check "no plugins: rc 0" [ "$RC" -eq 0 ]
+check "no plugins: report relayed" grep -q "analyst report" <<<"$OUT"
+check "no plugins: both keys are []" jqt '.plugins == [] and .plugin_errors == []' "$EJ"
+check "no plugins: no note or warning" no_notes
+
+# T3 load errors: first line only, 120 characters, path dropped, entries joined
+long=$(printf '%0130d' 0); cut=$(printf '%0120d' 0)
+hsetup; export FAKE_PLUGINS="[$P1]"
+export FAKE_PLUGIN_ERRORS='[{"plugin":"p1","type":"t1","message":"m1\nsecond","path":"/x"},{"plugin":"p2","type":"t2","message":"'"$long"'"}]'
+hsplit ask analyst "q"
+check "load error: rc 0" [ "$RC" -eq 0 ]
+check "load error: report relayed" grep -q "analyst report" <<<"$OUT"
+check "load error: exit.json entries" jqt --arg cut "$cut" '.plugin_errors == [{plugin: "p1", type: "t1", message: "m1"}, {plugin: "p2", type: "t2", message: $cut}]' "$EJ"
+check "load error: the warning line, on stderr" grep -qxF "harness: warning: analyst ran with 2 plugin load error(s): p1 (t1): m1; p2 (t2): $cut" <<<"$ERR"
+check "load error: not on stdout" not_grep "plugin load error" <<<"$OUT"
+check "load error: second line nowhere" not_grep "second" <<<"$OUT$ERR"
+unset FAKE_PLUGIN_ERRORS
+
+# T3b a value that is not an array counts as empty; the rest of exit.json stays
+hsetup; export FAKE_PLUGINS='"oops"' FAKE_PLUGIN_ERRORS='"oops"'
+hsplit ask analyst "q"
+check "non-array: rc 0" [ "$RC" -eq 0 ]
+check "non-array: report relayed" grep -q "analyst report" <<<"$OUT"
+check "non-array: exit.json keeps result and session, both keys []" jqt '.result == "success" and .session_id == "sess-1" and .plugins == [] and .plugin_errors == []' "$EJ"
+unset FAKE_PLUGINS FAKE_PLUGIN_ERRORS
+
+# T4 a dropped plugin is named once; other roles, mirrored lane rows, rows without a list and junk are not "the last run"
+hsetup; export FAKE_PLUGINS="[$P1,$P2]"
+hsplit ask analyst "a1"
+check "drop: first run is silent" no_notes
+check "drop: progress row of ask 1 has plugins" jqt '.plugins == ["p1","p2"]' <<<"$(lastprog)"
+printf '%s\n' '{"agent":"analyst","lane":"9","plugins":["p1","p9"]}' '{"agent":"analyst","plugins":null}' \
+  '{"agent":"reviewer","plugins":["p1","p8"]}' 'not json' >> .harness/progress.jsonl
+export FAKE_PLUGINS="[$P1]"
+hsplit ask analyst "a2"
+check "drop: rc 0" [ "$RC" -eq 0 ]
+check "drop: report relayed" grep -q "analyst report" <<<"$OUT"
+check "drop: the note names p2, on stderr" grep -qxF "$NOTE p2" <<<"$ERR"
+check "drop: not on stdout" not_grep "ran without plugin" <<<"$OUT"
+check "drop: progress row of ask 2 has plugins" jqt '.plugins == ["p1"]' <<<"$(lastprog)"
+export FAKE_PLUGINS="[$P1,$P2,$P3]"
+hsplit ask analyst "a3"
+check "drop: a set that only grows is silent" no_notes
+check "drop: progress row of ask 3 has plugins" jqt '.plugins == ["p1","p2","p3"]' <<<"$(lastprog)"
+export FAKE_PLUGINS="[$P1]"
+hsplit ask analyst "a4"
+check "drop: two names joined" grep -qxF "$NOTE p2, p3" <<<"$ERR"
+
+# T5 no init event: both keys null and no note, although the previous run had a plugin
+hsetup; export FAKE_PLUGINS="[$P1]"
+hsplit ask analyst "ok"
+export FAKE_CLAUDE_MODE=nostart
+hsplit ask analyst "q"
+check "no init: not-started rc 1" [ "$RC" -eq 1 ]
+check "no init: exit.json is this ask's" grep -q "\"ask_id\":\"$(cut -d' ' -f1 .harness/asks/analyst.current)\"" "$EJ"
+check "no init: both keys present and null" jqt '.rc == 127 and has("plugins") and .plugins == null and has("plugin_errors") and .plugin_errors == null' "$EJ"
+check "no init: no note or warning" no_notes
+unset FAKE_PLUGINS
+
+# T6 a successful run without a Stop hook event
+hsetup; export FAKE_NO_STOP_HOOK=1
+hsplit ask analyst "q"
+check "no Stop hook: rc 0" [ "$RC" -eq 0 ]
+check "no Stop hook: report relayed" grep -q "analyst report" <<<"$OUT"
+check "no Stop hook: the warning line, on stderr" grep -qxF "$STOPW" <<<"$ERR"
+check "no Stop hook: not on stdout" not_grep "without its Stop hook" <<<"$OUT"
+hsetup; export FAKE_CLAUDE_MODE=error
+hsplit ask analyst "q"
+check "no Stop hook, error result: stop_hook false" jqt '.stop_hook == false and .result == "error_during_execution"' "$EJ"
+check "no Stop hook, error result: no warning" no_notes
+unset FAKE_NO_STOP_HOOK
+hsetup
+hsplit ask analyst "q"
+check "Stop hook ran: no warning" no_notes
+
 # 15. a run that dies before init: no stale session id suggested; --keep falls back explicitly
 hsetup
 hrun ask analyst "first"
