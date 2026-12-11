@@ -59,13 +59,15 @@ CWD=${CWD%/}
 BYTE_CAP=8192   # longest command (bytes) and most cat/head/tail paths the gate resolves (#443)
 PATH_CAP=8
 CAP_HIT=0
+FLAG_HIT=0
 SESSION_ID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)
 TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)
 
 # Fixed strings: never interpolate per-call data (keeps the prompt cache stable).
 MSG_WRITE="Conductor cannot edit source. Delegate with the /implement skill (implementer worker). Direct writes are allowed only under docs/**/*.md, .harness/, and the .harness/ of a registered work folder (git worktree)."
 MSG_READ="Conductor does not read source. Delegate with the /analyze skill (analyst worker) and read its report. Direct reads are allowed only under .harness/, docs/, and *.md files."
-MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; for both groups, --attach is denied on every subcommand and -T/--template on create (also when quoted text holds such a word; use --body-file under .harness/ or docs/); git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files of conductor sessions (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
+MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files of conductor sessions (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
+MSG_FLAGS="Conductor shell refuses this git or gh flag or value: git and gh take only the listed flags. Quote a value that holds a space (--format='%h %s'). git status -s -b --short --branch --porcelain --untracked-files=; git branch -a -r -v --show-current; git log --oneline --stat --decorate --simplify-by-decoration -n -<N> --format= --date= --since= --until=; git diff --stat; git takes a long flag value only as --x=v. gh, each with --repo: pr create --head --base --title --body --body-file --recover --draft -d; pr view and issue view --json --jq --template --comments; pr list --state --limit --json --jq --template -t --search; pr checks --watch; pr comment --body --body-file -F; pr edit --title --body-file; pr merge --squash --auto --subject --body; pr close --comment -c; issue create --title --body --body-file --recover --label -l; issue list --state --limit --json --jq --template --label -l --search; issue comment --body --body-file; issue close --comment --reason; issue edit --add-label --remove-label --title --body-file; issue reopen --comment. --body-file, -F and --recover take a path under .harness/ or docs/. Delegate anything else with the /implement skill (implementer worker)."
 MSG_CAP="Conductor Bash command is over the cap: at most 8192 bytes, and at most 8 paths for cat, head or tail. Split it into several calls; put long text in a file under .harness/ and pass --body-file."
 
 # --- Bash allow/deny lists ---------------------------------------------------
@@ -73,37 +75,15 @@ MSG_CAP="Conductor Bash command is over the cap: at most 8192 bytes, and at most
 
 # Commands the conductor may run (matched against a whole masked segment).
 BASH_ALLOW='harness( .*)?'                                        # delegation CLI
-BASH_ALLOW="$BASH_ALLOW|"'gh( .*)?'                               # GitHub CLI (see GH_ALLOW, gh_segment_ok)
-BASH_ALLOW="$BASH_ALLOW|"'git status( (-[sb]+|--short|--branch|--porcelain(=v[12])?|--untracked-files=(no|normal|all)))*' # read-only git; no -v (prints diffs) ...
+BASH_ALLOW="$BASH_ALLOW|"'gh( .*)?'                               # GitHub CLI (flag_spec: subcommands, flags)
+BASH_ALLOW="$BASH_ALLOW|"'git (status|branch)( .*)?'            # read-only git (flag_spec lists the flags)
 BASH_ALLOW="$BASH_ALLOW|"'git log( .*)?'
 BASH_ALLOW="$BASH_ALLOW|"'git diff --stat( .*)?'                  # ... summaries only
-BASH_ALLOW="$BASH_ALLOW|"'git branch( (-a|-r|-v|--show-current))*'  # list only
 BASH_ALLOW="$BASH_ALLOW|"'git show( .*)?'                         # git_show_ok narrows it: --stat/--name-only, or rev:path
 BASH_ALLOW="$BASH_ALLOW|"'(cat|head|tail)( [^ ]+)+'               # cat_ls_segment_ok checks the files
 BASH_ALLOW="$BASH_ALLOW|"'(ls|stat)( [^ ]+)*'                     # listing and metadata, any path, never recursive
 BASH_ALLOW="$BASH_ALLOW|"'date( -u)?( \+[A-Za-z0-9%._:/,+-]*)?'      # read-only clock: no -s, no positional set-time form
 BASH_ALLOW="^($BASH_ALLOW)\$"
-
-# gh "<group> <subcommand>" pairs the conductor may run. api, run, repo,
-# auth, browse, issue delete|transfer|pin, pr diff|checkout|status are not here.
-GH_ALLOW='pr (create|view|list|checks|comment|edit|merge|close)'
-GH_ALLOW="$GH_ALLOW|"'issue (create|list|view|comment|close|edit|reopen)'
-
-# git long options that are denied anywhere in a git segment.
-GIT_DENY_LONG='output'                                            # writes files
-GIT_DENY_LONG="$GIT_DENY_LONG|delete|move|copy"                   # mutates branches
-GIT_DENY_LONG="$GIT_DENY_LONG|patch|unified|cc|binary|remerge-diff|dd|diff-merges|raw|check" # prints diff content
-
-# Letters of git short flags that are denied anywhere in a single-dash word (-D, -Df, -sp, -wpb, -sU5, -G., -o/x):
-#   o = --output (writes files)
-#   d D m M c C = branch delete / move / copy (mutates branches)
-#   p u U = patch / unified context (prints diff content)
-#   G S = git log pickaxe (probes file contents)
-GIT_DENY_SHORT='odDmMcCpuUGS'
-
-# Short branch: ` -` + alnum letters + a denied letter + the rest of the word + a space. The leading
-# space keeps --oneline and --date= out; the [A-Za-z0-9]* prefix keeps a second dash out.
-GIT_DENY="--($GIT_DENY_LONG)| -[A-Za-z0-9]*[$GIT_DENY_SHORT][^ ]* "
 
 deny() {
   jq -n --arg r "$1" \
@@ -261,7 +241,8 @@ writable() {
 # scan_command -> reads ONE command on stdin, scans it like the shell (single
 # quotes, double quotes, backslash escapes) and prints "<masked><TAB><raw>".
 # <masked> is the command with the contents of every '...' / "..." removed
-# (quote chars kept); <raw> is the text as written. Exits 1 (= deny) on anything
+# (quote chars kept), except a single-quoted word of rev characters ('HEAD~1'); <raw> is the text
+# as written. Exits 1 (= deny) on anything
 # that would make it more than one simple command: an unquoted ; & | < > # `
 # or newline, an unquoted $( $' $", ` or $( inside double quotes, an
 # unterminated quote. Newlines inside quotes are kept as spaces.
@@ -279,12 +260,13 @@ scan_command() {
           else if (c == "$" && (nx == "(" || nx == "\047" || nx == "\"")) bad = 1
           else {
             m = m c; r = r c
-            if (c == "\047") st = 1
+            if (c == "\047") { st = 1; q = "" }
             else if (c == "\"") st = 2
           }
         } else if (st == 1) {
           r = r c
-          if (c == "\047") { m = m c; st = 0 }
+          if (c == "\047") { m = m (q ~ /^[A-Za-z0-9._\/@~^-]+$/ && q !~ /(^|\/)\.\.(\/|$)/ ? q : "") c; st = 0 }
+          else q = q c
         } else {
           r = r c
           if (c == "\\") { r = r substr(line, i + 1, 1); i++ }
@@ -292,7 +274,7 @@ scan_command() {
           else if (c == "`" || (c == "$" && nx == "(")) bad = 1
         }
       }
-      if (st == 0) nl++; else r = r " "
+      if (st == 0) nl++; else { r = r " "; q = q " " }
     }
     END { if (st != 0 || bad || nl > 1) exit 1; print m "\t" r }
   '
@@ -306,16 +288,6 @@ has_expansion() {
     *[\$\{\}\*\?\[\]~\\]*) return 0 ;;
   esac
   return 1
-}
-
-# git_segment_ok RAW -> 0 when a git segment uses no denied option and no
-# rev:path (flag checks run on the raw text with quoting removed: "-D" == -D)
-git_segment_ok() {
-  local norm
-  norm=$(printf ' %s ' "$1" | tr -d "\"'\\\\")
-  case "$norm" in *:*) return 1 ;; esac
-  printf '%s' "$norm" | grep -Eq -- "$GIT_DENY" && return 1
-  return 0
 }
 
 # plain_tok TOKEN -> 0 when TOKEN has no quote or backslash
@@ -345,77 +317,120 @@ bodyfile_ok() {
   canon "$v" && doc_rel_ok "$CANON_PHYS"
 }
 
-# gh_segment_ok MASKED RAW -> 0 only for "gh pr|issue <sub>" with <sub> in GH_ALLOW
-# (merge without -d and --admin, close without -d, no --attach, create without -T/--template). Global flags -R/--repo/--hostname (and --x=y) may precede
-# the group. Everything up to and including the subcommand is read from the
-# MASKED segment and must be plain unquoted tokens, so quoting cannot make this
-# parser disagree with gh. --body-file/-F values must be plain paths under
-# .harness/ or docs/. Flag checks on the rest of the segment use the raw text
-# with quoting removed, so "--delete-branch" == --delete-branch.
-gh_segment_ok() {
-  local norm tok group sub nflag=0 mflag=0 want=0 v
-  norm=$(printf '%s ' "$2" | tr -d "\"'\\\\" | tr -s ' ')
-  set -f
-  set -- $1
-  set +f
-  shift   # "gh"
-  while [ $# -gt 0 ]; do
-    plain_tok "$1" || return 1
-    case "$1" in
-      -R|--repo|--hostname) [ $# -ge 2 ] || return 1; plain_tok "$2" || return 1; shift 2 ;;
-      --repo=*|--hostname=*) shift ;;
-      -*) return 1 ;;
-      *) break ;;
-    esac
+# flag_spec "<tool> <subcommand>" -> the allowed git and gh subcommands: first the shape of the
+# positionals (- none, n one number, m numbers, v revs and paths), then every allowed flag (a bare
+# name takes no value; =t any one word, =i digits, =f a --body-file path; -# is git's -<number>).
+flag_spec() {
+  case "$1" in
+    'git status')       echo '- -s --short -b --branch --porcelain --porcelain=t --untracked-files=t' ;;
+    'git branch')       echo '- -a -r -v --show-current' ;;
+    'git log')          echo 'v --oneline --stat --decorate --simplify-by-decoration -n=i -# --format=t --date=t --since=t --until=t' ;;
+    'git diff')         echo 'v --stat' ;;
+    'gh pr create')     echo '- --head=t --base=t --title=t --body=t --body-file=f --recover=f --draft -d --repo=t' ;;
+    'gh pr view')       echo 'n --json=t --jq=t --template=t --comments --repo=t' ;;
+    'gh pr list')       echo '- --state=t --limit=i --json=t --jq=t --template=t -t=t --search=t --repo=t' ;;
+    'gh pr checks')     echo 'n --watch --repo=t' ;;
+    'gh pr comment')    echo 'n --body=t --body-file=f -F=f --repo=t' ;;
+    'gh pr edit')       echo 'n --title=t --body-file=f --repo=t' ;;
+    'gh pr merge')      echo 'n --squash --auto --subject=t --body=t --repo=t' ;;
+    'gh pr close')      echo 'n --comment=t -c=t --repo=t' ;;
+    'gh issue create')  echo '- --title=t --body=t --body-file=f --label=t -l=t --recover=f --repo=t' ;;
+    'gh issue list')    echo '- --state=t --limit=i --json=t --jq=t --template=t --label=t -l=t --search=t --repo=t' ;;
+    'gh issue view')    echo 'n --json=t --jq=t --template=t --comments --repo=t' ;;
+    'gh issue comment') echo 'n --body=t --body-file=f --repo=t' ;;
+    'gh issue close')   echo 'n --comment=t --reason=t --repo=t' ;;
+    'gh issue edit')    echo 'm --add-label=t --remove-label=t --title=t --body-file=f --repo=t' ;;
+    'gh issue reopen')  echo 'n --comment=t --repo=t' ;;
+    *) return 1 ;;
+  esac
+}
+
+# value_ok SHAPE VALUE -> 0 when a flag value has the listed shape
+value_ok() {
+  case "$1" in
+    i) case "$2" in ''|*[!0-9]*) return 1 ;; esac ;;
+    f) bodyfile_ok "$2" || return 1 ;;
+  esac
+}
+
+# flags_ok MASKED RAW -> 0 for a flag_spec subcommand with only listed flags, values and positionals.
+# The masked segment holds no quoted space and "\ " is refused, so a split at spaces yields the
+# arguments git and pflag see. gh takes "--x v" and "--x=v", git a long flag's value only as "--x=v".
+# gh -R/--repo/--hostname may precede the group. FLAG_HIT=1 on return: a flag or value was refused.
+flags_ok() {
+  local masked=$1 raw=$2 tool key spec pos w name rest c seen shape want="" n=0 dd=0
+  set -f; set -- $masked; set +f
+  tool=$1; shift
+  if [ "$tool" = gh ]; then
+    while [ $# -gt 0 ]; do
+      plain_tok "$1" || return 1
+      case "$1" in
+        -R|--repo|--hostname) [ $# -ge 2 ] && plain_tok "$2" || return 1; shift 2 ;;
+        --repo=*|--hostname=*) shift ;;
+        -*) FLAG_HIT=1; return 1 ;;
+        *) break ;;
+      esac
+    done
+    [ $# -ge 2 ] || return 1
+    key="gh $1 $2"; shift 2
+  else
+    [ $# -ge 1 ] || return 1
+    case "$raw" in *:*) return 1 ;; esac   # rev:path and :(magic) pathspecs
+    key="git $1"; shift
+  fi
+  spec=$(flag_spec "$key") || return 1
+  case "$masked" in *'\ '*) FLAG_HIT=1; return 1 ;; esac
+  pos=${spec%% *}; spec=" ${spec#* } "
+  for w in "$@"; do
+    FLAG_HIT=1
+    if [ -n "$want" ]; then   # the value of the flag before it: pflag takes it even with a leading -
+      value_ok "$want" "$w" || return 1
+      want=""
+    else
+      case "$dd$w" in
+        0--) [ "$pos" = v ] || return 1; dd=1 ;;
+        0-[0-9]*) case "$spec" in *' -# '*) ;; *) return 1 ;; esac
+                  case "${w#-}" in *[!0-9]*) return 1 ;; esac ;;
+        0--*) name=${w%%=*}
+              plain_tok "$name" || return 1
+              if [ "$name" != "$w" ] || [ "${spec#*" $w "}" = "$spec" ]; then   # not a flag without a value
+                case "$spec" in *" $name="*) ;; *) return 1 ;; esac
+                shape=${spec#*" $name="}; shape=${shape%% *}
+                if [ "$name" != "$w" ]; then value_ok "$shape" "${w#*=}" || return 1
+                elif [ "$tool" = gh ]; then want=$shape
+                else return 1; fi
+              fi ;;
+        0-?*) rest=${w#-}; seen=""
+              while [ -n "$rest" ]; do   # flags without a value, then at most one with its value
+                c=${rest:0:1}; rest=${rest:1}
+                case "$spec" in
+                  *" -$c "*) case "$seen" in *"$c"*) return 1 ;; esac; seen=$seen$c ;;
+                  *" -$c="*) shape=${spec#*" -$c="}; shape=${shape%% *}
+                             case "$rest" in
+                               '') want=$shape ;;
+                               =*) return 1 ;;   # pflag drops this "=", so gh reads another value than this
+                               *) value_ok "$shape" "$rest" || return 1 ;;
+                             esac
+                             break ;;
+                  *) return 1 ;;
+                esac
+              done ;;
+        *) FLAG_HIT=0   # a positional
+           case "$pos" in
+             n|m) case "$w" in ''|*[!0-9]*) return 1 ;; esac
+                  n=$((n + 1)); [ "$pos" = m ] || [ "$n" -le 1 ] || return 1 ;;
+             v) # git diff turns into --no-index for a path outside the repository: none starts with /
+                case "$dd$w" in
+                  0\'*\') w=${w#?}; case "${w%?}" in ''|[-./~^]*|*[!A-Za-z0-9._/@~^-]*) return 1 ;; esac ;;
+                  0[-./]*|0*[!A-Za-z0-9._/@-]*|1/*|1*[\"\'\\]*) return 1 ;;
+                esac ;;
+             *) return 1 ;;
+           esac ;;
+      esac
+    fi
+    FLAG_HIT=0
   done
-  [ $# -ge 1 ] || return 1
-  group=$1
-  shift
-  [ $# -ge 1 ] || return 1
-  sub=$1
-  shift
-  plain_tok "$sub" || return 1
-  printf '%s' "$group $sub" | grep -Eq "^($GH_ALLOW)\$" || return 1
-  # --body-file / -F values (also --body-file=x, -Fx, clusters like -dF): read
-  # from the masked tail, must be plain paths under .harness/ or docs/
-  for tok in "$@"; do
-    if [ "$want" -eq 1 ]; then want=0; bodyfile_ok "$tok" || return 1; continue; fi
-    case "$tok" in
-      --body-file|--recover) mflag=$((mflag + 1)); want=1 ;;
-      --body-file=*|--recover=*) mflag=$((mflag + 1)); bodyfile_ok "${tok#*=}" || return 1 ;;
-      --*) ;;
-      -*F*) mflag=$((mflag + 1)); v=${tok#*F}
-            if [ -n "$v" ]; then bodyfile_ok "$v" || return 1; else want=1; fi ;;
-    esac
-  done
-  [ "$want" -eq 0 ] || return 1
-  # quote-stripped view: a flag that only appears once quotes are removed
-  # ("--body-file") must not slip past the check above, and the per-command
-  # flag denials apply to it
-  set -f
-  set -- $norm
-  set +f
-  for tok in "$@"; do
-    case "$tok" in
-      --body-file|--body-file=*|--recover|--recover=*) nflag=$((nflag + 1)) ;;
-      --delete-branch|--delete-branch=*) [ "$group $sub" != 'pr merge' ] && [ "$group $sub" != 'pr close' ] || return 1 ;;
-      --admin|--admin=*) [ "$group $sub" != 'pr merge' ] || return 1 ;;   # #413: branch protection must not be bypassed
-      --attach|--attach=*) return 1 ;;   # #443 F8: uploads a local file to GitHub; no allowed subcommand needs it
-      --template|--template=*) [ "$sub" != create ] || return 1 ;;   # #443 F8: create reads a local file as the body (view/list --template is a Go output template)
-      --*) ;;
-      -*F*) nflag=$((nflag + 1)) ;;
-    esac
-    case "$tok" in
-      --*) ;;
-      -*T*) [ "$sub" != create ] || return 1 ;;   # #443 F8: -T is --template; clusters (-dT f, -Tf) too
-    esac
-    case "$tok" in
-      --*) ;;
-      -*d*) [ "$group $sub" != 'pr merge' ] && [ "$group $sub" != 'pr close' ] || return 1 ;;
-    esac
-  done
-  [ "$nflag" -le "$mflag" ] || return 1
-  return 0
+  [ -z "$want" ] || { FLAG_HIT=1; return 1; }
 }
 
 # unquoted_text_ok RAW -> 0 when the segment's shell text is plain. Outside
@@ -633,9 +648,7 @@ bash_ok() {
   printf ' %s ' "$seg" | grep -Eq '[ /=]\.\.([ /]|$)' && return 1
   case "$seg" in
     git\ show|git\ show\ *) git_show_ok "$seg" || return 1 ;;
-    git\ *)          git_segment_ok "$raw" || return 1
-                     ;;
-    gh|gh\ *)        gh_segment_ok "$seg" "$raw" || return 1 ;;
+    git\ *|gh|gh\ *) flags_ok "$seg" "$raw" || return 1 ;;
     cat\ *|head\ *|tail\ *|ls|ls\ *|stat\ *) cat_ls_segment_ok "$seg" || return 1 ;;
   esac
   printf '%s' "$seg" | grep -Eq "$BASH_ALLOW"
@@ -677,7 +690,7 @@ case "$TOOL" in
     # bytes, not characters: a hook past its timeout lets the call run (wiki live-gate-edit), so
     # scan_command and canon never see an input they could take minutes over
     [ "$(printf '%s' "$BCMD" | LC_ALL=C wc -c | tr -d ' ')" -le "$BYTE_CAP" ] || deny "$MSG_CAP"
-    bash_ok "$BCMD" || { [ "$CAP_HIT" -eq 1 ] && deny "$MSG_CAP"; deny "$MSG_BASH"; } ;;
+    bash_ok "$BCMD" || { [ "$CAP_HIT" -eq 1 ] && deny "$MSG_CAP"; [ "$FLAG_HIT" -eq 1 ] && deny "$MSG_FLAGS"; deny "$MSG_BASH"; } ;;
 esac
 
 exit 0

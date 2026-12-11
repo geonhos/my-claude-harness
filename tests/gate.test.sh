@@ -282,10 +282,71 @@ expect deny  $C "bash git log tab -sp"    "$(bcmd "git log -1${TAB}-sp")"
 expect allow $C "bash git log -1 --stat"  "$(bcmd 'git log -1 --stat')"
 expect allow $C "bash git diff --stat"    "$(bcmd 'git diff --stat')"
 expect allow $C "bash git log --oneline -5" "$(bcmd 'git log --oneline -5')"
-expect allow $C "bash git log -wW"        "$(bcmd 'git log -1 -wW')"
+expect deny  $C "bash git log -wW"        "$(bcmd 'git log -1 -wW')"
 expect allow $C "bash git log --format"   "$(bcmd "git log -1 --format='%h %s'")"
 expect allow $C "bash git log --since --date" "$(bcmd 'git log --since=2.weeks --date=short --decorate --oneline')"
 expect allow $C "bash git status -sb"     "$(bcmd 'git status -sb')"
+
+# --- Bash: git / gh flag allowlist (#540) -------------------------------------
+FLAGS_PAT='Conductor shell refuses this git or gh flag or value: git and gh take only the listed flags*'
+# dflag COMMAND -> deny with the flag reason
+dflag() {
+  expect deny $C "flag: $1" "$(bcmd "$1")"
+  expect_field $REASON "$FLAGS_PAT" "flag reason: $1" "$(bcmd "$1")"
+}
+dflag 'git log --pat'                       # unlisted long
+dflag 'gh pr view 1 --web'
+dflag 'gh issue comment 1 --edit-last'
+dflag 'gh pr merge 1 --rebase'
+dflag 'gh issue edit 1 --body x'            # listed for create, not for edit
+dflag 'git log -W'                          # unlisted short
+dflag 'gh issue view 1 -c'
+dflag 'gh pr view 1 -R o/r'                 # -R only before the group
+dflag 'git log -N'
+dflag 'git log -1 -wW'                      # unlisted cluster
+dflag 'gh pr merge 1 -sa'
+dflag 'git branch -vv'
+dflag 'git diff --stat --no-index a b'
+dflag 'git log --since 2.weeks'             # git takes a long flag value only as --x=v
+dflag 'gh issue list --limit 5x'            # value shape
+dflag 'git log -3 --format=%h\ %s'          # "\ " splits the word the gate reads
+dflag 'gh issue comment 1 --body x\ --body --edit-last'
+dflag 'gh issue comment 1 --body x\ --body --body-file=/etc/passwd'
+# positionals: rev or number shapes only
+expect deny $C "git diff --stat implicit no-index"        "$(bcmd 'git diff --stat /etc/hosts README.md')"
+expect deny $C "git diff --stat -- implicit no-index"     "$(bcmd 'git diff --stat -- /etc/hosts /dev/null')"
+expect deny $C "git log quoted flag"                      "$(bcmd "git log -1 '-W'")"
+expect deny $C "git log joined quoted rev"                "$(bcmd "git log -1 'HEAD''~1'")"
+expect deny $C "gh issue close two numbers"               "$(bcmd 'gh issue close 1 2')"
+# pflag drops the = of -F=x and reads x; "=bin" resolves under docs/, "bin/harness" does not
+mkdir -p "$GATE_HOME/chk/docs" "$GATE_HOME/chk/bin"; : > "$GATE_HOME/chk/docs/harness"; : > "$GATE_HOME/chk/bin/harness"
+ln -s docs "$GATE_HOME/chk/=bin"
+CWD=$GATE_HOME/chk                          # the gate resolves --body-file paths from the payload cwd
+dflag 'gh pr comment 1 -F=bin/harness'
+CWD=/repo
+# every listed flag of every subcommand stays allowed
+aflag() { expect allow $C "listed: $1" "$(bcmd "$1")"; }
+aflag 'git status -s -b --short --branch --porcelain=v2 --untracked-files=all'
+aflag 'git branch -r -v --show-current'
+aflag "git log --oneline --stat --decorate --simplify-by-decoration -n 5 -n5 -3 --date=short --since=2.weeks --until='1 day ago' --format='%h %s'"
+aflag "git diff --stat 'HEAD~1' main...HEAD -- docs/wiki/index.md"
+aflag "gh pr create --head b --base main --title 'a b' --body 'c d' --draft -d --repo o/r"
+aflag 'gh pr create --body-file .harness/pr.md --recover .harness/recover.json'
+aflag "gh pr view 12 --json title --jq .title --template '{{.title}}' --comments"
+aflag "gh pr list --state open --limit 20 --json number --jq '.[0]' --template '{{.}}' -t x --search 'is:open'"
+aflag 'gh pr checks 12 --watch'
+aflag "gh pr comment 12 --body 'ok done'"
+aflag "gh pr edit 12 --title 'new title' --body-file=.harness/pr.md"
+aflag "gh pr merge 12 --squash --auto --subject 'x (#1)' --body y"
+aflag "gh pr close 12 --comment 'not needed'"
+aflag 'gh issue create --title t --body b --label bug -l needs-user --body-file docs/x.md'
+aflag "gh issue list --limit 50 --state all --json number --jq length --template '{{.}}' --label bug -l x --search y"
+aflag 'gh issue view 540 --json body --jq .body --comments'
+aflag "gh issue comment 540 --body='done now'"
+aflag 'gh issue close 540 --reason completed --comment ok'
+aflag 'gh issue edit 1 2 3 --add-label x --remove-label y --title z'
+aflag 'gh issue reopen 540 --comment again'
+aflag "gh issue comment 540 --body 'a/../b'"   # a quoted value is any word
 
 # --- Bash: cat / ls ----------------------------------------------------------
 expect allow $C "bash cat report"         "$(bcmd 'cat .harness/reports/analyst.md')"
@@ -688,10 +749,11 @@ for s in 'ONE command per call: harness (also harness -C <dir> ..., harness lane
   'date, date -u, date +FORMAT (read-only)' 'No ; & | redirects, backticks or $('; do
   expect_field $REASON "*$s*" "bash reason lists: $s" "$(bcmd 'npm test')"
 done
-# #443 F8: the reason states the gh file-flag limits for both groups, so a denied --attach or -T is explained
-expect_field $REASON "*--attach is denied on every subcommand*" "reason: gh issue comment --attach" "$(bcmd 'gh issue comment 5 --attach x')"
-expect_field $REASON "*-T/--template on create*"                "reason: gh issue create -T"        "$(bcmd 'gh issue create -T bug')"
-expect_field $REASON "*for both groups*"                        "reason: gh pr create --template"   "$(bcmd 'gh pr create --template x')"
+# #540: a denied --attach, -T or --template gets the flag reason, which says what the conductor may use
+expect_field $REASON "$FLAGS_PAT" "reason: gh issue comment --attach" "$(bcmd 'gh issue comment 5 --attach x')"
+expect_field $REASON "$FLAGS_PAT" "reason: gh issue create -T"        "$(bcmd 'gh issue create -T bug')"
+expect_field $REASON "*--body-file, -F and --recover take a path under .harness/ or docs/*" "reason: gh pr create --template" "$(bcmd 'gh pr create --template x')"
+expect_field $REASON "*Quote a value that holds a space (--format='%h %s')*" "reason: git log --format with a space" "$(bcmd 'git log -3 --format=%h\ %s')"
 # every deny reason names the skill to use, not a raw `harness ask`
 expect_field $REASON "*/implement*" "skill named: write" "$(tool Write '{"file_path":"src/a.ts","content":"x"}')"
 expect_field $REASON "*/analyze*"   "skill named: read"  "$(tool Read '{"file_path":"src/a.ts"}')"
