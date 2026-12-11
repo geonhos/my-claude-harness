@@ -5,6 +5,7 @@ set -u
 VERIFY="$HERE/../bin/harness-verify"
 ROOT=$(mktemp -d)
 trap 'rm -rf "$ROOT"' EXIT
+probe_stderr "$ROOT/probe-stderr"
 N=0
 
 # newrepo -> sets R to a fresh git repo with one commit (cwd stays put)
@@ -463,7 +464,7 @@ check "format with file argument" [ "$RC" -eq 0 ]
 # --- jq missing never blocks ------------------------------------------------------------
 newrepo
 JB=$(mktemp -d); for b in cat sed awk tr; do ln -s "$(command -v $b)" "$JB/$b"; done
-OUT=$(cd "$R" && printf '{}' | PATH="$JB" /bin/bash "$VERIFY" stop 2>&1); RC=$?
+OUT=$(cd "$R" && printf '{}' | PATH="$JB" /bin/bash "$VERIFY" stop 2>&1); RC=$?; probe_err "$OUT"
 check "no jq rc 0" [ "$RC" -eq 0 ]
 check "no jq one stderr line" [ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" -eq 1 ]
 check "no jq mentions jq" grep -q jq <<<"$OUT"
@@ -762,7 +763,7 @@ git -C "$R" branch -M main
 cfg "$(jq -n -c --arg l "$REPO_LINT" '{lint: $l}')"
 for f in $LINT_FILES; do mkdir -p "$(dirname "$R/$f")"; clean_sh "$f"; done
 # lintrun PATHVALUE -> `run lint` in $R under that PATH; sets OUT (stdout+stderr) and RC
-lintrun() { OUT=$(cd "$R" && PATH=$1 /bin/bash "$VERIFY" run lint 2>&1 </dev/null); RC=$?; }
+lintrun() { OUT=$(cd "$R" && PATH=$1 /bin/bash "$VERIFY" run lint 2>&1 </dev/null); RC=$?; probe_err "$OUT"; }
 out_has() { printf '%s' "$OUT" | grep -qF -- "$1"; }
 
 STUB="$ROOT/sc-stub"; mkdir -p "$STUB"
@@ -810,5 +811,6 @@ else
   echo "skip: repo lint real-binary cases (shellcheck not installed)"
 fi
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

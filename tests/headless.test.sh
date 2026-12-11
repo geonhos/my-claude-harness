@@ -3,6 +3,7 @@
 # tests/fake-claude. Run: /bin/bash tests/headless.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
 
 hsetup() {
   setup
@@ -54,7 +55,9 @@ check "maxturns: --keep hint" grep -q -- "--keep" <<<"$OUT"
 
 # 4. hang + close --force
 hsetup; export FAKE_CLAUDE_MODE=hang
-( hrun ask analyst "q" --timeout 60000; echo "$RC" > "$WORK/ask.rc"; echo "$OUT" > "$WORK/ask.out" ) &
+# PROBE_ERR=/dev/null (here and below, #548): a run that outlives `close` makes lib/ print "line N: .harness/asks/<role>.current:
+# No such file or directory" (`< FILE 2>/dev/null` in hl_alive and dash_step_fields). Remove with the lib/ fix.
+( PROBE_ERR=/dev/null hrun ask analyst "q" --timeout 60000; echo "$RC" > "$WORK/ask.rc"; echo "$OUT" > "$WORK/ask.out" ) &
 bg=$!
 i=0; while [ $i -lt 50 ] && [ ! -f .harness/asks/analyst.pid ]; do sleep 0.2; i=$((i + 1)); done
 hrun close analyst
@@ -132,7 +135,7 @@ unset HARNESS_HL_MAX_S
 
 # 10. harness-run refuses without HARNESS_ROLE=worker
 hsetup
-OUT=$(env -u HARNESS_ROLE PATH="$HERE/../bin:$PATH" /bin/bash "$HERE/../bin/harness-run" analyst x . 2>&1); RC=$?
+OUT=$(env -u HARNESS_ROLE PATH="$HERE/../bin:$PATH" /bin/bash "$HERE/../bin/harness-run" analyst x . 2>&1); RC=$?; probe_err "$OUT"
 check "harness-run: refuses non-worker" [ "$RC" -ne 0 ]
 
 # 11. harness-view golden output
@@ -181,6 +184,7 @@ hsplit() {
     env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>"$WORK/hsplit.err")
   RC=$?
   ERR=$(cat "$WORK/hsplit.err")
+  probe_err "$ERR"
 }
 # no_notes — neither stream carries one of the three lines
 no_notes() { ! grep -Eq 'ran without plugin|plugin load error|without its Stop hook' <<<"$OUT$ERR"; }
@@ -326,7 +330,7 @@ killpids "$FAKE_DIR/claude.pids"
 wait "$bg"
 export FAKE_CLAUDE_MODE=success
 hrun close analyst
-hrun ask analyst "after close" --keep
+PROBE_ERR=/dev/null hrun ask analyst "after close" --keep   # stale pid, no .current: hl_alive noise, as above
 check "keep close: no resume across a close" not_logged "--resume"
 check "keep close: says a close ended it" grep -q "closed" <<<"$OUT"
 check "keep close: runs fresh" grep -q "running fresh" <<<"$OUT"
@@ -397,8 +401,8 @@ hdirect() { # hdirect MODE MAX_S -> starts harness-run under a parent that never
   rm -f "$FAKE_DIR/claude.pids"
   # perl forks the runner and then sleeps without wait(): a SIGKILLed runner stays a zombie
   HARNESS_ROLE=worker FAKE_CLAUDE_MODE=$1 PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" \
-    perl -e 'unless (fork) { open STDOUT, ">/dev/null"; open STDERR, ">&STDOUT"; exec @ARGV } sleep 12' \
-    /bin/bash "${HR_BIN:-$HERE/../bin/harness-run}" analyst RUN-$$-$1 "$PWD" &
+    perl -e 'unless (fork) { open STDOUT, ">/dev/null"; exec @ARGV } sleep 12' \
+    /bin/bash "${HR_BIN:-$HERE/../bin/harness-run}" analyst RUN-$$-$1 "$PWD" 2>>"$PROBE_ERR" &
   i=0; while [ $i -lt 50 ] && ! grep -q . .harness/asks/analyst.pid 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
   i=0; while [ $i -lt 50 ] && ! [ -s "$FAKE_DIR/claude.pids" ]; do sleep 0.1; i=$((i + 1)); done
   RID=$(awk 'NR == 1 { print $1 }' .harness/asks/analyst.pid); RPID=$(awk 'NR == 1 { print $2 }' .harness/asks/analyst.pid)
@@ -487,7 +491,8 @@ stty tostop
 cd "$WORK"
 HARNESS_ROLE=worker FAKE_CLAUDE_MODE=success PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" /bin/bash "$HERE/../bin/harness-run" analyst TTY-$$ "$WORK"
 EOS
-  perl -e 'alarm 15; exec @ARGV' script -q /dev/null /bin/bash "$WORK/tty.sh" </dev/null >/dev/null 2>&1
+  perl -e 'alarm 15; exec @ARGV' script -q /dev/null /bin/bash "$WORK/tty.sh" </dev/null >"$WORK/tty.out" 2>&1
+  probe_err "$(cat "$WORK/tty.out")"
   check "tty tostop: the run finished normally (not stopped, not watchdog-killed)" jqt '.rc == 0 and .killed == null' .harness/asks/analyst.exit.json
   # a stopped run outlives script(1): harness-run removes its pid file only when it ends, so one that is
   # still there names a live runner and a possibly stopped (state T) pipeline group (#418)
@@ -538,7 +543,7 @@ last_line() { printf '%s\n' "$OUT" | tail -n 1; }
 # nsplit ARGS... — like hrun, stdout only in OUT (the next: lines are part of stdout)
 nsplit() {
   OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=5 PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" \
-    perl -e 'alarm(60);exec(@ARGV)' env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>/dev/null)
+    perl -e 'alarm(60);exec(@ARGV)' env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>>"$PROBE_ERR")
   RC=$?
 }
 WR="--keep 'Write the report for the task you just finished.'"
@@ -590,7 +595,7 @@ check "watchdog, no session: no --keep resume hint" not_grep "keep resumes sessi
 killpids "$FAKE_DIR/claude.pids"
 unset HARNESS_HL_MAX_S
 hsetup; export FAKE_CLAUDE_MODE=hang
-( nsplit ask analyst "q" --timeout 60000; printf '%s\n' "$OUT" > "$WORK/k.out" ) &
+( PROBE_ERR=/dev/null nsplit ask analyst "q" --timeout 60000; printf '%s\n' "$OUT" > "$WORK/k.out" ) &
 bg=$!
 i=0; while [ $i -lt 50 ] && ! grep -q . .harness/asks/analyst.session 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
 hrun close analyst --force
@@ -710,5 +715,6 @@ nsplit report analyst
 check "next report of a gone run: unfinished is the conductor's call" has "next: your call: the run is gone without a result; $UNF"
 check "next report of a gone run: the keep form last" [ "$(last_line)" = "next: ask it to write the report: harness ask analyst $WR" ]
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

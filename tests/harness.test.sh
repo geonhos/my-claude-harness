@@ -2,6 +2,7 @@
 # bin/harness (headless runner only): preconditions, worker guard, report, defaults, init. Run: /bin/bash tests/harness.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
 
 # --- preconditions -----------------------------------------------------------
 setup
@@ -275,6 +276,7 @@ report_split() {
   SOUT=$(HOME="$FAKE_HOME" PATH="$GH_PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" report analyst 2>"$WORK/err"); RC=$?
   SERR=$(cat "$WORK/err"); OUT="$SOUT
 $SERR"
+  probe_err "$SERR"
 }
 # no label named exactly `wiki`: no issue call, one stdout line, the Notes stay in the report
 notes_case '- seen in bin/harness:1\n- also in bin/harness:2\n'
@@ -327,7 +329,7 @@ for t in bash sh awk sed cut grep date git jq mkdir cat printf ls wc tr head tai
 done
 mkdir -p .harness/reports .harness/asks; printf '1700000000-1-1 1700000000\n' > .harness/asks/analyst.current
 printf '# analyst report\nstatus: done\n## Notes\n- seen in bin/harness:1\n' > .harness/reports/analyst.md
-fin analyst; OUT=$(PATH="$WORK/nogh" /bin/bash "$HARNESS" report analyst 2>&1); RC=$?
+fin analyst; OUT=$(PATH="$WORK/nogh" /bin/bash "$HARNESS" report analyst 2>&1); RC=$?; probe_err "$OUT"
 check "notes gh missing: rc 0" [ "$RC" -eq 0 ]
 check "notes gh missing: warns" grep -q 'harness: wiki: gh not found' <<<"$OUT"
 
@@ -548,6 +550,7 @@ odd_case "permissions not object" '{"permissions":"x"}\n' "has a permissions tha
 odd_case "deny not array" '{"permissions":{"deny":"nope"},"model":"x"}\n' "has a permissions.deny that is not an array"
 check "init odd: deny message is not the permissions one" bash -c '! grep -qF "permissions that is not an object" <<<"$1"' _ "$OUT"
 ERR=$(PATH="$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" init 2>&1 >/dev/null)
+probe_err "$ERR"
 check "init odd: message on stderr" grep -q "permissions.deny" <<<"$ERR"
 odd_case "allow not array" '{"permissions":{"allow":"nope"},"model":"x"}\n' "has a permissions.allow that is not an array"
 odd_case "ask not array" '{"permissions":{"ask":{"a":1}}}\n' "has a permissions.ask that is not an array"
@@ -738,7 +741,7 @@ RB='<!-- harness:rules begin -->'; RE='<!-- harness:rules end -->'
 RTPL="$HERE/../claude/templates/agents-rules.md"
 rules_expected() { printf '%s\n' "$RB"; cat "$RTPL"; printf '%s\n' "$RE"; }
 # irun ARGS... -> OUT (stdout), ERR (stderr), RC; no alarm needed, init is file work
-irun() { OUT=$(PATH="$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>"$WORK/err"); RC=$?; ERR=$(cat "$WORK/err"); }
+irun() { OUT=$(PATH="$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>"$WORK/err"); RC=$?; ERR=$(cat "$WORK/err"); probe_err "$ERR"; }
 # rsetup — fresh git checkout with no harness state and no AGENTS.md
 rsetup() { setup; git init -q; rm -rf .harness .claude AGENTS.md; }
 excl_count() { grep -cxF AGENTS.md .git/info/exclude; }
@@ -828,7 +831,7 @@ check "rules 10: --no-agent still creates it" cmp -s <(rules_expected) AGENTS.md
 # 11: template missing (broken install): note on stderr, the rest of init runs
 SCR=$(mktemp -d); WORKS="$WORKS $SCR"; cp -R "$HERE/../bin" "$HERE/../lib" "$SCR/"
 rsetup
-OUT=$(PATH="$SCR/bin:$PATH" env -u HARNESS_ROLE /bin/bash "$SCR/bin/harness" init 2>"$WORK/err"); RC=$?; ERR=$(cat "$WORK/err")
+OUT=$(PATH="$SCR/bin:$PATH" env -u HARNESS_ROLE /bin/bash "$SCR/bin/harness" init 2>"$WORK/err"); RC=$?; ERR=$(cat "$WORK/err"); probe_err "$ERR"
 check "rules 11: template missing: rc 0" [ "$RC" = 0 ]
 check "rules 11: template missing: note on stderr" grep -qF "note: harness rules template not found ($(cd "$SCR/lib" && pwd -P)/../claude/templates/agents-rules.md); AGENTS.md skipped" <<<"$ERR"
 check "rules 11: template missing: no AGENTS.md, rest of init ran" bash -c '[ ! -e AGENTS.md ] && [ -d .harness/asks ]'
@@ -861,6 +864,7 @@ chmod 644 AGENTS.md
 
 setup; rm -rf .harness
 INIT_OUT=$(PATH="$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" init 2>"$WORK/init.err")
+probe_err "$(cat "$WORK/init.err")"
 check "init: full workers hint" grep -qF "workers run as detached headless Claude sessions: follow them in the harness-workers band (mods/harness-workers) or with 'harness status'" <<<"$INIT_OUT"
 check "init: stderr is empty" [ ! -s "$WORK/init.err" ]
 
@@ -1024,7 +1028,7 @@ check "init labels hang: one line says why" [ "$(label_lines)" = "note: GitHub l
 lbl_setup
 NOGH="$WORK/nogh"; mkdir -p "$NOGH"; ln -s "$(command -v jq)" "$NOGH/jq"
 check "init labels no gh: the restricted PATH has no gh" bash -c '! PATH="$1:/usr/bin:/bin" command -v gh' _ "$NOGH"
-OUT=$(HOME="$FAKE_HOME" PATH="$NOGH:/usr/bin:/bin" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" init 2>&1); RC=$?
+OUT=$(HOME="$FAKE_HOME" PATH="$NOGH:/usr/bin:/bin" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" init 2>&1); RC=$?; probe_err "$OUT"
 check "init labels no gh: exit 0" [ "$RC" -eq 0 ]
 check "init labels no gh: one line says why" [ "$(label_lines)" = "note: GitHub labels follow-up, needs-user, wiki not created: gh not found" ]
 
@@ -1061,5 +1065,6 @@ check "status: stray .harness/ (no asks/) left unchanged" [ "$(find .harness | s
 if git -C "$HERE/.." rev-parse --git-dir >/dev/null 2>&1; then
   check "docs/superpowers has no tracked files" [ -z "$(git -C "$HERE/.." ls-files docs/superpowers)" ]
 fi
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

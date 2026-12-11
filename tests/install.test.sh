@@ -7,6 +7,7 @@ REPO=$(cd "$HERE/.." && pwd)
 
 ROOT=$(mktemp -d)
 trap 'rm -rf "$ROOT"' EXIT
+probe_stderr "$ROOT/probe-stderr"
 newdir() { mkdir -p "$ROOT/$1" && echo "$ROOT/$1"; }
 
 # install_in DIR: run install.sh with every target under DIR; sets RC, output in DIR/out.txt
@@ -335,7 +336,7 @@ check "resume hook prefix line" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOut
 check "resume hook has file content" grep -qx 'Goal: g' <(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext)
 OUT=$(cd "$HE" && printf '{"cwd":"%s","source":"clear"}' "$HW" | env -u HARNESS_ROLE /bin/bash "$RESUME" 2>/dev/null)
 check "resume hook uses stdin cwd" jqt .hookSpecificOutput.additionalContext <<<"$OUT"
-OUT=$(cd "$HW" && env -u HARNESS_ROLE PATH=/usr/bin:/bin /bin/bash "$RESUME" </dev/null 2>&1); RC=$?
+OUT=$(cd "$HW" && env -u HARNESS_ROLE PATH=/usr/bin:/bin /bin/bash "$RESUME" </dev/null 2>&1); RC=$?; probe_err "$OUT"
 check "resume hook works with no jq on PATH (rc 0)" [ "$RC" -eq 0 ]
 
 # wiki index injection
@@ -396,20 +397,20 @@ printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/osa.args"\n' "$ROOT" > "$NB/osas
 JQD=$(dirname "$(command -v jq)")
 IN=$(printf '{"agent_type":"conductor","cwd":"%s","message":"Claude needs your \\"permission\\"","notification_type":"permission_prompt"}' "$ROOT/proj/my-folder")
 rm -f "$ROOT/osa.args"
-printf '%s' "$IN" | env -u HARNESS_ROLE PATH="$NB:$JQD:/usr/bin:/bin" /bin/bash "$NOTIFY"; RC=$?
+printf '%s' "$IN" | env -u HARNESS_ROLE PATH="$NB:$JQD:/usr/bin:/bin" /bin/bash "$NOTIFY" 2>>"$PROBE_ERR"; RC=$?
 check "notify rc 0" [ "$RC" -eq 0 ]
 check "notify calls osascript with title and message" grep -q 'display notification "Claude needs your \\"permission\\"" with title "Claude: my-folder"' "$ROOT/osa.args"
 rm -f "$ROOT/osa.args"
-printf '%s' "$IN" | sed 's/conductor/analyst/' | env -u HARNESS_ROLE PATH="$NB:$JQD:/usr/bin:/bin" /bin/bash "$NOTIFY"; RC=$?
+printf '%s' "$IN" | sed 's/conductor/analyst/' | env -u HARNESS_ROLE PATH="$NB:$JQD:/usr/bin:/bin" /bin/bash "$NOTIFY" 2>>"$PROBE_ERR"; RC=$?
 check "notify silent for another agent_type" [ ! -e "$ROOT/osa.args" ]
 check "notify other-agent rc 0" [ "$RC" -eq 0 ]
-printf '%s' "$IN" | sed 's/"agent_type":"conductor",//' | env -u HARNESS_ROLE PATH="$NB:$JQD:/usr/bin:/bin" /bin/bash "$NOTIFY"
+printf '%s' "$IN" | sed 's/"agent_type":"conductor",//' | env -u HARNESS_ROLE PATH="$NB:$JQD:/usr/bin:/bin" /bin/bash "$NOTIFY" 2>>"$PROBE_ERR"
 check "notify silent without agent_type" [ ! -e "$ROOT/osa.args" ]
-printf '%s' "$IN" | HARNESS_ROLE=worker PATH="$NB:$JQD:/usr/bin:/bin" /bin/bash "$NOTIFY"
+printf '%s' "$IN" | HARNESS_ROLE=worker PATH="$NB:$JQD:/usr/bin:/bin" /bin/bash "$NOTIFY" 2>>"$PROBE_ERR"
 check "notify conductor with inherited HARNESS_ROLE=worker still notifies" [ -e "$ROOT/osa.args" ]
 rm -f "$ROOT/osa.args"
 NO=$ROOT/noosa; mkdir -p "$NO"; for c in jq cat tr sed; do ln -sf "$(command -v $c)" "$NO/$c"; done
-printf '%s' "$IN" | env -u HARNESS_ROLE PATH="$NO" /bin/bash "$NOTIFY"; RC=$?
+printf '%s' "$IN" | env -u HARNESS_ROLE PATH="$NO" /bin/bash "$NOTIFY" 2>>"$PROBE_ERR"; RC=$?
 check "notify without osascript rc 0" [ "$RC" -eq 0 ]
 check "notify without osascript makes no call" [ ! -e "$ROOT/osa.args" ]
 
@@ -558,6 +559,7 @@ done
 echo stuck > "$D/result"
 EOS
 guard run_runner "$D" TMPDIR="$D/tmp" PATH="$D/shim:$PATH"
+probe_err "$(cat "$D.out")"
 check "runner: finished suite's pid file removed while others run" grep -qx gone "$D/result"
 
 # runner discovers suites by glob: hyphenated names run, helper files (no .test.sh) do not
@@ -666,5 +668,6 @@ for a in "--uninstall" "--uninstall --dry-run" "--uninstall --force" "--uninstal
   check "args $a: accepted" [ "$ARC/$(grep -c '^nothing to remove$' "$AH/out")" = 0/1 ]
 done
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

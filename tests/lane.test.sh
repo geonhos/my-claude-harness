@@ -3,6 +3,7 @@
 # Run: /bin/bash tests/lane.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset CLAUDE_DIR BIN_DIR   # `lane rm` reads installed links under these; the fake HOME decides (#452)
 
@@ -84,9 +85,11 @@ git -C "$D" push -q origin feat/12-my-slug 2>/dev/null
 setpr feat/12-my-slug MERGED "$(git rev-parse feat/12-my-slug)"
 printf '#!/bin/bash\nsleep 30\n' > "$BASE/harness-run"; chmod +x "$BASE/harness-run"; "$BASE/harness-run" & SP=$!
 mkdir -p "$D/.harness/asks"; echo "id $SP" > "$D/.harness/asks/implementer.pid"
-hrun lane ls
+# PROBE_ERR=/dev/null (#548): the planted pid has no .current, so lib/ hl_alive prints "line N: ...implementer.current: No such file
+# or directory" (`< FILE 2>/dev/null`). Remove with the lib/ fix.
+PROBE_ERR=/dev/null hrun lane ls
 check "ls: shows a running worker" grep -q "#12 .* running" <<<"$OUT"
-hrun lane rm 12
+PROBE_ERR=/dev/null hrun lane rm 12
 check "rm: refuses with a running worker" [ "$RC" -ne 0 ]
 check "rm: running worker keeps the folder" test -d "$D"
 kill "$SP" 2>/dev/null; wait "$SP" 2>/dev/null; rm -f "$D/.harness/asks/implementer.pid"
@@ -462,5 +465,6 @@ check "links --force: folder gone" test ! -d "$D"
 check "links --force: the link is left as it was" [ "$(readlink "$A/analyst.md")" = "$D/.claude/harness.json" ]
 FAKE_HOME=$SAVED_HOME
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

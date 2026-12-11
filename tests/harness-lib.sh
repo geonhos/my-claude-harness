@@ -39,6 +39,7 @@ GUARD="perl -e alarm(10);exec(@ARGV)"
 run() {
   OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 PATH="$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
   RC=$?
+  probe_err "$OUT"
 }
 
 # hrun ARGS... -> OUT, RC. Like run(), with the fake claude (and $EXTRA_PATH, e.g. a fake gh dir) on PATH,
@@ -49,7 +50,20 @@ hrun() {
     PATH="${EXTRA_PATH:+$EXTRA_PATH:}$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm($ENV{HRUN_ALARM_S} || 60);exec(@ARGV)' \
     env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
   RC=$?
+  probe_err "$OUT"
 }
+# Probe stderr (#548, as tests/gate.test.sh does): a probe that lost the tools of its stub PATH dir can still pass.
+# A suite calls probe_stderr after sourcing, sends the stderr of its stub-PATH probes to PROBE_ERR (run and hrun do
+# it themselves) and calls check_probe_stderr before its summary line.
+PROBE_ERR=
+probe_stderr() { PROBE_ERR=${1:-$(mktemp)}; : >>"$PROBE_ERR"; WORKS="$WORKS $PROBE_ERR"; } # [FILE] — pass a file under the dir of a suite that replaces the EXIT trap
+probe_err() { [ -z "$PROBE_ERR" ] || printf '%s\n' "$@" >>"$PROBE_ERR"; } # TEXT... — stderr a probe already captured
+check_probe_stderr() {
+  local err
+  err=$(grep -E ': line [0-9]+:|unbound variable|command not found' "$PROBE_ERR" | head -5)
+  if [ -s "$PROBE_ERR" ] && [ -z "$err" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [stderr: runtime error in a probe]: ${err:-nothing collected}"; fi
+}
+
 jqt() { jq -e "$@" >/dev/null; }
 lastprog() { tail -n 1 .harness/progress.jsonl 2>/dev/null; }
 # killpids FILE — kill exactly the pids a test recorded (no pattern kills anywhere in tests/)

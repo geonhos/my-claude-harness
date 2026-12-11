@@ -2,6 +2,7 @@
 # Structure of the bin/harness + lib/*.sh split. Run: /bin/bash tests/harness-split.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
 ROOT=$HERE/..
 OUT=""
 
@@ -137,10 +138,12 @@ printf '{"ts":"2026-10-20T00:00:00Z","agent":"analyst","exit":0,"dur_s":5}\n' > 
 i=0; while [ ! -e "$W/started" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
 for f in "$W/bin/harness" "$W/lib/"*.sh; do printf 'echo CLOBBERED; exit 99\n' > "$f"; done
 wait
+probe_err "$(cat "$W/err")"
 OUT="rc=$(cat "$W/rc") $(head -c 300 "$W/out") $(head -c 300 "$W/err")"
 run_ok() { [ -e "$W/started" ] && [ "$(cat "$W/rc")" = 0 ] && jq -e . "$W/out" >/dev/null 2>&1; }
 check "in-place overwrite mid-run: run finishes normally" run_ok
 check "in-place overwrite mid-run: injected text not executed" [ -z "$(grep CLOBBERED "$W/out" "$W/err")" ]
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

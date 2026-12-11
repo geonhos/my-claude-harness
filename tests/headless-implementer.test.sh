@@ -4,6 +4,7 @@
 # Run: /bin/bash tests/headless-implementer.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
 
 # isetup — implementer (and analyst) headless; the fake claude writes an implementer report
 isetup() {
@@ -160,7 +161,7 @@ uask() { # uask [VAR=VALUE] -> OUT (stdout), ERR (stderr), RC
   OUT=$(env -u HARNESS_VERIFY_UNCONFIGURED "$@" HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=5 \
     PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm(60);exec(@ARGV)' \
     env -u HARNESS_ROLE /bin/bash "$HARNESS" ask implementer "q" 2>"$WORK/uask.err")
-  RC=$?; ERR=$(cat "$WORK/uask.err")
+  RC=$?; ERR=$(cat "$WORK/uask.err"); probe_err "$ERR"
 }
 for mode in fail warn unset; do
   isetup
@@ -260,7 +261,7 @@ hrun ask implementer "q"
 check "denial + error result: rc 3" [ "$RC" -eq 3 ]
 
 # 4. harness-view (design §7): verify blocks, Stop start/done, denials, failing-test tails
-vw() { printf '%s\n' "$@" | NO_COLOR=1 PATH="$HERE/../bin:$PATH" /bin/bash "$HERE/../bin/harness-view" 2>&1; }
+vw() { printf '%s\n' "$@" | NO_COLOR=1 PATH="$HERE/../bin:$PATH" /bin/bash "$HERE/../bin/harness-view" 2>>"$PROBE_ERR"; }
 OUT=$(vw '{"type":"system","subtype":"hook_started","hook_event":"Stop","hook_name":"Stop"}' \
   '{"type":"system","subtype":"hook_response","hook_event":"Stop","hook_name":"Stop","exit_code":0,"stdout":"{\"decision\":\"block\",\"reason\":\"Verification failed at step test (attempt 1 of 3)\\nmore\"}"}' \
   '{"type":"system","subtype":"hook_response","hook_event":"Stop","hook_name":"Stop","exit_code":0,"stdout":""}' \
@@ -314,5 +315,6 @@ printf '{"headless_max_minutes": "9999999999999"}\n' > .harness/config.json
 hrun ask analyst "q"
 check "cap: 13-digit config cap falls back to the 3600 s default" grep -qx 'max_s=3600' .harness/asks/analyst.run
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]
