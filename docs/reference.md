@@ -235,7 +235,7 @@ worker는 항상 headless입니다: `harness-run`이 `claude -p`를 detached로 
 
 모든 역할(결정 0009, #166)의 러너는 `--permission-mode auto --permission-prompts none`으로 고정됩니다. 거부된 도구 호출은 `exit.json`의 `denied[]`에 남고, 리포트 없이 거부만 있으면 exit 2입니다. worker 세션(`HARNESS_ROLE=worker`)에서는 `harness ask`가 exit 1로 거부됩니다(중첩 위임 방지).
 
-실행이 로드한 plugin은 `exit.json`의 `plugins`에, 로드 오류는 `plugin_errors`에 남습니다. `harness ask`는 이 폴더에서 같은 역할의 직전 실행보다 빠진 plugin을 stderr에 알립니다. 로드 오류와, Stop hook 없이 성공한 실행도 각각 한 줄로 알리며, exit code는 바꾸지 않습니다.
+실행이 로드한 plugin은 `exit.json`의 `plugins`에, 로드 오류는 `plugin_errors`에 남습니다. `harness ask`는 이 폴더에서 같은 역할의 직전 실행보다 빠진 plugin을 stderr에 알립니다. 로드 오류와 Stop hook 없이 성공한 실행도 각각 한 줄로 알립니다. 세 줄 모두 exit code를 바꾸지 않습니다.
 
 ## 설정
 

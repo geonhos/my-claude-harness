@@ -218,6 +218,14 @@ check "load error: not on stdout" not_grep "plugin load error" <<<"$OUT"
 check "load error: second line nowhere" not_grep "second" <<<"$OUT$ERR"
 unset FAKE_PLUGIN_ERRORS
 
+# T3b a value that is not an array counts as empty; the rest of exit.json stays
+hsetup; export FAKE_PLUGINS='"oops"' FAKE_PLUGIN_ERRORS='"oops"'
+hsplit ask analyst "q"
+check "non-array: rc 0" [ "$RC" -eq 0 ]
+check "non-array: report relayed" grep -q "analyst report" <<<"$OUT"
+check "non-array: exit.json keeps result and session, both keys []" jqt '.result == "success" and .session_id == "sess-1" and .plugins == [] and .plugin_errors == []' "$EJ"
+unset FAKE_PLUGINS FAKE_PLUGIN_ERRORS
+
 # T4 a dropped plugin is named once; other roles, mirrored lane rows, rows without a list and junk are not "the last run"
 hsetup; export FAKE_PLUGINS="[$P1,$P2]"
 hsplit ask analyst "a1"
