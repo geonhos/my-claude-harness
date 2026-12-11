@@ -288,7 +288,7 @@ expect allow $C "bash git log --since --date" "$(bcmd 'git log --since=2.weeks -
 expect allow $C "bash git status -sb"     "$(bcmd 'git status -sb')"
 
 # --- Bash: git / gh flag allowlist (#540) -------------------------------------
-FLAGS_PAT='Conductor shell refuses this git or gh flag or value: git and gh take only the listed flags*'
+FLAGS_PAT='Conductor shell refuses this git or gh flag, value or argument: git and gh take only the listed flags*'
 # dflag COMMAND -> deny with the flag reason
 dflag() {
   expect deny $C "flag: $1" "$(bcmd "$1")"
@@ -312,12 +312,26 @@ dflag 'gh issue list --limit 5x'            # value shape
 dflag 'git log -3 --format=%h\ %s'          # "\ " splits the word the gate reads
 dflag 'gh issue comment 1 --body x\ --body --edit-last'
 dflag 'gh issue comment 1 --body x\ --body --body-file=/etc/passwd'
-# positionals: rev or number shapes only
-expect deny $C "git diff --stat implicit no-index"        "$(bcmd 'git diff --stat /etc/hosts README.md')"
-expect deny $C "git diff --stat -- implicit no-index"     "$(bcmd 'git diff --stat -- /etc/hosts /dev/null')"
-expect deny $C "git log quoted flag"                      "$(bcmd "git log -1 '-W'")"
-expect deny $C "git log joined quoted rev"                "$(bcmd "git log -1 'HEAD''~1'")"
-expect deny $C "gh issue close two numbers"               "$(bcmd 'gh issue close 1 2')"
+# positionals and quoting: the reason names the shapes
+RULES_PAT="$FLAGS_PAT"'Give a path, a number or a digit value without quotes. Other arguments: revs and relative paths (git log, diff); one PR or issue number (not for create or list; issue edit takes more); none for git status and branch.*'
+# rflag COMMAND -> deny with the flag reason and its argument and quoting rules
+rflag() {
+  expect deny $C "args: $1" "$(bcmd "$1")"
+  expect_field $REASON "$RULES_PAT" "args reason: $1" "$(bcmd "$1")"
+}
+rflag 'git diff --stat /etc/hosts README.md'          # implicit no-index
+rflag 'git diff --stat -- /etc/hosts /dev/null'       # the same after --
+rflag "git log -1 '-W'"                               # quoted flag
+rflag "git log -1 'HEAD''~1'"                         # joined quoted parts of a rev
+rflag 'gh issue close 1 2'                            # two numbers
+rflag "gh issue view '540'"                           # quoted number
+rflag "git log -n '5'"                                # quoted digit value
+rflag "gh issue list --limit '5'"
+rflag "git log -- 'bin/harness'"                      # quoted path after --
+rflag "gh pr comment 12 --body-file '.harness/x.md'"  # quoted --body-file path
+# the git ":" rule alone refuses pathspec magic and rev:path
+expect deny $C "git diff --stat pathspec magic" "$(bcmd 'git diff --stat -- :/src')"
+expect_field $REASON "Conductor shell is limited to ONE command*" "reason: git diff pathspec magic" "$(bcmd 'git diff --stat -- :/src')"
 # pflag drops the = of -F=x and reads x; "=bin" resolves under docs/, "bin/harness" does not
 mkdir -p "$GATE_HOME/chk/docs" "$GATE_HOME/chk/bin"; : > "$GATE_HOME/chk/docs/harness"; : > "$GATE_HOME/chk/bin/harness"
 ln -s docs "$GATE_HOME/chk/=bin"
@@ -369,6 +383,7 @@ expect deny  $C "bash cat ?"              "$(bcmd 'cat .harness/.?/src/a.ts')"
 expect deny  $C "bash cat *"              "$(bcmd 'cat .harness/*')"
 expect deny  $C "bash cat \$HOME"         "$(bcmd 'cat .harness/$HOME')"
 expect deny  $C "bash cat backslash"      "$(bcmd 'cat .harness/\.\./src/a.ts')"
+expect deny  $C "bash cat escaped space"  "$(bcmd 'cat .harness/a\ .harness/b')"   # one file to the shell, two words to the gate
 
 
 # --- hardening: jq missing fails closed (spec 5) ----------------------------

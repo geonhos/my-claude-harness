@@ -67,7 +67,7 @@ TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/nul
 MSG_WRITE="Conductor cannot edit source. Delegate with the /implement skill (implementer worker). Direct writes are allowed only under docs/**/*.md, .harness/, and the .harness/ of a registered work folder (git worktree)."
 MSG_READ="Conductor does not read source. Delegate with the /analyze skill (analyst worker) and read its report. Direct reads are allowed only under .harness/, docs/, and *.md files."
 MSG_BASH="Conductor shell is limited to ONE command per call: harness (also harness -C <dir> ..., harness lane ...); gh pr create|view|list|checks|comment|edit|merge|close (no api, no merge/close -d, no merge --admin); gh issue create|list|view|comment|close|edit|reopen; git status / log / diff --stat / branch (list); git show --stat|--name-only <rev> or git show <rev>:<path> (path under .harness/ or docs/, or *.md); ls (no -R) and stat on any path; date, date -u, date +FORMAT (read-only); cat, head, tail -n N under .harness/ and docs/, in a work folder's .harness/, and of this project's Bash task output files of conductor sessions (/private/tmp/claude-*/<slug>/<id>/tasks/*.output). No ; & | redirects, backticks or \$(. Delegate command execution with the /implement skill (implementer worker)."
-MSG_FLAGS="Conductor shell refuses this git or gh flag or value: git and gh take only the listed flags. Quote a value that holds a space (--format='%h %s'). git status -s -b --short --branch --porcelain --untracked-files=; git branch -a -r -v --show-current; git log --oneline --stat --decorate --simplify-by-decoration -n -<N> --format= --date= --since= --until=; git diff --stat; git takes a long flag value only as --x=v. gh, each with --repo: pr create --head --base --title --body --body-file --recover --draft -d; pr view and issue view --json --jq --template --comments; pr list --state --limit --json --jq --template -t --search; pr checks --watch; pr comment --body --body-file -F; pr edit --title --body-file; pr merge --squash --auto --subject --body; pr close --comment -c; issue create --title --body --body-file --recover --label -l; issue list --state --limit --json --jq --template --label -l --search; issue comment --body --body-file; issue close --comment --reason; issue edit --add-label --remove-label --title --body-file; issue reopen --comment. --body-file, -F and --recover take a path under .harness/ or docs/. Delegate anything else with the /implement skill (implementer worker)."
+MSG_FLAGS="Conductor shell refuses this git or gh flag, value or argument: git and gh take only the listed flags. Quote a value that holds a space (--format='%h %s'). Give a path, a number or a digit value without quotes. Other arguments: revs and relative paths (git log, diff); one PR or issue number (not for create or list; issue edit takes more); none for git status and branch. git status -s -b --short --branch --porcelain --untracked-files=; git branch -a -r -v --show-current; git log --oneline --stat --decorate --simplify-by-decoration -n -<N> --format= --date= --since= --until=; git diff --stat; git takes a long flag value only as --x=v. gh, each with --repo: pr create --head --base --title --body --body-file --recover --draft -d; pr view and issue view --json --jq --template --comments; pr list --state --limit --json --jq --template -t --search; pr checks --watch; pr comment --body --body-file -F; pr edit --title --body-file; pr merge --squash --auto --subject --body; pr close --comment -c; issue create --title --body --body-file --recover --label -l; issue list --state --limit --json --jq --template --label -l --search; issue comment --body --body-file; issue close --comment --reason; issue edit --add-label --remove-label --title --body-file; issue reopen --comment. --body-file, -F and --recover take a path under .harness/ or docs/. Delegate anything else with the /implement skill (implementer worker)."
 MSG_CAP="Conductor Bash command is over the cap: at most 8192 bytes, and at most 8 paths for cat, head or tail. Split it into several calls; put long text in a file under .harness/ and pass --body-file."
 
 # --- Bash allow/deny lists ---------------------------------------------------
@@ -356,7 +356,7 @@ value_ok() {
 # flags_ok MASKED RAW -> 0 for a flag_spec subcommand with only listed flags, values and positionals.
 # The masked segment holds no quoted space and "\ " is refused, so a split at spaces yields the
 # arguments git and pflag see. gh takes "--x v" and "--x=v", git a long flag's value only as "--x=v".
-# gh -R/--repo/--hostname may precede the group. FLAG_HIT=1 on return: a flag or value was refused.
+# gh -R/--repo/--hostname may precede the group. FLAG_HIT=1 on return: a flag, value or positional was refused.
 flags_ok() {
   local masked=$1 raw=$2 tool key spec pos w name rest c seen shape want="" n=0 dd=0
   set -f; set -- $masked; set +f
@@ -392,7 +392,6 @@ flags_ok() {
         0-[0-9]*) case "$spec" in *' -# '*) ;; *) return 1 ;; esac
                   case "${w#-}" in *[!0-9]*) return 1 ;; esac ;;
         0--*) name=${w%%=*}
-              plain_tok "$name" || return 1
               if [ "$name" != "$w" ] || [ "${spec#*" $w "}" = "$spec" ]; then   # not a flag without a value
                 case "$spec" in *" $name="*) ;; *) return 1 ;; esac
                 shape=${spec#*" $name="}; shape=${shape%% *}
@@ -415,7 +414,7 @@ flags_ok() {
                   *) return 1 ;;
                 esac
               done ;;
-        *) FLAG_HIT=0   # a positional
+        *)   # a positional: a bad one keeps FLAG_HIT, so the flag reason states its shapes
            case "$pos" in
              n|m) case "$w" in ''|*[!0-9]*) return 1 ;; esac
                   n=$((n + 1)); [ "$pos" = m ] || [ "$n" -le 1 ] || return 1 ;;
