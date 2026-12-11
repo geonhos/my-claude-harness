@@ -24,12 +24,7 @@ cd ~/workspace/my-claude-harness
 
 그 밖의 인자와 남는 인자(`--test x`, `--help --test`, 빈 문자열)는 거부합니다. `install: unknown argument '<인자>'` 한 줄과 usage를 stderr에 출력하고 exit 1입니다. 이 검사는 파일을 옮기거나 링크하거나 백업하기 전에 합니다.
 
-- `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/<이름>.<타임스탬프>`로 옮깁니다).
-- `claude/skills/`의 스킬은 모두 conductor 전용입니다. 글쓰기 규칙, Git 작업 규칙, test를 쓰고 고르는 규칙은 이 저장소에 없습니다. `github.com/geonhos/my-agent-guidance`의 plugin `ko`, `en`, `git`, `testing`이 제공합니다. `ko`는 한국어로 글을 쓰는 규칙이고 `en`은 영어로 글을 쓰는 규칙입니다. `git`은 이슈, branch, commit, PR, label의 규칙입니다. `testing`은 test를 쓰고 고르고 실행하는 규칙입니다. `/plugin marketplace add geonhos/my-agent-guidance`를 먼저 실행합니다. 그다음 `/plugin install ko@my-agent-guidance`, `/plugin install en@my-agent-guidance`, `/plugin install git@my-agent-guidance`, `/plugin install testing@my-agent-guidance`를 실행하면 켜집니다. 설치 범위는 user로 고르십시오. 명령줄에서는 `claude plugin install ko@my-agent-guidance --scope user`처럼 씁니다. `en`, `git`, `testing`도 같습니다. local 범위로 설치하면 작업 폴더(lane)에는 적용되지 않습니다. plugin은 선택 사항입니다. 글에 맞는 글쓰기 plugin이 없으면 harness는 사람이 읽는 글을 사용자의 언어로 평이하게 씁니다. `harness init`이 쓰는 `AGENTS.md` 블록에는 이슈, branch, commit, PR 규칙이 없습니다. `git`이 없으면 harness는 commit 메시지의 형식을 정하지 않습니다. PR 제목과 본문의 형식도 정하지 않습니다. `Fixes #N`과 `Refs #N`을 쓰는 규칙도 없습니다. 이슈에 종류 label을 붙이지 않는다는 규칙도 없습니다. 파일을 지정해 stage하라는 지시도 없습니다. history를 다시 쓰지 말라는 지시도 없습니다(결정 0025, 0026). `testing`이 없으면 implementer는 다음 네 가지를 받지 못합니다(결정 0027).
-  - 바꾼 동작의 test를 추가하거나 고치라는 지시(reviewer는 빠진 test를 계속 Major로 잡습니다)
-  - `AGENTS.md`가 test를 정하지 않은 저장소에서 실행할 test를 고르는 기준
-  - risky change가 아닌 변경에서 새 test가 한 번 실패해야 한다는 규칙. 실패한 방법을 보고하는 의무는 남습니다.
-  - verify 설정이 없는 저장소에서 lint를 실행하라는 지시
+- `claude/agents/*.md`를 `~/.claude/agents/`에, `claude/skills/*/`를 `~/.claude/skills/`에 심링크합니다(이미 있던 다른 스킬은 `~/.claude/skills.bak/<이름>.<타임스탬프>`로 옮깁니다). `claude/skills/`의 스킬은 모두 conductor 전용입니다.
 - `bin/*`(`harness`, `harness-verify`, `harness-run`, `harness-view`)를 `~/.local/bin`에 링크합니다. `lib/`는 링크 없이 실제 경로로 찾습니다. 작업 폴더(`harness lane`)에서 설치하면 링크가 그 폴더를 가리킵니다.
 - `~/.claude/settings.json`에 다음을 병합합니다.
   - PreToolUse gate 훅, SessionStart 훅(`conductor-resume.sh`), Notification 훅(`notify-decision.sh`)
@@ -38,6 +33,18 @@ cd ~/workspace/my-claude-harness
   - `attribution.commit`/`attribution.pr`(빈 문자열)
   - `attribution.sessionUrl: false`(커밋 trailer, PR 꼬리말, 세션 링크를 붙이지 않음)
 - 병합할 때 이미 값이 있으면 남기고 경고합니다. 객체가 아닌 `attribution`은 건드리지 않고 경고합니다(백업을 남깁니다). 전역 `agent` 키는 쓰지 않습니다.
+
+### 규칙 plugin
+
+글쓰기 규칙, Git 작업 규칙, test를 쓰고 고르는 규칙은 이 저장소에 없습니다. `github.com/geonhos/my-agent-guidance`의 plugin `ko`, `en`, `git`, `testing`이 제공합니다. 설치 명령, 설치 범위, plugin별로 제공하는 규칙은 [README](../README.md#규칙-plugin)에 있습니다.
+
+- 글에 맞는 글쓰기 plugin이 없으면 harness는 사람이 읽는 글을 사용자의 언어로 평이하게 씁니다.
+- `harness init`이 쓰는 `AGENTS.md` 블록에는 이슈, branch, commit, PR 규칙이 없습니다. `git`이 없으면 harness는 commit 메시지의 형식을 정하지 않습니다. PR 제목과 본문의 형식도 정하지 않습니다. `Fixes #N`과 `Refs #N`을 쓰는 규칙도 없습니다. 이슈에 종류 label을 붙이지 않는다는 규칙도 없습니다. 파일을 지정해 stage하라는 지시도 없습니다. history를 다시 쓰지 말라는 지시도 없습니다(결정 0025, 0026).
+- `testing`이 없으면 implementer는 다음 네 가지를 받지 못합니다(결정 0027).
+  - 바꾼 동작의 test를 추가하거나 고치라는 지시(reviewer는 빠진 test를 계속 Major로 잡습니다)
+  - `AGENTS.md`가 test를 정하지 않은 저장소에서 실행할 test를 고르는 기준
+  - risky change가 아닌 변경에서 새 test가 한 번 실패해야 한다는 규칙. 실패한 방법을 보고하는 의무는 남습니다.
+  - verify 설정이 없는 저장소에서 lint를 실행하라는 지시
 
 ### 제거: `./install.sh --uninstall [--dry-run] [--force]`
 
