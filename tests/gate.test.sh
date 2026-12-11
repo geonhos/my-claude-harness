@@ -313,7 +313,7 @@ dflag 'git log -3 --format=%h\ %s'          # "\ " splits the word the gate read
 dflag 'gh issue comment 1 --body x\ --body --edit-last'
 dflag 'gh issue comment 1 --body x\ --body --body-file=/etc/passwd'
 # positionals and quoting: the reason names the shapes
-RULES_PAT="$FLAGS_PAT"'Give a path, a number or a digit value without quotes. Other arguments: revs and relative paths (git log, diff); one PR or issue number (not for create or list; issue edit takes more); none for git status and branch.*'
+RULES_PAT="$FLAGS_PAT"'Give a path, a number or a digit value without quotes. Other arguments: git log and diff take revs and relative paths. gh takes one PR or issue number (not for create or list; issue edit takes more). git status and branch take none.*'
 # rflag COMMAND -> deny with the flag reason and its argument and quoting rules
 rflag() {
   expect deny $C "args: $1" "$(bcmd "$1")"
