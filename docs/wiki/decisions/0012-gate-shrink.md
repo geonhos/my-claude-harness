@@ -1,7 +1,7 @@
 ---
 type: decision
 status: active
-updated: 2026-12-03
+updated: 2026-12-11
 sources: [ask 1793616342-63489-25941, .harness/gate-shrink-detail.md, .harness/spike-bprime/RESULTS.md, 3556e27, 0be020e, 4d9b627, 3bd6c55, 0011]
 verified_by: tests/gate.test.sh (incl. tests/gate-denied.list)
 ---
@@ -18,4 +18,4 @@ verified_by: tests/gate.test.sh (incl. tests/gate-denied.list)
 
 **Status.** Active. Gate 552 → 513 lines (path helpers ~110, scanner and text checks ~110, gh/git ~110). `bin/harness` 720 → 719.
 
-**Consequences.** Further shrink means moving a rule into the gate's data, not deleting code: each remaining helper has a deny probe in `tests/gate.test.sh` or `tests/gate-denied.list`. The list of allowed commands the conductor sees is the gate's `MSG_BASH` (since #460; "You may run directly" in `claude/agents/conductor.md` keeps only the limits that message lacks); it must match `BASH_ALLOW`/`GH_ALLOW`, and a new allowed form needs a gate test. Edit the gate by new inode with `bash -n` and the suite first ([live gate edit](../troubleshooting/live-gate-edit.md)). Supersedes the 4b consequence of 0005.
+**Consequences.** Further shrink means moving a rule into the gate's data, not deleting code: each remaining helper has a deny probe in `tests/gate.test.sh` or `tests/gate-denied.list`. The list of allowed commands the conductor sees is the gate's `MSG_BASH` (since #460). "You may run directly" in `claude/agents/conductor.md` keeps only the limits that message lacks. `MSG_BASH` must match `BASH_ALLOW`. The git and gh flag lists are in `MSG_FLAGS`, which must match `flag_spec` (#540). A new allowed form needs a gate test. Edit the gate by new inode with `bash -n` and the suite first ([live gate edit](../troubleshooting/live-gate-edit.md)). Supersedes the 4b consequence of 0005.
