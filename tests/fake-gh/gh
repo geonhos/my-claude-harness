@@ -6,7 +6,7 @@
 #   comments-<n>.jsonl  one {"body","createdAt"} per line; `issue view <n> --json comments[,createdAt]` reads it
 #                     (a database read: sees every comment at once), `issue comment <n> --body|--body-file` appends to it
 # `issue list [--state all] --json F --jq Q` prints the indexed issues as JSON, filtered through jq Q.
-# FAKE_GH_CREATE_FAIL=1 makes `issue create` fail.
+# FAKE_GH_CREATE_FAIL=1 makes `issue create` fail; FAKE_GH_ISSUE_LIST_FAIL=1 makes `issue list` fail.
 # FAKE_GH_ERR=<text> is the stderr line of a FAKE_GH_FAIL=1 call; FAKE_GH_HANG=1 makes every call hang the way
 # gh can: SIGALRM/SIGTERM ignored (a Go binary ignores SIGALRM) and a child process keeps stdout open.
 #   labels.tsv        name<TAB>color<TAB>description; `label list` and `label create` (refused for an existing
@@ -40,6 +40,7 @@ case "$1 $2" in
     fi
     printf '%s\t%s\t%s\n' "$name" "$color" "$desc" >> "$D/labels.tsv" ;;
   "issue list")
+    [ "${FAKE_GH_ISSUE_LIST_FAIL:-}" != 1 ] || exit 1
     q=""; all=""; prev=""
     for a in "$@"; do
       [ "$prev" = --jq ] && q=$a

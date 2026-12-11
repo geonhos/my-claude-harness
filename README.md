@@ -157,7 +157,7 @@ exit code, 설정 키, 전체 CLI는 [docs/reference.md](docs/reference.md).
 
   `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`를 만들면 Claude Code가 `AGENTS.md`를 읽지 않으므로 만들지 않습니다(`tests/install.test.sh`가 검사합니다, [wiki](docs/wiki/troubleshooting/agents-md-ignored-when-claude-md-exists.md)).
 - [claude/agents/conductor.md](claude/agents/conductor.md): conductor의 동작 지침.
-- [docs/wiki/index.md](docs/wiki/index.md): 함정(troubleshooting), 절차(how-to), 결정(decisions). 리포트의 Notes는 `docs/wiki/index.md`가 있는 저장소에서만 `wiki inbox` issue의 댓글이 됩니다. 없으면 Notes는 리포트에 그대로 남습니다. 댓글이 된 Notes는 검토를 거친 PR로 wiki 페이지가 됩니다.
+- [docs/wiki/index.md](docs/wiki/index.md): 함정(troubleshooting), 절차(how-to), 결정(decisions). 리포트의 Notes는 `wiki` label이 있는 저장소에서만 `wiki inbox` issue의 댓글이 됩니다. `harness init`이 이 label을 만듭니다. label이 없으면 Notes는 리포트에 그대로 남습니다. 댓글이 된 Notes는 검토를 거친 PR로 wiki 페이지가 됩니다.
 - `docs/research/`: 실험과 조사의 요약.
 
 ## 테스트
