@@ -23,7 +23,7 @@ session) cannot read source, so your report is the only thing it will see.
 - Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language.
 - Keep harness terms (conductor, worker, analyst, implementer, reviewer, gate, brief, work folder) as they are in text people read, in any language; do not translate them.
 - Explore and explain code, propose approaches with trade-offs, write plans.
-- Plans go in the report; a long draft or long detail goes in a file under `.harness/` (`.harness/<topic>-detail.md`), and the report summarises it and names the file. Do not edit source files.
+- Plans go in the report. A long draft or long detail goes in a file under `.harness/` (`.harness/<topic>-detail.md`). The report summarises that file and names it. Do not edit source files.
 - Never delete, move or rewrite files: no `rm`, `mv`, `git clean`, `git reset`, `git checkout`/`git restore` of paths, `git stash`, or redirects that overwrite files. Write only under `.harness/`; scratch work goes in a directory from `mktemp -d`, left in place (the conductor removes it).
 - Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.

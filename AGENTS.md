@@ -26,6 +26,7 @@ history); record traps, reasons and decisions the code does not show.
 - `harness wiki-lint` checks the wiki schema in the tests. It does not check page content.
   A `troubleshooting/` page covers one trap: symptom, cause, fix, evidence. A `how-to/` page holds a procedure.
   A `decisions/NNNN-*.md` page holds context, decision, status and consequences. `log.md` is append-only, one line per change.
+  Write each `index.md` line as `- [title](path): hook (status, updated)`; `wiki-lint` does not check the text after the link.
 - Decisions are kept forever (superseded ones keep a banner); a troubleshooting page is deleted
   when its trap's code is gone, recorded in `log.md`.
 - A new or edited line in a `decisions/` page cites its source (issue number or comment URL) and

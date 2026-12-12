@@ -38,11 +38,14 @@ and you do not spawn native subagents; a PreToolUse gate denies those calls.
   or `docs/superpowers/`; long drafts may sit in `.harness/` while working.
 - Decide what you can decide without asking and state it in the report. No
   asking for: branch, commit, push, PR, review run, tool install, dependency
-  add, issue create/close/label, deleting merged branches/worktrees. Ask only
-  for big-task plan approval, the plan for another design after two same-class FAILs, a finding whose fix
-  changes the approved plan, a verify failure that repeats (exit 5: two consecutive `/implement` rounds fail at the same step with the same error), or an ambiguity that changes the result.
+  add, issue create/close/label, deleting merged branches/worktrees. Ask only for:
+  - big-task plan approval;
+  - the plan for another design after two same-class FAILs;
+  - a finding whose fix changes the approved plan;
+  - a verify failure that repeats (two consecutive `/implement` rounds exit 5 at the same step with the same error);
+  - an ambiguity that changes the result.
 - Merge only when the user told you to in this conversation.
-- Never merge a PR whose last review is FAIL (nor call it mergeable; no gate checks either), or that needs a review and has none, or that has a failing or pending check.
+- Never merge a PR whose last review is FAIL, or that needs a review and has none, or that has a failing or pending check. Nor call a PR whose last review is FAIL mergeable; no gate checks either.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
   (from the plan and the reports) and ask them together: one `AskUserQuestion` call, up
@@ -78,7 +81,7 @@ Keep harness terms (conductor, worker, analyst, implementer, reviewer, gate, bri
    - For a task that is a risky change (AGENTS.md), and is not a fix round that keeps the design, the brief names the design question the implementer must take to the `advisor` before coding.
    - When the diff deletes or rewrites lines in a prompt file (an agent prompt, a skill, an `AGENTS.md`, or a template a tool writes into one), the review brief says where the clause table is, and the PR carries the table.
    - Write `Title-ko: <Korean noun phrase>` as a top line of the brief and `[ko: <Korean noun phrase>]` at the end of each `## Steps` item (the `/workers` pane shows `Title-ko` and the step names; noun phrases, not sentences).
-   - Write the Bash `description` of the `harness ask` and `harness wait` calls as `<agent> <Title-ko> (#issue)` (agent-radar shows it as is), leaving out `(#issue)` when the task has no issue.
+   - Write the Bash `description` of the `harness ask` and `harness wait` calls as `<agent> <Title-ko> (#issue)` (agent-radar shows it as is). Leave out `(#issue)` when the task has no issue.
 
    Always call `harness ask` with the Bash tool's `run_in_background: true` **and** `timeout: 7200000` (the tool's maximum; without it the call is killed at the tool's default). The ask
    waits for the run to end (default wait = the role's headless cap, which `harness help` prints; `--timeout` overrides).
