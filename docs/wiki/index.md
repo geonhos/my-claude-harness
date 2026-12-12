@@ -1,6 +1,6 @@
 # Wiki index
 
-Read this first. Open a page only when it is relevant. Schema and promotion rules: the Wiki section of `AGENTS.md`. Lessons belong in comments on the `wiki inbox` issue (0020). Lessons go stale fast: check `git log` for a fix before promoting one. A `file:line` cited from an unmerged reviewed branch moves when it merges, so `git fetch origin` and recheck each one on `origin/main`.
+Read this first. Open a page only when it is relevant. `harness wiki-lint` checks the schema; page content and promotion rules: the Wiki section of `AGENTS.md`. Lessons belong in comments on the `wiki inbox` issue (0020). Lessons go stale fast: check `git log` for a fix before promoting one. A `file:line` cited from an unmerged reviewed branch moves when it merges, so `git fetch origin` and recheck each one on `origin/main`.
 
 ## Troubleshooting: ask completion and timeouts
 - [ask --timeout is ms](troubleshooting/ask-timeout-is-milliseconds.md): `--timeout 1200` = 1.2s, in tests too (`007` = 7 ms); defaults are role-aware (active, 2026-11-27)
@@ -70,5 +70,5 @@ Read this first. Open a page only when it is relevant. Schema and promotion rule
 - [0023 Minors in the same PR](decisions/0023-minors-in-the-same-pr.md): review Minor/Style fixed once in the same PR; `needs-user` label for what a human must read; two same-class FAILs → `/analyze` another design (active, 2026-12-05)
 - [0024 suite check in CI](decisions/0024-suite-check-in-ci.md): GitHub Actions `suite` job on PRs and `main`; pre-push, pushguard, PR gate check and review verdicts removed; pass records and `has-pass` stay (active, 2026-12-04)
 - [0025 Writing guidance outside the harness](decisions/0025-writing-guidance-outside-the-harness.md): rules live in a guidance plugin; prompts carry one generic pointer, else plain text in the user's language; contracts (Title-ko, Style, VERDICT) stay; language line (P2) superseded by 0026 (active, 2026-12-07)
-- [0026 Rules block keeps harness rules](decisions/0026-rules-block-keeps-harness-rules.md): block keeps Minor round, wiki inbox, risky change; git/language rules come from the guidance plugins; branch form, label names and label descriptions must match the `git` plugin (active, 2026-12-08)
+- [0026 Rules block keeps harness rules](decisions/0026-rules-block-keeps-harness-rules.md): block keeps only the risky-change definition (#552); git/language rules come from the guidance plugins; branch form, label names and label descriptions must match the `git` plugin (active, 2026-12-13)
 - [0027 Test rules outside the harness](decisions/0027-test-rules-outside-the-harness.md): the `testing` plugin owns how to write and select tests; the harness keeps process steps; old-code fail standard for a risky change only; `flake` title rule now in the `git` skill (active, 2026-12-08)
