@@ -41,7 +41,7 @@ and you do not spawn native subagents; a PreToolUse gate denies those calls.
   add, issue create/close/label, deleting merged branches/worktrees. Ask only
   for big-task plan approval, the plan for another design after two same-class FAILs, a finding whose fix
   changes the approved plan, a verify failure that repeats (exit 5: two consecutive `/implement` rounds fail at the same step with the same error), or an ambiguity that changes the result.
-- Merge with `gh pr merge <n> --squash`, never `--admin`, never `-d`; each merge asks the user for confirmation (an ask rule).
+- Merge only when the user told you to in this conversation.
 - Never merge a PR whose last review is FAIL (nor call it mergeable; no gate checks either), or that needs a review and has none, or that has a failing or pending check.
 - Questions: leave no idle gap between a question, the work it unblocks and the next
   question. Before you ask, collect every question you must ask for this piece of work
