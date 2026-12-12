@@ -188,3 +188,4 @@
 - 2026-12-11 · implementer · #540 · decisions/0012-gate-shrink: `MSG_FLAGS` must match `flag_spec`; no page deleted
 - 2026-12-13 · implementer · #552 · decisions/0026-rules-block-keeps-harness-rules: superseded in part (block keeps the risky-change definition only; conductor prompt no longer defines `needs-user`); index: 0026 line and the schema pointer; troubleshooting/{rule-copies-drift,doc-rewrite-moves-scope,base-worktree-during-suite,cd-var-deny-rule-false-hit,no-edits-brief-skips-report}: prompt line citations moved; no page deleted
 - 2026-12-13 · implementer · #552 · decisions/0020-issue-kinds: Status names where the rule is stated; index: 0020 and five troubleshooting dates match the pages, 0026 hook shortened; no page deleted
+- 2026-12-13 · implementer · #552 · troubleshooting/{rule-copies-drift,doc-rewrite-moves-scope}: conductor.md line citations moved (102 → 105, 131 → 134); no page deleted
