@@ -8,32 +8,25 @@ into `~/.claude` and `~/.local/bin`.
 
 <!-- harness:rules begin -->
 ## Working rules
-- Review Minor and Style items are fixed in the same PR (after a FAIL with the findings, after the PASS in one Minor round).
-- A lesson from a report's `## Notes` belongs in a comment on the one open `wiki inbox` issue, not in an issue of its own.
 - A risky change is one whose mistake is costly or silent: code that decides permission or access (a gate, a hook, a permission rule, and the parsing of the commands or paths it decides on), code that decides whether work may go on (a verify or test gate), code that deletes user data or rewrites git history, and deploy or release steps. A repository's own rules may name more.
 <!-- harness:rules end -->
 
 ## Harness rules
 - No new mode or mechanism without removing one; a mechanism with no reader for two weeks is removed. Run `harness metrics` before proposing harness changes.
-- Prompts and skills (`claude/agents/`, `claude/skills/`, `AGENTS.md`) are this harness's behaviour: a change to them is a big task.
-- `bin/harness` sources `lib/` eagerly from an explicit list (wiki: `in-place-edit-breaks-running-scripts`).
 - Tests: `./install.sh --test` runs every suite in parallel (~70 s); all must pass before a push. Workers run only the affected suite(s) while iterating; an implementer runs `harness-verify run` before `git push`, and CI runs `./install.sh --test` as the `suite` check on every PR (decision 0024). Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
 - Base runs: a worktree at HEAD, then `git checkout <base> -- bin lib claude` in it.
 - `./install.sh --test` includes worktree-guard: a worktree registered under a temp directory while it runs fails it, from any checkout of the repository. Do not remove one you did not create; wait and rerun once (wiki: `base-worktree-during-suite`).
-- Shell: scripts must run on macOS default bash 3.2: no `declare -A`, `mapfile` or `${var^^}`; use awk for maps. BSD vs GNU `stat`/`date`: see the wiki troubleshooting pages.
+- Shell: BSD vs GNU `stat`/`date`: see the wiki troubleshooting pages.
 
 ## Wiki
 Lives in `docs/wiki/`. **Read `docs/wiki/index.md` before working; open a page only when it is
 relevant.** Do not record what can be derived from code (structure, signatures, git
 history); record traps, reasons and decisions the code does not show.
 
-- Page types: `troubleshooting/` (symptom, cause, fix, evidence; one trap per page), `how-to/`
-  (procedures), `decisions/NNNN-*.md` (context, decision, status, consequences); `log.md` is
-  append-only, one line per change.
-- Frontmatter keys (required): `type: troubleshooting|decision|how-to`, `status: draft|active|stale|superseded`,
-  `updated: YYYY-MM-DD`, `sources: [ask-id | commit | file:line | url]`, `verified_by: <test name | command | human>`.
-- One index line per page: `- [title](path): hook (status, updated)`. Index ≤80 lines, pages ≤150;
-  `harness wiki-lint` checks all of this in the tests.
+- `harness wiki-lint` checks the wiki schema in the tests. It does not check page content.
+  A `troubleshooting/` page covers one trap: symptom, cause, fix, evidence. A `how-to/` page holds a procedure.
+  A `decisions/NNNN-*.md` page holds context, decision, status and consequences. `log.md` is append-only, one line per change.
+  Write each `index.md` line as `- [title](path): hook (status, updated)`; `wiki-lint` does not check the text after the link.
 - Decisions are kept forever (superseded ones keep a banner); a troubleshooting page is deleted
   when its trap's code is gone, recorded in `log.md`.
 - A new or edited line in a `decisions/` page cites its source (issue number or comment URL) and
@@ -50,6 +43,6 @@ Claude Code (>= 2.1.277) reads this file only while no `CLAUDE.md`, `.claude/CLA
 `CLAUDE.local.md` exists here or above; do not create one (wiki: `agents-md-ignored-when-claude-md-exists`).
 - `conductor-gate` restricts the conductor's shell and edits; the SessionStart hook
   `conductor-resume` injects `.harness/progress.md` and the active wiki lines into the conductor
-  only. Workers and non-Claude agents get no injection: they must read `docs/wiki/index.md` themselves.
+  only. Workers and non-Claude agents get no injection.
 - A worker is done when its process exits (`.harness/asks/<role>.exit.json`); the implementer's
   Stop hook first runs `harness-verify` lint/tests, unless a pass is already recorded for the same tree.

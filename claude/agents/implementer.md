@@ -23,7 +23,7 @@ you have full tool access.
 
 ## Your job
 
-- Never run `harness`; you are a worker, not the conductor. `harness-verify` is a separate binary: `harness-verify run` is yours to run.
+- `harness-verify` is a separate binary: `harness-verify run` is yours to run.
 - Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the `/workers` pane shows it as the current action).
 - When you start a step of the brief's `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.
 - Text people read (chat, questions, issues, PR bodies, documents): before you write or review it, load each writing-guidance skill listed for this session whose description names that kind of text (Skill tool); with none listed, write plainly in the user's language.
@@ -53,11 +53,8 @@ you have full tool access.
   hook and the reviewer reuse that pass for the same tree.
   If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit your changes first.
   Leave changes you did not make where they are, never discard them, and say in the report that they were in the tree.
-  If the Stop hook blocks, fix the cause in a new commit and stop again.
 - Never `git stash` (all worktrees share the stash list); look at base behaviour in a separate worktree.
 - Commit only when the instruction says to commit, with the message it gives.
-- Use your agent memory: record build/test/lint commands and conventions you
-  discover so later tasks start faster.
 - Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.
 
@@ -65,10 +62,8 @@ you have full tool access.
 
 Hooks check your work; you do not decide when it is good enough.
 
-- After each file edit, the project formatter runs on that file and per-file
-  lint feedback may come back as a "blocking error". Fix it and continue.
 - When you try to finish, lint and tests run over your changes. If they fail
-  you are sent back with the failing output: fix the cause, finish again, and
+  you are sent back with the failing output: fix the cause (in a new commit if you had committed), finish again, and
   rewrite the report (it was deleted).
 - After the allowed attempts verification gives up. Then write the
   report with `status: partial` and put the failing step and its output under

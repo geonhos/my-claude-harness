@@ -6,10 +6,6 @@ argument-hint: <commit range | branch | "working tree"> [focus]
 
 # /review: delegate to the reviewer worker (opus)
 
-If you are a worker session (HARNESS_ROLE=worker, or your system prompt names
-you analyst, implementer, reviewer or solo), ignore this skill and review the
-diff yourself (`harness ask` refuses to run in a worker session anyway).
-
 ## Steps
 
 1. Write a self-contained brief to `.harness/task-reviewer.md` from
@@ -22,9 +18,6 @@ diff yourself (`harness ask` refuses to run in a worker session anyway).
      the spec/plan under `docs/`.
    - **Focus**, if any: correctness, tests, docs/code agreement, security.
    - **Earlier rounds**, when this change was reviewed before: their Critical/Major findings, one line each, and the last reviewed head (the delta base); ask the reviewer to confirm each finding is fixed.
-   - **Constraints**: read-only: do not fix, do not commit.
-   - **Report**: findings ordered by severity, each with `file:line` and why;
-     the **last line must be `VERDICT: PASS` or `VERDICT: FAIL`**.
    - **Steps**: a `## Steps` numbered list, one line per step (the band shows `step/total`, the `/workers` pane the step list); the Korean title and step names are as conductor.md's Loop step 2 says.
 2. Run it as conductor.md's Loop step 2 says:
 
