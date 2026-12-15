@@ -12,6 +12,7 @@ into `~/.claude` and `~/.local/bin`.
 <!-- harness:rules end -->
 
 ## Harness rules
+- Issues: open one only by the conductor's rule (`claude/agents/conductor.md`, "How to work"). This overrides `git:git-workflow`'s "every requested change has an issue" and its `follow-up` and `needs-user` labels. Branches: `<type>/<issue#>-<slug>` when an issue exists.
 - No new mode or mechanism without removing one; a mechanism with no reader for two weeks is removed. Run `harness metrics` before proposing harness changes.
 - Tests: `./install.sh --test` runs every suite in parallel (~70 s); all must pass before a push. Workers run only the affected suite(s) while iterating; an implementer runs `harness-verify run` before `git push`, and CI runs `./install.sh --test` as the `suite` check on every PR (decision 0024). Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
 - Base runs: a worktree at HEAD, then `git checkout <base> -- bin lib claude` in it.
@@ -29,8 +30,8 @@ history); record traps, reasons and decisions the code does not show.
   Write each `index.md` line as `- [title](path): hook (status, updated)`; `wiki-lint` does not check the text after the link.
 - Decisions are kept forever (superseded ones keep a banner); a troubleshooting page is deleted
   when its trap's code is gone, recorded in `log.md`.
-- A new or edited line in a `decisions/` page cites its source (issue number or comment URL) and
-  states no who/date attribution; a decision made in chat is first written as an issue comment,
+- A new or edited line in a `decisions/` page cites its source (a PR, an issue or a comment URL) and
+  states no who/date attribution; a decision made in chat is first written as a PR or issue comment,
   and that comment is cited. Existing pages stay as they are.
 - Promotion ladder: 1 lesson comment on the `wiki inbox` issue (unreviewed lesson with evidence; legacy per-Note `wiki` issues stay open until the 0020 migration: triage them with the inbox) → 2 wiki page, through
   a triage PR that references the inbox without `Fixes` → 3 (after 2+ recurrences) `AGENTS.md` for cross-agent rules; for
