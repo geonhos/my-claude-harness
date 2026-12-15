@@ -66,9 +66,13 @@ probe_err() {
 # The detached runner writes its stderr to <role>.runner.log and claude's goes to <role>.err: no OUT holds them.
 # probe_err reads them after each probe: the next run of a role overwrites <role>.err, and a suite may remove the
 # folder before check_probe_stderr. PROBE_LOG_SKIP (ERE) names the lines that a suite's killed or failing runs print.
+# A log line that PROBE_ERR already holds is not added again.
+# Gap: a second run of a role within one probe truncates <role>.err (`2> "$errf"` in bin/harness-run), so the first
+# run's .err is not read.
 probe_logs() {
   command -p find $WORKS -type f \( -path '*/.harness/asks/*.runner.log' -o -path '*/.harness/asks/*.err' \) -exec /bin/cat {} + 2>/dev/null |
-    command -p grep -Ev -- "${PROBE_LOG_SKIP:-^\$}" >>"$PROBE_ERR"
+    command -p grep -Ev -- "${PROBE_LOG_SKIP:-^\$}" |
+    command -p awk 'FILENAME != "-" { seen[$0] = 1; next } !seen[$0]++' "$PROBE_ERR" - >>"$PROBE_ERR"
   return 0
 }
 # CMD... — for a caller that reads stdout alone: stdout passes through, stderr goes to probe_err.

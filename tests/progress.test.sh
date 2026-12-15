@@ -4,8 +4,8 @@
 set -u
 . "$(dirname "$0")/harness-lib.sh"
 probe_stderr
-# Expected in runner.log, one line each: the kills of the slow fake claude (bash reports "Terminated"), and the
-# "logfail" case, where .harness/log is a file and harness-run cannot open its log there ("Not a directory").
+# Expected in runner.log: one line for each kill of the slow fake claude (bash reports "Terminated"). The "logfail"
+# case adds two "Not a directory" lines: .harness/log is a file there, so harness-run cannot open its log.
 PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: ( *[0-9]+ Terminated: 15 +claude -p |\.harness/log/[0-9-]+analyst\.jsonl: Not a directory$)'
 # psetup — setup plus the fake-claude success mode and a .gitignore for the fake dirs
 psetup() {
