@@ -6,7 +6,9 @@ set -u
 probe_stderr
 # Expected in runner.log: one line for each kill of the slow fake claude (bash reports "Terminated"). The "logfail"
 # case adds two "Not a directory" lines: .harness/log is a file there, so harness-run cannot open its log.
-PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: ( *[0-9]+ Terminated: 15 +claude -p |\.harness/log/[0-9-]+analyst\.jsonl: Not a directory$)'
+# Its awk then exits, so the fake claude's next printf has no reader. Where SIGPIPE is ignored (the CI runner), bash
+# writes "write error: Broken pipe" to <role>.err; elsewhere the signal ends the fake claude silently.
+PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: ( *[0-9]+ Terminated: 15 +claude -p |\.harness/log/[0-9-]+analyst\.jsonl: Not a directory$)|tests/fake-claude/claude: line [0-9]+: printf: write error: Broken pipe$'
 # psetup — setup plus the fake-claude success mode and a .gitignore for the fake dirs
 psetup() {
   setup
