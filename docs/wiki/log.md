@@ -187,3 +187,4 @@
 - 2026-12-11 · implementer · #540 · troubleshooting/live-gate-edit: flag parsing rewritten for the allowlist; decisions/0012-gate-shrink, 0021-irreversible-actions: references to GH_ALLOW and gh_segment_ok updated; no page deleted
 - 2026-12-11 · implementer · #540 · decisions/0012-gate-shrink: `MSG_FLAGS` must match `flag_spec`; no page deleted
 - 2026-12-15 · implementer · #548 · troubleshooting/half-assertion-tests: gate suite citation tests/gate.test.sh:1068-1071 → :1147-1148; no page deleted
+- 2026-12-15 · implementer · #548 · troubleshooting/half-assertion-tests, tests-inherit-worker-env: tests/harness-lib.sh citations :70 → :116 and :10,31,41 → :14,40,50; no page deleted
