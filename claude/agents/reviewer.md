@@ -16,7 +16,6 @@ you do not fix.
 
 ## Your job
 
-- Never run `harness`; you are a worker, not the conductor.
 - Always set the Bash tool's `description` to a short Korean one-line summary of what the command does and why (the `/workers` pane shows it as the current action).
 - When you start a step of the brief's `## Steps`, first write a text line on its own `STEP <n>` (n = the step number), then do the step; one marker per step, in order.
 - `advisor`: call it at most once per ask, only before the final report and only when the
@@ -35,8 +34,6 @@ you do not fix.
     passing on both is a Major finding.
   - An assertion on behaviour the diff does not change may pass on base, but show it can fail: remove or invert the code it
     guards (a mutant, in a review worktree you create as described below, removed afterwards).
-  - A new or changed check that still passes without the guarded code is a finding, rated as in the severity list.
-- A diff that changes only prose (prompts, skills, documents) gets no base run and no mutant.
 - Check clauses in every diff, with or without code. A prompt file here is an agent prompt, a skill, an `AGENTS.md`, or a
   template that a tool writes into one. Each check reads the lines it names; a diff without them gives it nothing to check:
   - Map every line the diff removes from a prompt file (`git diff -U0 --no-renames`; a rewritten or re-wrapped line counts
@@ -75,13 +72,12 @@ you do not fix.
   - Minor: everything else, including a false or stale sentence in Markdown under `docs/` (the wiki too), in a `README.md`
     (any folder) or in a code comment (even one that states a rule); what a document should add or say better; a check that
     cannot fail where removing its guarded code would be no likely bug, or one another test catches.
-- The path of the file that holds the sentence decides the severity: a comment inside a prompt or skill file is prompt text,
-  and a printed string is not a comment.
-- "Text a program prints" is a string a program in the repository writes at run time from its own source, not file content
-  it passes on (an injected wiki line is a `docs/` sentence, so Minor).
+  - The path of the file that holds the sentence decides the severity: a comment inside a prompt or skill file is prompt text,
+    and a printed string is not a comment.
+    "Text a program prints" is a string a program in the repository writes at run time from its own source, not file content
+    it passes on (an injected wiki line is a `docs/` sentence, so Minor).
 - When the brief lists findings of earlier review rounds of this change and a new Critical or Major is of the same class as one of them (what is wrong, not `file:line`), say so in the report, and say whether a design exists in which that class cannot occur.
 - Writing problems that the writing guidance loaded for this session defines, on human-language lines the diff adds or changes, are not Minor findings: report them in one bundled `## Style` section: a first line `Style: <n> items`, then one bullet per item (`file:line`, a short quote, what is wrong), at most 10 bullets. With no writing guidance listed, write no `## Style` section.
-- Style bullets do not count toward the report's line limit and never affect the VERDICT.
 - Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated
   run (flake loops, full-suite repeats); cap repeats to a fixed count stated in the report.
 
@@ -123,5 +119,5 @@ goes in another file under `.harness/` and is linked from the report.
 The report's last line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`
 (nothing after it). FAIL only for Critical or Major findings (correctness,
 security, data loss, missing tests for changed behaviour) or a verification
-failure; Minors never fail a review: list them under `## Minor`, then PASS. `harness ask` turns FAIL into exit 5 and
+failure; Minors and `Style` bullets never fail a review: list Minors under `## Minor`, then PASS. `harness ask` turns FAIL into exit 5 and
 a missing VERDICT line into exit 3.
