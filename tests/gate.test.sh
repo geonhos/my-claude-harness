@@ -4,7 +4,7 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 GATE="${GATE_UNDER_TEST:-$HERE/../claude/hooks/conductor-gate.sh}"
 CWD=/repo
-MARK=.gate-suite-$$-$RANDOM   # in each temp dir this run makes; cleanup removes no dir without it
+MARK=.gate-suite-$$-$RANDOM   # in each temp dir this run makes; cleanup runs rm -rf only on a dir that holds it
 # mktmp VAR [TEMPLATE]: VAR = a new temp dir, or the suite ends. Never call it in $( ): exit would not end the suite.
 mktmp() {
   local d why=
@@ -19,7 +19,9 @@ mktmp() {
   if [ -n "$why" ]; then echo "gate.test.sh: mktemp -d for $1 failed ($why)" >&2; exit 1; fi
   eval "$1=\$d"
 }
-# cleanup PATH...: remove each dir this run made; keep and name anything else
+# cleanup PATH...: rm -rf each PATH that is a dir, not a symlink, and holds this run's marker.
+# It skips '' and a missing absolute PATH without a message. It keeps and names every other PATH.
+# Last, it runs rmdir on the unmarked /private/tmp/claude-, which fails unless that dir is empty.
 cleanup() {
   local p
   for p in "$@"; do
@@ -32,15 +34,16 @@ cleanup() {
   done
   rmdir /private/tmp/claude- 2>/dev/null
 }
-# chk is a harness checkout (has .harness/asks), plain is not. The payloads say
-# cwd=/repo (absent), so the gate falls back to $PWD = chk.
-mktmp GATE_HOME; GATE_HOME=$(cd "$GATE_HOME" && pwd -P) || exit 1
-mkdir -p "$GATE_HOME/chk/.harness/asks" "$GATE_HOME/plain"
-GATE_ERR=$GATE_HOME/gate-stderr   # the stderr of every gate probe, checked once at the end
 # every temp dir (and the temp repos with their worktrees inside) goes away even when a case aborts (#92)
 # empty first: an early exit must not remove what the caller exported under these names
-LR= SL= SLOUT= ML= CH= JQBIN= SLUG= TROOT=
-trap 'cleanup "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" "${TROOT:-}" ${SLUG:+"/private/tmp/claude-/$SLUG"}' EXIT
+GATE_HOME= LR= SL= SLOUT= ML= CH= JQBIN= SLUG= TROOT= ZT=
+trap 'cleanup "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" "${TROOT:-}" "${ZT:-}" ${SLUG:+"/private/tmp/claude-/$SLUG"}' EXIT
+# chk is a harness checkout (has .harness/asks), plain is not. The payloads say
+# cwd=/repo (absent), so the gate falls back to $PWD = chk.
+# phys: a failed cd must not empty GATE_HOME, because the trap removes the dir by that name.
+mktmp GATE_HOME; phys=$(cd "$GATE_HOME" && pwd -P) || exit 1; GATE_HOME=$phys
+mkdir -p "$GATE_HOME/chk/.harness/asks" "$GATE_HOME/plain"
+GATE_ERR=$GATE_HOME/gate-stderr   # the stderr of every gate probe, checked once at the end
 pass=0
 fail=0
 
@@ -814,7 +817,7 @@ while IFS="$(printf '\t')" read -r want cmd; do
 done < "$HERE/gate-denied.list"
 
 # --- short reads and work-folder briefs (#70, #73) ----------------------------
-mktmp LR; LR=$(cd "$LR" && pwd -P) || exit 1
+mktmp LR; phys=$(cd "$LR" && pwd -P) || exit 1; LR=$phys
 mkdir -p "$LR/main/.harness/asks" "$LR/other/.harness"
 (cd "$LR/main" && git init -q -b main . && mkdir -p bin docs && echo src > bin/harness && echo doc > docs/x.md &&
   git add bin docs && git -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q -m s1 &&
