@@ -4,6 +4,9 @@
 set -u
 . "$(dirname "$0")/harness-lib.sh"
 probe_stderr
+# Expected in runner.log: a kill can reach the hanging fake claude before it sets its TERM trap (a loaded machine,
+# a 1 s max_s). The signal then ends it, and bash in harness-run reports it.
+PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: +[0-9]+ Terminated: 15 +claude -p '
 
 hsetup() {
   setup
