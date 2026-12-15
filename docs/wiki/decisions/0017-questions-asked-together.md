@@ -1,11 +1,13 @@
 ---
 type: decision
 status: active
-updated: 2026-12-04
-sources: ["#267", "#498"]
+updated: 2026-12-15
+sources: ["#267", "#498", "#559"]
 verified_by: human
 ---
 # 0017: the conductor asks its questions together
+
+> Superseded in part by [0028](0028-issues-for-what-the-user-reads.md) (#559): when the task has no issue, the answers are recorded in the PR body (#559).
 
 **Context.** Complaint (#267): the conductor asks one question, works, then asks the next; the idle gaps between question, work and the next question cost the user time. Two measurements, both on real sessions:
 - Ask batching (`ask-batching-savings.md`): 155 `AskUserQuestion` calls, 188 questions, 13 sessions. 133 calls (86 %) held one question; 10 calls repeated an earlier question. Batching would save at most 41.2-42.9 % of the 34,362,046 tokens re-read because of question calls. This is an upper bound: follow-up rounds cannot be batched.

@@ -1,11 +1,13 @@
 ---
 type: decision
 status: active
-updated: 2026-12-13
-sources: ["#530", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7508802268", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7509058368", claude/agents/implementer.md, "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474761454", claude/templates/agents-rules.md, claude/agents/conductor.md, bin/harness, lib/harness-lane.sh, tests/install.test.sh, "#552", "https://github.com/geonhos/my-claude-harness/issues/552#issuecomment-7653768133"]
+updated: 2026-12-15
+sources: ["#530", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7508802268", "https://github.com/geonhos/my-claude-harness/issues/525#issuecomment-7509058368", claude/agents/implementer.md, "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474749825", "https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474761454", claude/templates/agents-rules.md, claude/agents/conductor.md, bin/harness, lib/harness-lane.sh, tests/install.test.sh, "#552", "https://github.com/geonhos/my-claude-harness/issues/552#issuecomment-7653768133", "#559"]
 verified_by: tests/install.test.sh (rules block equals the template and carries no plugin-covered rules); tests/harness.test.sh (init labels: the two descriptions)
 ---
 # 0026: the rules block keeps only harness rules; git and language rules come from the guidance plugins
+
+> Superseded in part by [0028](0028-issues-for-what-the-user-reads.md) (#559): `AGENTS.md` overrides the `git` plugin's issue-per-change rule and its two labels here, and the conductor prompt files no `follow-up` issue (#559). The rules block, the branch form and `HARNESS_LABELS` stand (#559).
 
 **Context.** The plugins `ko`, `en` and `git` of `geonhos/my-agent-guidance` cover five of the eight rules in the harness rules block (#530, [plan](https://github.com/geonhos/my-claude-harness/issues/530#issuecomment-7474656983)). Those five are the language rule, the issue per task, `follow-up`, `needs-user`, and branch, commit, PR and merge (#530). A repository with the plugins enabled therefore read the same rules twice (#530).
 

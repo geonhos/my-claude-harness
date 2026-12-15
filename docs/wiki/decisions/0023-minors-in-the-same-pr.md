@@ -1,11 +1,13 @@
 ---
 type: decision
 status: active
-updated: 2026-12-05
-sources: ["#441", "#446", "#444", "#435", "127c1ab", "00e9ff7", "e654605", "#498", "#461"]
+updated: 2026-12-15
+sources: ["#441", "#446", "#444", "#435", "127c1ab", "00e9ff7", "e654605", "#498", "#461", "#559"]
 verified_by: human
 ---
 # 0023: Minors are fixed in the same PR; `needs-user`; another design after two same-class FAILs
+
+> Superseded in part by [0028](0028-issues-for-what-the-user-reads.md) (#559): rule 1 keeps the Minor round for risky changes only, and left-over Minors go to the backlog (#559). Rules 2 and 3 (`follow-up`, `needs-user`) are replaced by the issue rule and the backlog; rules 4 and 5 stand (#559).
 
 **Context.** Every review round filed one `follow-up` issue for its Minors (0020), so the issue list filled with items the user never reads. Analyst count of 2026-12-02, issues since 2026-11-01:
 - 47 `follow-up` issues: 23 review Minors, 5 flake records, 19 other.

@@ -1,11 +1,13 @@
 ---
 type: decision
 status: active
-updated: 2026-12-13
-sources: ["#384", "#383", "#398", "eec0ea6", "#498", "#538", "#552"]
+updated: 2026-12-15
+sources: ["#384", "#383", "#398", "eec0ea6", "#498", "#538", "#552", "#559"]
 verified_by: "tests/harness.test.sh (init labels: the three are created)"
 ---
 # 0020: three issue kinds: task, follow-up, lesson
+
+> Superseded in part by [0028](0028-issues-for-what-the-user-reads.md) (#559): a task needs no issue, and the follow-up kind, its 14-day close and the task-list query are gone (#559). The lesson comment and its triage stand (#559).
 
 **Context.** On 2026-11-30 the repo had 53 open issues: 33 labelled `wiki`. 21 conductor-filed issues were labelled `follow-up`: 8 review Minors, 3 flake records, 8 follow-ups and 2 reminders (design §7). Of 84 closed `wiki` issues, 46 never became wiki content. One `wiki` issue was filed per report Note, with no scheduled reader, and #383 showed the same Note filed twice. The task list was buried under items nobody had asked for.
 
