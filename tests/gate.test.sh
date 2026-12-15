@@ -4,15 +4,46 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 GATE="${GATE_UNDER_TEST:-$HERE/../claude/hooks/conductor-gate.sh}"
 CWD=/repo
-# chk is a harness checkout (has .harness/asks), plain is not. The payloads say
-# cwd=/repo (absent), so the gate falls back to $PWD = chk.
-GATE_HOME=$(cd "$(mktemp -d)" && pwd -P)
-mkdir -p "$GATE_HOME/chk/.harness/asks" "$GATE_HOME/plain"
-GATE_ERR=$GATE_HOME/gate-stderr   # the stderr of every gate probe, checked once at the end
+MARK=.gate-suite-$$-$RANDOM   # in each temp dir this run makes; cleanup runs rm -rf only on a dir that holds it
+# mktmp VAR [TEMPLATE]: VAR = a new temp dir, or the suite ends. Never call it in $( ): exit would not end the suite.
+mktmp() {
+  local d why=
+  d=$(mktemp -d ${2:+"$2"}) || why="exit status $?"
+  if [ -z "$why" ]; then
+    case $d in
+      /*) if [ ! -d "$d" ] || [ -n "$(ls -A "$d")" ]; then why="not an empty directory: '$d'"
+          elif ! : > "$d/$MARK"; then why="cannot write in '$d'"; fi ;;
+      *)  why="not an absolute path: '$d'" ;;
+    esac
+  fi
+  if [ -n "$why" ]; then echo "gate.test.sh: mktemp -d for $1 failed ($why)" >&2; exit 1; fi
+  eval "$1=\$d"
+}
+# cleanup PATH...: rm -rf each PATH that is a dir, not a symlink, and holds this run's marker.
+# It skips '' and a missing absolute PATH without a message. It keeps and names every other PATH.
+# Last, it runs rmdir on the unmarked /private/tmp/claude-, which fails unless that dir is empty.
+cleanup() {
+  local p
+  for p in "$@"; do
+    case $p in
+      '') continue ;;
+      /*) [ -e "$p" ] || continue   # a case removed it already
+          if [ ! -L "$p" ] && [ -f "$p/$MARK" ]; then rm -rf "$p"; continue; fi ;;
+    esac
+    echo "gate.test.sh: not deleting '$p': not a temporary directory this run created" >&2
+  done
+  rmdir /private/tmp/claude- 2>/dev/null
+}
 # every temp dir (and the temp repos with their worktrees inside) goes away even when a case aborts (#92)
 # empty first: an early exit must not remove what the caller exported under these names
-LR= SL= SLOUT= ML= CH= JQBIN= SLUG= TROOT=
-trap 'rm -rf "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" "${TROOT:-}"; [ -n "${SLUG:-}" ] && rm -rf "/private/tmp/claude-/$SLUG"; rmdir /private/tmp/claude- 2>/dev/null' EXIT
+GATE_HOME= LR= SL= SLOUT= ML= CH= JQBIN= SLUG= TROOT= ZT=
+trap 'cleanup "$GATE_HOME" "${LR:-}" "${SL:-}" "${SLOUT:-}" "${ML:-}" "${CH:-}" "${JQBIN:-}" "${TROOT:-}" "${ZT:-}" ${SLUG:+"/private/tmp/claude-/$SLUG"}' EXIT
+# chk is a harness checkout (has .harness/asks), plain is not. The payloads say
+# cwd=/repo (absent), so the gate falls back to $PWD = chk.
+# phys: a failed cd must not empty GATE_HOME, because the trap removes the dir by that name.
+mktmp GATE_HOME; phys=$(cd "$GATE_HOME" && pwd -P) || exit 1; GATE_HOME=$phys
+mkdir -p "$GATE_HOME/chk/.harness/asks" "$GATE_HOME/plain"
+GATE_ERR=$GATE_HOME/gate-stderr   # the stderr of every gate probe, checked once at the end
 pass=0
 fail=0
 
@@ -387,7 +418,7 @@ expect deny  $C "bash cat escaped space"  "$(bcmd 'cat .harness/a\ .harness/b')"
 
 
 # --- hardening: jq missing fails closed (spec 5) ----------------------------
-JQBIN=$(mktemp -d)
+mktmp JQBIN
 for b in cat awk sed tr grep; do ln -s "$(command -v $b)" "$JQBIN/$b"; done
 nojq() { printf '%s' "$2" | (cd "${3:-$GATE_HOME/chk}" && PATH="$JQBIN" HARNESS_ROLE="$1" /bin/bash "$GATE" 2>>"$GATE_ERR"); }
 got=$(nojq conductor "$(bcmd 'ls')")
@@ -445,7 +476,7 @@ expect allow $C "ls -la"                  "$(bcmd 'ls -la')"
 expect allow $C "ls -la docs"             "$(bcmd 'ls -la docs')"
 
 # --- hardening: symlink-resolved paths (spec 4) ------------------------------
-SL=$(mktemp -d); SLOUT=$(mktemp -d)
+mktmp SL; mktmp SLOUT
 mkdir -p "$SL/src" "$SL/docs" "$SL/.harness/asks"
 echo x > "$SL/src/a.sh"; echo x > "$SL/docs/real.md"; echo x > "$SL/.harness/ok.txt"
 ln -s ../src/a.sh "$SL/docs/link.md"
@@ -703,7 +734,7 @@ DEFS=$(grep -rln '^harness_root()' "$HERE/../bin" "$HERE/../claude/hooks" "$HERE
 if [ "$DEFS" = "$(cd "$HERE/.." && pwd)/lib/harness-root.sh" ] || [ "$DEFS" = "$HERE/../lib/harness-root.sh" ]; then report ok "harness_root defined once, in lib/harness-root.sh" one one x
 else report bad "harness_root defined once, in lib/harness-root.sh" one "$DEFS" x; fi
 # 13b: lib missing: the gate (a tmp copy with no lib beside it) denies only the conductor
-ML=$(mktemp -d); mkdir -p "$ML/claude/hooks"; cp "$GATE" "$ML/claude/hooks/conductor-gate.sh"
+mktmp ML; mkdir -p "$ML/claude/hooks"; cp "$GATE" "$ML/claude/hooks/conductor-gate.sh"
 ml() {  # WANT JSON LABEL
   local out got
   out=$(printf '%s' "$2" | (cd "$GATE_HOME/chk" && /bin/bash "$ML/claude/hooks/conductor-gate.sh" 2>>"$GATE_ERR"))
@@ -715,7 +746,7 @@ ml allow "$(jq -n -c '{tool_name:"Edit",agent_type:"analyst",tool_input:{file_pa
 ml allow "$EDIT_SRC" "lib missing, no agent_type: allow"
 rm -rf "$ML"
 # 13c: run as `bash name` from inside its own dir (no slash in $0): the lib is still found
-CH=$(mktemp -d); mkdir -p "$CH/claude/hooks" "$CH/lib"; cp "$GATE" "$CH/claude/hooks/"; cp "$HERE/../lib/harness-root.sh" "$CH/lib/"
+mktmp CH; mkdir -p "$CH/claude/hooks" "$CH/lib"; cp "$GATE" "$CH/claude/hooks/"; cp "$HERE/../lib/harness-root.sh" "$CH/lib/"
 out=$(printf '%s' "$(jq -n -c '{tool_name:"Edit",agent_type:"conductor",tool_input:{file_path:"src/a.ts"}}')" | (cd "$CH/claude/hooks" && /bin/bash conductor-gate.sh 2>>"$GATE_ERR"))
 case $out in *"lib/harness-root.sh missing"*) report bad "bare-name invocation finds the lib" found missing x ;; *) report ok "bare-name invocation finds the lib" found found x ;; esac
 rm -rf "$CH"
@@ -786,7 +817,7 @@ while IFS="$(printf '\t')" read -r want cmd; do
 done < "$HERE/gate-denied.list"
 
 # --- short reads and work-folder briefs (#70, #73) ----------------------------
-LR=$(cd "$(mktemp -d)" && pwd -P)
+mktmp LR; phys=$(cd "$LR" && pwd -P) || exit 1; LR=$phys
 mkdir -p "$LR/main/.harness/asks" "$LR/other/.harness"
 (cd "$LR/main" && git init -q -b main . && mkdir -p bin docs && echo src > bin/harness && echo doc > docs/x.md &&
   git add bin docs && git -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q -m s1 &&
@@ -803,7 +834,7 @@ ln -s "$LR/lane/.harness" "$LR/lanelink"
 SLUG=$(printf '%s' "$LR/main" | sed 's/[^A-Za-z0-9]/-/g')   # Claude Code's project slug for cwd
 # per run: a concurrent run's cleanup of a shared dir removes the symlink fixtures, and the gate
 # resolves a missing path as written, so the deny checks on them read allow (#457)
-TROOT=$(mktemp -d /private/tmp/claude-test70.XXXXXX) || exit 1
+mktmp TROOT /private/tmp/claude-test70.XXXXXX
 TD=$TROOT/$SLUG
 TASKS=$TD/sess/tasks
 mkdir -p "$TASKS" 2>/dev/null && echo x > "$TASKS/abc.output" && echo x > "$TASKS/abc.txt"
@@ -1053,7 +1084,7 @@ expect deny  $C "git show HEAD~1^:docs/x.md" "$(lb 'git show HEAD~1^:docs/x.md')
 expect deny  $C "git show HEAD~:docs/x.md"   "$(lb 'git show HEAD~:docs/x.md')"
 # documents why: under zsh extendedglob a mid-word ^ is a negation pattern and expands to a file name
 if command -v zsh >/dev/null 2>&1; then
-  ZT=$(mktemp -d); : > "$ZT/main.go"
+  mktmp ZT; : > "$ZT/main.go"
   zgot=$(cd "$ZT" && zsh -fc 'setopt extendedglob; print -r -- main^:x.md' 2>&1)
   [ "$zgot" = "main.go" ] && report ok "zsh extendedglob expands main^:x.md" x x x || report bad "zsh extendedglob expands main^:x.md" "main.go" "$zgot" '{}'
   rm -rf "$ZT"
@@ -1068,6 +1099,7 @@ expect deny  $C "git show --stat ~ then glob" "$(lb 'git show --stat HEAD~1*')"
 expect deny  $C "git show path with ~"       "$(lb 'git show HEAD:docs/a~b.md')"
 expect deny  $C "git show path with ^"       "$(lb 'git show HEAD:docs/a^1.md')"
 mkdir -p "/private/tmp/claude-/$SLUG/sess/tasks" "$TD-other/sess/tasks" "$TROOT/other-proj/sess/tasks"
+: > "/private/tmp/claude-/$SLUG/$MARK"   # made by mkdir, not mktmp: mark it so cleanup removes it
 for d in "/private/tmp/claude-/$SLUG" "$TD-other" "$TROOT/other-proj"; do echo x > "$d/sess/tasks/abc.output"; done
 expect deny  $C "task output empty claude- suffix" "$(lb "cat /private/tmp/claude-/$SLUG/sess/tasks/abc.output")"
 expect deny  $C "task output other project slug"   "$(lb "cat $TROOT/other-proj/sess/tasks/abc.output")"
