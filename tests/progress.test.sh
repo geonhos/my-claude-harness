@@ -3,6 +3,12 @@
 # bin/harness (against tests/fake-claude). Run: /bin/bash tests/progress.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
+# Expected in runner.log: one line for each kill of the slow fake claude (bash reports "Terminated"). The "logfail"
+# case adds two "Not a directory" lines: .harness/log is a file there, so harness-run cannot open its log.
+# Its awk then exits, so the fake claude's next printf has no reader. Where SIGPIPE is ignored (the CI runner), bash
+# writes "write error: Broken pipe" to <role>.err; elsewhere the signal ends the fake claude silently.
+PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: ( *[0-9]+ Terminated: 15 +claude -p |\.harness/log/[0-9-]+analyst\.jsonl: Not a directory$)|tests/fake-claude/claude: line [0-9]+: printf: write error: Broken pipe$'
 # psetup — setup plus the fake-claude success mode and a .gitignore for the fake dirs
 psetup() {
   setup
@@ -13,7 +19,7 @@ psetup() {
 
 GUARD="perl -e alarm(40);exec(@ARGV)"
 run() {
-  OUT=$(HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>/dev/null)
+  OUT=$(HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" probe_cmd $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@")
   RC=$?
 }
 gitwork() { git init -q . && git config user.email t@t && git config user.name t && echo s > s.txt && git add s.txt .gitignore && git -c core.hooksPath=/dev/null commit -q -m s; }
@@ -98,7 +104,7 @@ check "logfail: warning on stderr" grep -qi "progress" <<<"$OUT"
 psetup
 hook_report analyst '# r\nstatus: done\n'
 mkdir -p .harness; mkdir .harness/progress.jsonl
-run ask analyst "q"
+PROBE_SKIP=': line [0-9]+: \.harness/progress\.jsonl: Is a directory$' run ask analyst "q"   # expected stderr (#548): bash says so
 check "logfail2: rc still 0" [ "$RC" -eq 0 ]
 
 # --- progress.md ------------------------------------------------------------------------------------------
@@ -161,7 +167,7 @@ done
 # --- signals: the ask wrapper ends with the real signal exit, logs it; the detached run survives (lib/harness-headless.sh hl_spawn_bg) -------------------------
 sigtest() { # sigtest SIGNAL — start a slow ask, signal the wrapper while it waits
   psetup
-  FAKE_CLAUDE_MODE=slow300 HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" ask analyst "long" > "$WORK/sig.out" 2>/dev/null &
+  FAKE_CLAUDE_MODE=slow300 HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" env -u HARNESS_ROLE /bin/bash "$HARNESS" ask analyst "long" > "$WORK/sig.out" 2>>"$PROBE_ERR" &
   KP=$!
   i=0; while [ $i -lt 100 ] && [ ! -s "$FAKE_DIR/claude.pid" ]; do sleep 0.1; i=$((i+1)); done
   GC=$(cat "$FAKE_DIR/claude.pid" 2>/dev/null)
@@ -180,5 +186,6 @@ check "TERM: run survives the wrapper" kill -0 "$GC"
 kill "$GC" 2>/dev/null   # do not leak the fake run
 check "TERM: log written" [ "$(logfiles | wc -l | tr -d ' ')" -eq 1 ]
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

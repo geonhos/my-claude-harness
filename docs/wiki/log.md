@@ -192,3 +192,6 @@
 - 2026-12-15 · implementer · #559 · decisions/0028-issues-for-what-the-user-reads: new (issue rule, backlog, fewer worker runs); index: 0028 line; no page deleted
 - 2026-12-15 · implementer · #559 · decisions/{0017-questions-asked-together,0020-issue-kinds,0023-minors-in-the-same-pr,0026-rules-block-keeps-harness-rules}: superseded in part by 0028; index lines updated; no page deleted
 - 2026-12-15 · implementer · #559 · troubleshooting/{rule-copies-drift,doc-rewrite-moves-scope,no-edits-brief-skips-report}, decisions/0014-init-writes-deny-rules: prompt line citations moved; index dates match the pages; no page deleted
+- 2026-12-15 · implementer · #548 · troubleshooting/half-assertion-tests: gate suite citation tests/gate.test.sh:1068-1071 → :1147-1148; no page deleted
+- 2026-12-15 · implementer · #548 · troubleshooting/half-assertion-tests, tests-inherit-worker-env: tests/harness-lib.sh citations :70 → :116 and :10,31,41 → :14,40,50; no page deleted
+- 2026-12-15 · implementer · #559 · decisions/0028-issues-for-what-the-user-reads: review exception limited to docs/ Markdown and README.md; index: 0028 line; no page deleted
