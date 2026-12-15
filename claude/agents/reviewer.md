@@ -72,7 +72,6 @@ you do not fix.
   - Minor: everything else, including a false or stale sentence in Markdown under `docs/` (the wiki too), in a `README.md`
     (any folder) or in a code comment (even one that states a rule); what a document should add or say better; a check that
     cannot fail where removing its guarded code would be no likely bug, or one another test catches.
-  - A wording finding (the facts are right) in a document outside prompt files is Minor. A wrong fact keeps the rating above.
   - The path of the file that holds the sentence decides the severity: a comment inside a prompt or skill file is prompt text,
     and a printed string is not a comment.
     "Text a program prints" is a string a program in the repository writes at run time from its own source, not file content

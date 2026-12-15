@@ -12,7 +12,10 @@ verified_by: human
 **Decision.** The plan and these choices are approved ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053)).
 
 Issues:
-1. The conductor opens an issue only when the user must decide, approve or act and it cannot ask now with `AskUserQuestion` (#559, [approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053)). The cases are a plan that waits for approval, a decision that waits for a date or event, and an action only the user can do (#559).
+1. The conductor opens an issue only when the user must decide, approve or act and cannot be asked now (#559, [approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053)). The user cannot be asked now when `AskUserQuestion` is unavailable. The cases are:
+   - a plan that waits for approval (#559);
+   - a decision that waits for a date or event (#559);
+   - an action only the user can do (#559).
 2. A task needs no issue; an existing issue is linked (#559).
 3. A plan that needs approval goes in an issue; one that needs none goes in the PR body (#559). Answers go in one comment on the task's issue, or in the PR body (#559).
 4. An item that a PR cannot absorb is one line in the primary folder's `.harness/backlog.md`; a flake that recurs adds a count (#559). A done line is deleted (#559).
@@ -22,11 +25,11 @@ Issues:
 
 Worker runs:
 8. After a PASS of a change that is not risky, the conductor opens the PR and writes Minor and `Style` items to the backlog ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559). A risky change keeps the Minor round (#559).
-9. Only a docs-only change skips `/review` ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053)). Docs-only means every changed file is Markdown, and none is a prompt file, a `CLAUDE.md` or under `.claude/` (#559). Tests-only changes and small fixes are reviewed (#559).
+9. Only a change to Markdown under `docs/` or to `README.md` files skips `/review` ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053)). Tests-only changes and small fixes are reviewed ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053)).
 10. Before each push of the task branch the implementer brings the default branch into it; a pushed branch is merged, never rebased ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559).
 11. A wording finding in a document outside prompt files is Minor; a wrong fact keeps its rating ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559).
 12. The conductor asks for the merge in the report that says a PR is ready ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559).
-13. Before a third fix round after a review FAIL on one PR, the conductor asks the user ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559). The Minor round and a failing-check fix do not count (#559). Rule 4 of [0023](0023-minors-in-the-same-pr.md) stays (#559).
+13. Before a third fix round after a review FAIL on one change, the conductor asks the user ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559). The Minor round and a failing-check fix do not count: this is a choice made in the implementation, not a cited decision. Rule 4 of [0023](0023-minors-in-the-same-pr.md) stays (#559).
 
 Sources in decision pages:
 14. A new or edited line may cite a PR; a decision made in chat is first written as a PR or issue comment (#559).

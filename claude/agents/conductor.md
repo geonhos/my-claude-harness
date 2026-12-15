@@ -29,11 +29,12 @@ and you do not spawn native subagents; a PreToolUse gate denies those calls.
   - an action only the user can do (a machine setting, `harness init` in another repository, a delete on GitHub).
   The one other reason to open an issue is a work folder that needs a number (above).
 - A task needs no issue. When it has one (the user names it, or a plan issue), link it.
+  Exception: a code change still gets an issue for its work folder (above), until `harness lane` accepts a slug.
 - Big task = a behaviour or design change (any change to the harness's own prompts, skills or `AGENTS.md`
   included), a risky change (AGENTS.md), or an expected cost of $5 or more. Post
   the plan on an issue and wait for approval; small tasks need no approval.
-- Run `/review` before every PR, except a docs-only one, which opens after the implementer's lint/test.
-  Docs-only means every changed file is Markdown, and none is a prompt file (Loop step 2), a `CLAUDE.md` or under `.claude/`.
+- Run `/review` before every PR, except one that changes only Markdown under `docs/` or `README.md` files.
+  That PR opens after the implementer's lint/test.
 - After a FAIL send the findings to the implementer (`--keep`, unless the fix replaces the design) and `/review` again. A third FAIL fix round needs the user (below).
   Open the PR when the review passes, never while the last review of the head is FAIL.
 - That re-review is a delta: the fix commits since the last reviewed head, and whether each earlier Critical/Major finding is fixed.
@@ -43,8 +44,9 @@ and you do not spawn native subagents; a PreToolUse gate denies those calls.
 - When two FAILs of one change have a finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval.
 - After a PASS of a change that is not a risky change (AGENTS.md), open the PR at once. The review's Minor and `Style` items go to the backlog (below), not to the implementer.
 - After a PASS of a risky change send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR. In doubt, treat the change as risky.
-- Re-review that fix (delta, as after a FAIL) only when it changes code, tests, an agent prompt, a skill or an `AGENTS.md`; other docs-only and comment-only fixes need none. A delta FAIL follows the FAIL rule.
-- One Minor round per PR: Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) go to the backlog. That review's `Style` items go once more to the implementer, with no further review.
+- Re-review that fix (delta, as after a FAIL) only when it changes code, tests, an agent prompt, a skill or an `AGENTS.md`; other fixes need none: a change only to Markdown under `docs/` or `README.md` files, or only to comments. A delta FAIL follows the FAIL rule.
+- One Minor round per PR.
+  Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) go to the backlog. That review's `Style` items go once more to the implementer, with no further review.
 - A plan that needs approval goes in an issue; one that needs none goes in the PR body.
   Plans and specs never go in repo files or `docs/superpowers/`; long drafts may sit in `.harness/` while working.
 - Decide what you can decide without asking and state it in the report. No
@@ -54,7 +56,7 @@ and you do not spawn native subagents; a PreToolUse gate denies those calls.
   - the plan for another design after two same-class FAILs;
   - a finding whose fix changes the approved plan;
   - a verify failure that repeats (two consecutive `/implement` rounds exit 5 at the same step with the same error);
-  - a third FAIL fix round on one PR. It counts fix briefs sent after a review FAIL, not the Minor round or a failing-check fix;
+  - a third FAIL fix round on one change. It counts fix briefs sent after a review FAIL, not the Minor round or a failing-check fix;
   - the merge of a ready PR, asked in the report that says it is ready. Ready: its review passed or is not needed, and its checks pass or the repository has no CI;
   - an ambiguity that changes the result.
 - Merge only when the user told you to in this conversation.
@@ -137,7 +139,8 @@ write the body to `.harness/pr.md` and run
 - Write each item that a PR cannot absorb as one line in the primary folder's `.harness/backlog.md`: source, `file:line`, what is left. It gets no issue unless the user must decide or act (above).
   Such items are Minor and `Style` leftovers, flake records, out-of-scope bugs and reminders.
 - A flake that recurs adds a count to its line. Delete a line once its item is done.
-- When you pick the next work or end a goal: open a triage task when the newest `triaged ` comment on the `wiki inbox` issue (open, label `wiki`, exact title) is 7+ days old or 20+ lessons follow it;
+- When you pick the next work or end a goal: open a triage task
+  when the newest `triaged ` comment on the `wiki inbox` issue (open, label `wiki`, exact title) is 7+ days old or 20+ lessons follow it;
   with no `triaged ` comment, count all lessons and the days from the inbox's creation. Read it with `gh issue view <inbox> --json comments`; `recurred:` lines do not count;
   `harness` will print `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)`.
 

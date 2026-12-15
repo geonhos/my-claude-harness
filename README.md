@@ -107,14 +107,14 @@ cd ~/workspace/my-claude-harness
    - 승인을 기다리는 큰 작업의 계획
    - 날짜나 사건을 기다리는 결정
    - 사용자만 할 수 있는 조치(기기 설정, 다른 저장소의 `harness init`, GitHub에서 삭제)
-2. 큰 작업은 `/analyze`로 계획을 세워 issue에 올리고 사용자 승인을 기다립니다. 큰 작업은 동작·설계 변경, 보안·권한·훅 같은 위험 영역, 예상 비용 $5 이상입니다. agent 프롬프트·스킬 변경(`claude/agents/`, `claude/skills/`, `AGENTS.md`)도 큰 작업입니다. 작은 작업은 승인 없이 진행합니다. 승인이 필요 없는 계획은 PR 본문에 씁니다.
+2. 큰 작업은 `/analyze`로 계획을 세워 issue에 올리고 사용자 승인을 기다립니다. 큰 작업은 동작·설계 변경, 보안·권한·훅 같은 위험 영역, 예상 비용 $5 이상입니다. agent 프롬프트·스킬 변경(`claude/agents/`, `claude/skills/`, `AGENTS.md`)도 큰 작업입니다. 작은 작업은 승인 없이 합니다. 승인이 필요 없는 계획은 PR 본문에 씁니다.
 3. `harness lane <issue#>`가 작업 폴더를 만듭니다. 저장소 옆 `../<repo>-<issue#>`의 git worktree이고 브랜치는 `feat|fix|docs/<issue#>-<slug>`입니다. 코드 변경은 항상 여기서 합니다. 기본 폴더에서 `harness ask implementer`는 거부됩니다. `harness lane`은 지금은 issue 번호만 받습니다. 그래서 issue 없이 코드를 바꿀 때도 폴더에 쓸 issue를 하나 엽니다.
 4. `harness -C <폴더> ask implementer '...'`로 구현합니다. lint·test를 통과해야 리포트가 나옵니다.
-5. PR은 크기와 관계없이 열기 전에 `/review`를 거칩니다. 문서만 바꾸는 PR은 예외입니다. 바뀐 파일이 모두 Markdown이어야 문서만 바꾸는 PR입니다. prompt 파일, `CLAUDE.md`, `.claude/` 아래 파일이 하나라도 있으면 아닙니다. prompt 파일은 agent prompt, skill, `AGENTS.md`, 도구가 여기에 써 넣는 template입니다.
+5. PR은 크기와 관계없이 열기 전에 `/review`를 거칩니다. `docs/` 아래 Markdown 파일과 `README.md` 파일만 바꾸는 PR은 예외입니다.
    - Critical/Major가 있으면 FAIL입니다. FAIL을 고친 뒤에는 `/review`를 다시 합니다. 마지막 리뷰가 FAIL인 PR은 열지 않습니다. 이 규칙은 gate가 검사하지 않습니다.
-   - conductor는 한 PR의 세 번째 FAIL 수정 round를 보내기 전에 사용자에게 묻습니다.
+   - conductor는 한 변경의 세 번째 FAIL 수정 round를 보내기 전에 사용자에게 묻습니다.
    - risky change가 아닌 변경이 PASS하면 conductor가 바로 PR을 엽니다. Minor와 `Style` 항목은 backlog에 적습니다.
-   - risky change가 PASS하면 conductor가 Minor와 `Style` 항목을 implementer에게 한 번 보냅니다. 판단이 어려우면 risky change로 봅니다. 그 round 뒤에 남은 Minor는 backlog에 적습니다. risky change의 정의는 [AGENTS.md](AGENTS.md)에 있습니다.
+   - risky change가 PASS하면 conductor가 한 번 보냅니다. 보내는 항목은 Minor와 `Style`이고, 받는 쪽은 implementer입니다. 판단이 어려우면 risky change로 봅니다. 그 round 뒤에 남은 Minor는 backlog에 적습니다. risky change의 정의는 [AGENTS.md](AGENTS.md)에 있습니다.
    - backlog는 주 폴더의 `.harness/backlog.md`입니다. flake 기록이나 범위 밖 버그처럼 PR이 담지 못하는 항목도 여기에 한 줄로 적습니다. 이런 항목에는 issue를 만들지 않습니다. 사용자가 결정하거나 조치해야 하는 항목은 예외입니다.
    - 근거는 [결정 0028](docs/wiki/decisions/0028-issues-for-what-the-user-reads.md)에 있습니다. 0028은 [결정 0023](docs/wiki/decisions/0023-minors-in-the-same-pr.md)의 일부를 바꿉니다.
 6. conductor가 PR을 만듭니다. issue가 있으면 본문에 `Fixes #N`을 씁니다. issue를 닫지 않는 PR은 `Refs #N`을 씁니다. issue가 없으면 두 줄 모두 쓰지 않습니다. conductor는 `gh pr checks <n> --watch`로 `suite` check의 통과를 확인합니다. merge는 사용자가 하거나, 사용자가 시킨 대로 conductor가 `gh pr merge <n> --squash`로 합니다. 이때 ask 규칙이 매번 사용자에게 확인을 받고, gate는 `--admin`을 거부합니다.
