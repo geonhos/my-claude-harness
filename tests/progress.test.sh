@@ -4,6 +4,9 @@
 set -u
 . "$(dirname "$0")/harness-lib.sh"
 probe_stderr
+# Expected in runner.log, one line each: the kills of the slow fake claude (bash reports "Terminated"), and the
+# "logfail" case, where .harness/log is a file and harness-run cannot open its log there ("Not a directory").
+PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: ( *[0-9]+ Terminated: 15 +claude -p |\.harness/log/[0-9-]+analyst\.jsonl: Not a directory$)'
 # psetup — setup plus the fake-claude success mode and a .gitignore for the fake dirs
 psetup() {
   setup
@@ -14,7 +17,7 @@ psetup() {
 
 GUARD="perl -e alarm(40);exec(@ARGV)"
 run() {
-  OUT=$(HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>>"$PROBE_ERR")
+  OUT=$(HOME="$FAKE_HOME" PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" probe_cmd $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@")
   RC=$?
 }
 gitwork() { git init -q . && git config user.email t@t && git config user.name t && echo s > s.txt && git add s.txt .gitignore && git -c core.hooksPath=/dev/null commit -q -m s; }
@@ -99,7 +102,7 @@ check "logfail: warning on stderr" grep -qi "progress" <<<"$OUT"
 psetup
 hook_report analyst '# r\nstatus: done\n'
 mkdir -p .harness; mkdir .harness/progress.jsonl
-PROBE_ERR=/dev/null run ask analyst "q"   # expected stderr (#548): bash says "line N: .harness/progress.jsonl: Is a directory"
+PROBE_SKIP=': line [0-9]+: \.harness/progress\.jsonl: Is a directory$' run ask analyst "q"   # expected stderr (#548): bash says so
 check "logfail2: rc still 0" [ "$RC" -eq 0 ]
 
 # --- progress.md ------------------------------------------------------------------------------------------

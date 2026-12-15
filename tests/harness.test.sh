@@ -329,7 +329,7 @@ for t in bash sh awk sed cut grep date git jq mkdir cat printf ls wc tr head tai
 done
 mkdir -p .harness/reports .harness/asks; printf '1700000000-1-1 1700000000\n' > .harness/asks/analyst.current
 printf '# analyst report\nstatus: done\n## Notes\n- seen in bin/harness:1\n' > .harness/reports/analyst.md
-fin analyst; OUT=$(PATH="$WORK/nogh" /bin/bash "$HARNESS" report analyst 2>&1); RC=$?; probe_err "$OUT"
+fin analyst; OUT=$(PATH="$WORK/nogh" probe_split /bin/bash "$HARNESS" report analyst); RC=$?
 check "notes gh missing: rc 0" [ "$RC" -eq 0 ]
 check "notes gh missing: warns" grep -q 'harness: wiki: gh not found' <<<"$OUT"
 
@@ -1028,7 +1028,7 @@ check "init labels hang: one line says why" [ "$(label_lines)" = "note: GitHub l
 lbl_setup
 NOGH="$WORK/nogh"; mkdir -p "$NOGH"; ln -s "$(command -v jq)" "$NOGH/jq"
 check "init labels no gh: the restricted PATH has no gh" bash -c '! PATH="$1:/usr/bin:/bin" command -v gh' _ "$NOGH"
-OUT=$(HOME="$FAKE_HOME" PATH="$NOGH:/usr/bin:/bin" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" init 2>&1); RC=$?; probe_err "$OUT"
+OUT=$(HOME="$FAKE_HOME" PATH="$NOGH:/usr/bin:/bin" probe_split $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" init); RC=$?
 check "init labels no gh: exit 0" [ "$RC" -eq 0 ]
 check "init labels no gh: one line says why" [ "$(label_lines)" = "note: GitHub labels follow-up, needs-user, wiki not created: gh not found" ]
 

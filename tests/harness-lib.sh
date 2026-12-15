@@ -37,9 +37,8 @@ setup() {
 FAKE_HOME="${FAKE_HOME:-/nonexistent-harness-test-home}"
 GUARD="perl -e alarm(10);exec(@ARGV)"
 run() {
-  OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 PATH="$HERE/../bin:$PATH" $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
+  OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 PATH="$HERE/../bin:$PATH" probe_split $GUARD env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@")
   RC=$?
-  probe_err "$OUT"
 }
 
 # hrun ARGS... -> OUT, RC. Like run(), with the fake claude (and $EXTRA_PATH, e.g. a fake gh dir) on PATH,
@@ -47,21 +46,50 @@ run() {
 FAKE_CLAUDE="$HERE/fake-claude"
 hrun() {
   OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=${HRUN_START_S:-5} \
-    PATH="${EXTRA_PATH:+$EXTRA_PATH:}$FAKE_CLAUDE:$HERE/../bin:$PATH" perl -e 'alarm($ENV{HRUN_ALARM_S} || 60);exec(@ARGV)' \
-    env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>&1)
+    PATH="${EXTRA_PATH:+$EXTRA_PATH:}$FAKE_CLAUDE:$HERE/../bin:$PATH" probe_split perl -e 'alarm($ENV{HRUN_ALARM_S} || 60);exec(@ARGV)' \
+    env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@")
   RC=$?
-  probe_err "$OUT"
 }
 # Probe stderr (#548, as tests/gate.test.sh does): a probe that lost the tools of its stub PATH dir can still pass.
-# A suite calls probe_stderr after sourcing, sends the stderr of its stub-PATH probes to PROBE_ERR (run and hrun do
-# it themselves) and calls check_probe_stderr before its summary line.
+# A suite calls probe_stderr after sourcing. It sends the stderr of its stub-PATH probes to PROBE_ERR (run and hrun
+# do it themselves) and calls check_probe_stderr before its summary line.
 PROBE_ERR=
-probe_stderr() { PROBE_ERR=${1:-$(mktemp)}; : >>"$PROBE_ERR"; WORKS="$WORKS $PROBE_ERR"; } # [FILE] — pass a file under the dir of a suite that replaces the EXIT trap
-probe_err() { [ -z "$PROBE_ERR" ] || printf '%s\n' "$@" >>"$PROBE_ERR"; } # TEXT... — stderr a probe already captured
+probe_stderr() { PROBE_ERR=${1:-$(mktemp)}; : >>"$PROBE_ERR"; WORKS="$WORKS $PROBE_ERR $PROBE_ERR.ran"; } # [FILE] — pass a file under the dir of a suite that replaces the EXIT trap
+# TEXT... — stderr a probe already captured, less the lines that match PROBE_SKIP (ERE); then the logs its run left.
+# PROBE_ERR.ran records that a probe got here: a probe with no stderr writes nothing to PROBE_ERR.
+probe_err() {
+  [ -n "$PROBE_ERR" ] || return 0
+  : >>"$PROBE_ERR.ran"
+  [ -z "$*" ] || printf '%s\n' "$@" | command -p grep -Ev -- "${PROBE_SKIP:-^\$}" >>"$PROBE_ERR"
+  probe_logs
+}
+# The detached runner writes its stderr to <role>.runner.log and claude's goes to <role>.err: no OUT holds them.
+# probe_err reads them after each probe: the next run of a role overwrites <role>.err, and a suite may remove the
+# folder before check_probe_stderr. PROBE_LOG_SKIP (ERE) names the lines that a suite's killed or failing runs print.
+probe_logs() {
+  command -p find $WORKS -type f \( -path '*/.harness/asks/*.runner.log' -o -path '*/.harness/asks/*.err' \) -exec /bin/cat {} + 2>/dev/null |
+    command -p grep -Ev -- "${PROBE_LOG_SKIP:-^\$}" >>"$PROBE_ERR"
+  return 0
+}
+# CMD... — for a caller that reads stdout alone: stdout passes through, stderr goes to probe_err.
+probe_cmd() { local e rc; { e=$("$@" 2>&1 >&3 3>&-); rc=$?; } 3>&1; probe_err "$e"; return $rc; }
+# CMD... — for OUT=$(probe_split CMD): prints CMD's stderr, then its stdout, and collects only the stderr.
+probe_split() {
+  [ -n "$PROBE_ERR" ] || { "$@" 2>&1; return; }
+  local t o e rc
+  t=$(command -p mktemp "$PROBE_ERR.XXXXXX") || return 125
+  o=$( { "$@" 2>&1 >&3 3>&- | command -p cat >"$t"; exit "${PIPESTATUS[0]}"; } 3>&1 ); rc=$?
+  e=$(<"$t"); command -p rm -f "$t"
+  probe_err "$e"
+  printf '%s' "${e:+$e
+}$o"
+  return $rc
+}
 check_probe_stderr() {
   local err
+  probe_logs
   err=$(grep -E ': line [0-9]+:|unbound variable|command not found' "$PROBE_ERR" | head -5)
-  if [ -s "$PROBE_ERR" ] && [ -z "$err" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [stderr: runtime error in a probe]: ${err:-nothing collected}"; fi
+  if [ -e "$PROBE_ERR.ran" ] && [ -z "$err" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [stderr: runtime error in a probe]: ${err:-no probe reached the collector}"; fi
 }
 
 jqt() { jq -e "$@" >/dev/null; }

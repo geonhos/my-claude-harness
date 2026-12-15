@@ -336,7 +336,7 @@ check "resume hook prefix line" [ "$(printf '%s' "$OUT" | jq -r .hookSpecificOut
 check "resume hook has file content" grep -qx 'Goal: g' <(printf '%s' "$OUT" | jq -r .hookSpecificOutput.additionalContext)
 OUT=$(cd "$HE" && printf '{"cwd":"%s","source":"clear"}' "$HW" | env -u HARNESS_ROLE /bin/bash "$RESUME" 2>/dev/null)
 check "resume hook uses stdin cwd" jqt .hookSpecificOutput.additionalContext <<<"$OUT"
-OUT=$(cd "$HW" && env -u HARNESS_ROLE PATH=/usr/bin:/bin /bin/bash "$RESUME" </dev/null 2>&1); RC=$?; probe_err "$OUT"
+OUT=$(cd "$HW" && probe_split env -u HARNESS_ROLE PATH=/usr/bin:/bin /bin/bash "$RESUME" </dev/null); RC=$?
 check "resume hook works with no jq on PATH (rc 0)" [ "$RC" -eq 0 ]
 
 # wiki index injection

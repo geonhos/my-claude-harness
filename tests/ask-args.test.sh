@@ -4,6 +4,8 @@
 set -u
 . "$(dirname "$0")/harness-lib.sh"
 probe_stderr
+# Expected in runner.log: killpids ends a slow fake claude below, and bash in harness-run reports it.
+PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: +[0-9]+ Terminated: 15 +claude -p '
 
 asetup() {
   setup

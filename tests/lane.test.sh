@@ -85,11 +85,12 @@ git -C "$D" push -q origin feat/12-my-slug 2>/dev/null
 setpr feat/12-my-slug MERGED "$(git rev-parse feat/12-my-slug)"
 printf '#!/bin/bash\nsleep 30\n' > "$BASE/harness-run"; chmod +x "$BASE/harness-run"; "$BASE/harness-run" & SP=$!
 mkdir -p "$D/.harness/asks"; echo "id $SP" > "$D/.harness/asks/implementer.pid"
-# PROBE_ERR=/dev/null (#548): the planted pid has no .current, so lib/ hl_alive prints "line N: ...implementer.current: No such file
-# or directory" (`< FILE 2>/dev/null`). Remove with the lib/ fix.
-PROBE_ERR=/dev/null hrun lane ls
+# NOCUR (#548): the planted pid has no .current, so lib/ hl_alive prints "line N: ...implementer.current: No such file
+# or directory" (`< FILE 2>/dev/null`). Remove with #554.
+NOCUR=': line [0-9]+: [^:]*\.harness/asks/implementer\.current: No such file or directory$'
+PROBE_SKIP="$NOCUR" hrun lane ls
 check "ls: shows a running worker" grep -q "#12 .* running" <<<"$OUT"
-PROBE_ERR=/dev/null hrun lane rm 12
+PROBE_SKIP="$NOCUR" hrun lane rm 12
 check "rm: refuses with a running worker" [ "$RC" -ne 0 ]
 check "rm: running worker keeps the folder" test -d "$D"
 kill "$SP" 2>/dev/null; wait "$SP" 2>/dev/null; rm -f "$D/.harness/asks/implementer.pid"

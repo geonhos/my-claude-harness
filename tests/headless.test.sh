@@ -55,9 +55,10 @@ check "maxturns: --keep hint" grep -q -- "--keep" <<<"$OUT"
 
 # 4. hang + close --force
 hsetup; export FAKE_CLAUDE_MODE=hang
-# PROBE_ERR=/dev/null (here and below, #548): a run that outlives `close` makes lib/ print "line N: .harness/asks/<role>.current:
-# No such file or directory" (`< FILE 2>/dev/null` in hl_alive and dash_step_fields). Remove with the lib/ fix.
-( PROBE_ERR=/dev/null hrun ask analyst "q" --timeout 60000; echo "$RC" > "$WORK/ask.rc"; echo "$OUT" > "$WORK/ask.out" ) &
+# NOCUR (here and below, #548): a run that outlives `close` makes lib/ print "line N: .harness/asks/<role>.current:
+# No such file or directory" (`< FILE 2>/dev/null` in hl_alive and dash_step_fields). Remove with #554.
+NOCUR=': line [0-9]+: \.harness/asks/analyst\.current: No such file or directory$'
+( PROBE_SKIP="$NOCUR" hrun ask analyst "q" --timeout 60000; echo "$RC" > "$WORK/ask.rc"; echo "$OUT" > "$WORK/ask.out" ) &
 bg=$!
 i=0; while [ $i -lt 50 ] && [ ! -f .harness/asks/analyst.pid ]; do sleep 0.2; i=$((i + 1)); done
 hrun close analyst
@@ -135,7 +136,7 @@ unset HARNESS_HL_MAX_S
 
 # 10. harness-run refuses without HARNESS_ROLE=worker
 hsetup
-OUT=$(env -u HARNESS_ROLE PATH="$HERE/../bin:$PATH" /bin/bash "$HERE/../bin/harness-run" analyst x . 2>&1); RC=$?; probe_err "$OUT"
+OUT=$(probe_split env -u HARNESS_ROLE PATH="$HERE/../bin:$PATH" /bin/bash "$HERE/../bin/harness-run" analyst x .); RC=$?
 check "harness-run: refuses non-worker" [ "$RC" -ne 0 ]
 
 # 11. harness-view golden output
@@ -330,7 +331,7 @@ killpids "$FAKE_DIR/claude.pids"
 wait "$bg"
 export FAKE_CLAUDE_MODE=success
 hrun close analyst
-PROBE_ERR=/dev/null hrun ask analyst "after close" --keep   # stale pid, no .current: hl_alive noise, as above
+PROBE_SKIP="$NOCUR" hrun ask analyst "after close" --keep   # stale pid, no .current: hl_alive noise, as above
 check "keep close: no resume across a close" not_logged "--resume"
 check "keep close: says a close ended it" grep -q "closed" <<<"$OUT"
 check "keep close: runs fresh" grep -q "running fresh" <<<"$OUT"
@@ -543,7 +544,7 @@ last_line() { printf '%s\n' "$OUT" | tail -n 1; }
 # nsplit ARGS... — like hrun, stdout only in OUT (the next: lines are part of stdout)
 nsplit() {
   OUT=$(HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 HARNESS_HL_START_S=5 PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" \
-    perl -e 'alarm(60);exec(@ARGV)' env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>>"$PROBE_ERR")
+    probe_cmd perl -e 'alarm(60);exec(@ARGV)' env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@")
   RC=$?
 }
 WR="--keep 'Write the report for the task you just finished.'"
@@ -595,7 +596,7 @@ check "watchdog, no session: no --keep resume hint" not_grep "keep resumes sessi
 killpids "$FAKE_DIR/claude.pids"
 unset HARNESS_HL_MAX_S
 hsetup; export FAKE_CLAUDE_MODE=hang
-( PROBE_ERR=/dev/null nsplit ask analyst "q" --timeout 60000; printf '%s\n' "$OUT" > "$WORK/k.out" ) &
+( PROBE_SKIP="$NOCUR" nsplit ask analyst "q" --timeout 60000; printf '%s\n' "$OUT" > "$WORK/k.out" ) &
 bg=$!
 i=0; while [ $i -lt 50 ] && ! grep -q . .harness/asks/analyst.session 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
 hrun close analyst --force
