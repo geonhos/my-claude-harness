@@ -3,6 +3,7 @@
 # Run: /bin/bash tests/dash.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
 LIB="$HERE/../lib/harness-dash.sh"
 
 # digits_only and file_mtime come from bin/harness
@@ -151,7 +152,7 @@ mkrun() {
 EOS
 }
 mkexit() { printf '{"ask_id":"%s","rc":0,"result":"success","num_turns":5,"cost_usd":0.25,"duration_ms":220000,"ctx":61000,"stream_log":".harness/log/s-%s.jsonl"}\n' "$2" "$3" > "$1/.harness/asks/$3.exit.json"; }
-sj() { OUT=$(HARNESS_DASH_NOW=$SJ_NOW env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>"$WORK/sj.err"); RC=$?; }
+sj() { OUT=$(HARNESS_DASH_NOW=$SJ_NOW env -u HARNESS_ROLE /bin/bash "$HARNESS" "$@" 2>"$WORK/sj.err"); RC=$?; probe_err "$(cat "$WORK/sj.err")"; }
 P=$(pwd -P)
 # primary: analyst running (live pid), implementer exited (matching exit.json, brief with Steps, Stop hook pass),
 # reviewer exited with a VERDICT line in its report
@@ -282,7 +283,7 @@ check "status extra: same output as plain status" bash -c '[ "$1" = "$(HARNESS_D
 TK=$(mktemp -d); WORKS="$WORKS $TK"
 printf '#!/bin/sh\nn=$(cat "%s/n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "%s/n"; echo $((%s + n))\n' "$TK" "$TK" "$SJ_NOW" > "$TK/date"
 chmod +x "$TK/date"
-tick_status() { PATH="$TK:$PATH" HARNESS_DASH_NOW=$SJ_NOW env -u HARNESS_ROLE /bin/bash "$HARNESS" status; }
+tick_status() { PATH="$TK:$PATH" HARNESS_DASH_NOW=$SJ_NOW env -u HARNESS_ROLE /bin/bash "$HARNESS" status 2>>"$PROBE_ERR"; }
 T1=$(tick_status); T2=$(tick_status)
 check "status: pinned clock, ticking date: same output twice" [ -n "$T1" -a "$T1" = "$T2" ]
 check "status: pinned clock, ticking date: running elapsed unchanged" grep -q 'hl 252s' <<<"$T1"
@@ -516,5 +517,6 @@ check "recent folder: an old non-numeric row without label keeps #<lane>" jqt '.
 
 kill $SJ_LIVE $SJ_LIVE2 2>/dev/null; wait $SJ_LIVE $SJ_LIVE2 2>/dev/null
 
+check_probe_stderr
 echo "dash: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

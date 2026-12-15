@@ -3,6 +3,9 @@
 # options, usage errors start nothing and write no progress row. Run: /bin/bash tests/ask-args.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
+# Expected in runner.log: killpids ends a slow fake claude below, and bash in harness-run reports it.
+PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: +[0-9]+ Terminated: 15 +claude -p '
 
 asetup() {
   setup
@@ -140,5 +143,6 @@ asetup
 hrun ask analyst --timeout 0999999999999 "twelve digits"
 check "--timeout of 12 digits after leading zeros: accepted (rc 0)" [ "$RC" -eq 0 ]
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

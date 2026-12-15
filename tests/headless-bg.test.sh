@@ -2,6 +2,7 @@
 # Headless background runs: harness ask starts harness-run detached in the background. Run: /bin/bash tests/headless-bg.test.sh
 set -u
 . "$(dirname "$0")/harness-lib.sh"
+probe_stderr
 HRUN_START_S=10
 RUNPIDS=$(mktemp)
 trap 'killpids "$RUNPIDS"; rm -f "$RUNPIDS"; cd / && for d in $WORKS; do rm -rf "$d"; done' EXIT
@@ -36,7 +37,7 @@ export FAKE_CLAUDE_MODE=slow30 FAKE_ENV_DUMP="$WORK/env.dump"
 MYPG=$(ps -o pgid= -p $$ | tr -d ' ')
 ( env -u HARNESS_ROLE CLAUDECODE=1 CLAUDE_CODE_AGENT=conductor CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_EFFORT_LEVEL=low \
     HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 \
-    PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" /bin/bash "$HARNESS" ask analyst "q2" >"$WORK/ask.out" 2>&1 ) &
+    PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" /bin/bash "$HARNESS" ask analyst "q2" >"$WORK/ask.out" 2>>"$PROBE_ERR" ) &
 ASKPID=$!
 note_run
 check "detached: runner pid known" [ -n "$RPID" ]
@@ -48,7 +49,6 @@ check "detached: runner leads its own session (pgid == pid)" [ "$PG" = "$RPID" ]
 echo "detach evidence: runner pid $RPID ppid $PP pgid $PG (test shell pgid $MYPG)" >&2
 wait "$ASKPID"
 check "detached: ask rc 0" [ "$?" -eq 0 ]
-OUT=$(cat "$WORK/ask.out")
 check "env: dump written" [ -s "$WORK/env.dump" ]
 check "env: no CLAUDECODE" not_grep "^CLAUDECODE=" "$WORK/env.dump"
 check "env: no CLAUDE_CODE_AGENT" not_grep "^CLAUDE_CODE_AGENT=" "$WORK/env.dump"
@@ -82,7 +82,7 @@ check "close --force logged" grep -q '"event":"close".*"reason":"force_kill"' .h
 bsetup
 export FAKE_CLAUDE_MODE=slow40
 env -u HARNESS_ROLE HOME="$FAKE_HOME" HARNESS_POLL_SEC=0.2 \
-    PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" /bin/bash "$HARNESS" ask analyst "q8" >"$WORK/ask.out" 2>&1 &
+    PATH="$FAKE_CLAUDE:$HERE/../bin:$PATH" /bin/bash "$HARNESS" ask analyst "q8" >"$WORK/ask.out" 2>>"$PROBE_ERR" &
 ASKPID=$!   # the harness ask itself (no wrapper subshell): TERM reaches it
 note_run
 kill -TERM "$ASKPID" 2>/dev/null; wait "$ASKPID" 2>/dev/null
@@ -173,5 +173,6 @@ gapchk; grc=$?
 OUT="gap helper rc $grc"
 check "clock gap: below threshold no extension, above extends by the gap, one stderr line" [ "$grc" -eq 0 ]
 
+check_probe_stderr
 echo "PASS $pass / FAIL $fail"
 [ "$fail" -eq 0 ]

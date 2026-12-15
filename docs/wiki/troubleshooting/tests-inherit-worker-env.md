@@ -1,8 +1,8 @@
 ---
 type: troubleshooting
 status: active
-updated: 2026-11-26
-sources: [ask 1792676397-36997-12668, commit 7bfe1ed, tests/harness-lib.sh:10,31,41]
+updated: 2026-12-15
+sources: [ask 1792676397-36997-12668, commit 7bfe1ed, tests/harness-lib.sh:14,40,50]
 verified_by: tests/harness-lib.sh
 ---
 # Test suites inherit `HARNESS_ROLE=worker`
