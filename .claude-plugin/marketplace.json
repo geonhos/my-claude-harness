@@ -5,7 +5,7 @@
     {
       "name": "harness",
       "source": "./",
-      "description": "Routes each request to a subagent whose model fits the difficulty."
+      "description": "Routes each request to a subagent whose model fits the difficulty. Adds guidance for writing, Git, testing and HTML reports."
     }
   ]
 }

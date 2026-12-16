@@ -2,52 +2,91 @@
 
 `harness`는 요청의 난이도에 맞는 모델로 일을 맡기는 Claude Code 플러그인입니다.
 메인 세션이 난이도를 판단하고, 그 난이도에 맞는 모델의 서브에이전트에 일을 맡깁니다.
+글쓰기, Git, 테스트, 디버깅, HTML 보고서의 지침도 함께 담습니다.
 이 저장소는 플러그인과 마켓플레이스 `my-claude-harness`를 함께 담습니다.
 
 ## 동작
 
 세션을 시작할 때 SessionStart 훅이 `routing.md`를 컨텍스트에 넣습니다.
-메인 세션은 질문과 대화를 직접 처리합니다.
-코드 변경과 코드 검색은 아래 세 에이전트에 맡깁니다.
+메인 세션은 질문과 대화, 파일 한두 개를 읽거나 몇 줄을 고치는 작은 일을 직접 처리합니다.
+그 밖의 변경과 검색은 난이도에 따라 아래 세 에이전트에 맡깁니다.
 
 | 에이전트 | 모델 | 언제 쓰는가 |
 | --- | --- | --- |
-| `harness:light` | Haiku | 할 일의 단계를 이미 아는 작업입니다. 오타 수정, 검색, 호출처 찾기, 이름 바꾸기, 포맷팅, 작은 문서 수정이 해당합니다. |
-| `harness:standard` | Sonnet | 범위가 분명한 일반 개발입니다. 기능 추가, 재현되는 버그 수정, 테스트가 해당합니다. 판단이 서지 않으면 이 에이전트를 씁니다. |
-| `harness:heavy` | Opus | 원인을 모르거나, 설계 결정이 필요하거나, 연결된 파일이 많거나, 실수 비용이 큰 작업입니다. 인증, 결제, 데이터, 배포가 해당합니다. |
+| `harness:light` | Haiku | 할 일의 단계를 이미 아는 작업입니다. 이름 바꾸기, 호출처 찾기가 해당합니다. |
+| `harness:standard` | Sonnet | 범위가 분명한 일반 개발입니다. 목록에 페이지 나누기 추가, 재현되는 버그 수정이 해당합니다. 판단이 서지 않으면 이 에이전트를 씁니다. |
+| `harness:heavy` | Opus | 원인을 모르거나, 설계 결정이 남았거나, 연결된 파일이 많거나, 실수 비용이 큰 작업입니다. 인증, 결제, 데이터, 배포가 해당합니다. |
 
-세 에이전트는 프롬프트에 적힌 일만 합니다.
+에이전트는 프롬프트에 적힌 일만 합니다.
 결과는 프롬프트가 정한 방법으로 확인하고, 한 일과 확인한 것과 하지 않은 것을 보고합니다.
+`standard`와 `heavy`는 코드를 바꿀 때 지켜야 할 규칙을 따릅니다.
+막힌 `light`나 `standard`는 한 단계 위 에이전트에 조언을 구하고, 조언은 최대 두 번 구합니다.
+
+### 리뷰
+
+서브에이전트가 코드를 바꾸면 `harness:reviewer`(Opus)가 그 변경을 리뷰합니다.
+`reviewer`는 파일을 고치지 않고 `PASS`나 `FAIL`로 판정합니다.
+리뷰마다 보안을 반드시 확인합니다.
+연동 키와 비밀번호, 개인정보, 권한 검사, 외부 입력 처리, 새 의존성을 봅니다.
+`FAIL`이면 구현한 에이전트가 고치고, `reviewer`가 다시 리뷰합니다.
+두 번째도 `FAIL`이면 메인 세션이 멈추고 사용자에게 묻습니다.
+문서 변경과 메인 세션이 직접 고친 작은 변경은 리뷰하지 않습니다.
+
+## 스킬
+
+스킬은 필요할 때 불러옵니다.
+
+| 스킬 | 용도 |
+| --- | --- |
+| `harness:korean-writing` | 이슈, PR 본문, 한국어 문서를 쓰기 전에 불러옵니다. |
+| `harness:git-workflow` | 커밋, PR, 병합 전에 불러옵니다. |
+| `harness:test-writing` | 테스트를 쓰거나 고치기 전에 불러옵니다. |
+| `harness:debugging` | 실패의 원인을 모를 때 불러옵니다. |
+| `harness:html-report` | 끝낸 일이나 사용자가 골라야 할 선택지를 보고하기 전에 불러옵니다. |
 
 ## 규칙
 
 `routing.md`의 주요 규칙은 다음과 같습니다.
 
-- 코드 변경과 코드 검색은 작아도 서브에이전트에 맡깁니다.
 - 프롬프트에 목표, 파일, 제한, 결과를 확인하는 방법을 넣습니다. 에이전트는 프롬프트 밖의 내용을 보지 못합니다.
 - 큰 요청은 나누고, 부분마다 난이도를 따로 판단합니다.
 - 서로 독립한 부분은 병렬로 실행합니다. 파일을 고치는 부분에는 `isolation: worktree`를 지정합니다.
 - 결과가 모자라면 한 단계 위 에이전트에 맡기고, 무엇이 실패했는지 알려 줍니다.
-- 리뷰는 사용자가 요청할 때만 `/code-review`로 합니다.
+- 사소한 선택은 직접 정하고 알립니다. 답에 따라 결과가 달라지고 파일로 정할 수 없을 때, 또는 되돌리기 어려운 일 전에만 묻습니다.
 - 이슈와 풀 리퀘스트는 사용자가 요청할 때만 만듭니다.
+- 사용자에게는 한국어(합니다체)로 쓰고, 코드, 커밋, PR 제목, 에이전트 프롬프트는 영어로 씁니다.
+
+## HTML 보고서
+
+끝낸 일과 사용자가 골라야 할 선택지는 HTML 페이지로 보고합니다.
+페이지는 파일 하나이고, 세션의 임시 디렉터리에 저장하고 저장소에는 쓰지 않습니다.
+선택지는 카드마다 권장 항목이 먼저 놓이고, 버튼이 `1A 2B` 같은 답을 복사합니다.
+페이지는 답을 보낼 수 없으므로 사용자가 복사한 답을 채팅에 붙여 넣습니다.
+채팅의 질문에는 채팅으로 답합니다.
 
 ## 설치
 
 ```
-claude plugin marketplace add geonhos/my-claude-harness --scope local
-claude plugin install harness@my-claude-harness --scope local
+claude plugin marketplace add geonhos/my-claude-harness
+claude plugin install harness@my-claude-harness
 ```
 
-`--scope local`은 현재 저장소에만 적용됩니다. 새 세션부터 효과가 나타납니다.
+사용자 전체에 적용됩니다. `--scope local`을 붙이면 현재 저장소에만 적용됩니다. 새 세션부터 효과가 나타납니다.
 
 ## 업데이트와 제거
 
 ```
 claude plugin update harness@my-claude-harness
-claude plugin uninstall harness@my-claude-harness --scope local
+claude plugin uninstall harness@my-claude-harness
 ```
+
+`--scope local`로 설치했다면 제거할 때도 `--scope local`을 붙입니다.
 
 ## 모델 바꾸기
 
-저장소를 포크하고 `agents/light.md`, `agents/standard.md`, `agents/heavy.md`의 `model:` 값을 바꿉니다.
+저장소를 포크하고 `agents/light.md`, `agents/standard.md`, `agents/heavy.md`, `agents/reviewer.md`의 `model:` 값을 바꿉니다.
 그 뒤에 포크를 마켓플레이스로 추가해 다시 설치합니다.
+
+## 출처와 라이선스
+
+일부 규칙은 외부 저장소에서 가져왔습니다. 출처와 MIT 라이선스는 `NOTICE`에 있습니다.

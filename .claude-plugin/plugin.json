@@ -1,4 +1,4 @@
 {
   "name": "harness",
-  "description": "Routes each request to a subagent whose model fits the difficulty: light (Haiku), standard (Sonnet) or heavy (Opus)."
+  "description": "Routes each request to a subagent whose model fits the difficulty: light (Haiku), standard (Sonnet) or heavy (Opus). Adds guidance for writing, Git, testing and HTML reports."
 }
