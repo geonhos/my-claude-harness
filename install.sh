@@ -118,7 +118,8 @@ HOOK_RM_JQ='
 json_list() { jq -R -s 'split("\n") | map(select(length > 0))'; }
 
 if [ "${1:-}" = "--test" ]; then
-  # parallel by default; HARNESS_TEST_SERIAL=1 one by one; HARNESS_TEST_TIMEOUT=N seconds per suite (default 300);
+  # parallel by default, at most one suite per CPU (4 when the count cannot be read); HARNESS_TEST_SERIAL=1 one by one;
+  # HARNESS_TEST_TIMEOUT=N seconds per suite, counted from its own start (default 300);
   # HARNESS_TESTS_DIR points at another directory of *.test.sh files (skips the wiki-lint step)
   tests_dir=${HARNESS_TESTS_DIR:-$REPO/tests}
   limit=${HARNESS_TEST_TIMEOUT:-300}
@@ -191,7 +192,9 @@ if [ "${1:-}" = "--test" ]; then
       grep '^FAIL' "$tdir/$1.out" | sed "s/^/$1: /" >> "$tdir/failed.lines" || true
     fi
   }
-  maxjobs=1000
+  # CPU count: macOS sysctl, else Linux nproc / getconf; anything but a positive integer gives 4
+  maxjobs=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null) || :
+  case $maxjobs in ''|*[!0-9]*|0|0[0-9]*) maxjobs=4 ;; esac
   [ "${HARNESS_TEST_SERIAL:-0}" != 1 ] || maxjobs=1
   queue=$names; running=""; nrun=0
   while [ -n "$queue" ] || [ -n "$running" ]; do
