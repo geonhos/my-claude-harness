@@ -170,18 +170,23 @@ if [ "${1:-}" = "--test" ]; then
       *) /bin/bash "$tests_dir/$1.test.sh" ;;
     esac > "$tdir/$1.out" 2>&1
     local r=$?
+    date +%s > "$tdir/$1.end"
     echo "$r" > "$tdir/$1.rc.tmp"
     mv "$tdir/$1.rc.tmp" "$tdir/$1.rc"
     rm -f "$tdir/$1.pid"  # finished: bash reaps us, so the pid may be reused; kill_all must not see it
   }
-  rc=0; failed=""
+  rc=0; failed=""; npass=0; run_start=$(date +%s)
   report() {  # report NAME — print its block, record failure
-    local r
+    local r secs
     r=$(cat "$tdir/$1.rc")
     rm -f "$tdir/$1.pid"  # backstop: run_one may finish before the parent wrote the pid file
+    # wall time: start to the suite's own end stamp; killed or vanished suites have none, so use now
+    secs=$(( $(cat "$tdir/$1.end" 2>/dev/null || date +%s) - $(cat "$tdir/$1.start") ))
     echo "=== $1 ==="; cat "$tdir/$1.out"
-    if [ "$r" != 0 ]; then
-      rc=1; failed="$failed $1"; echo "--- $1 FAILED (exit $r) ---"
+    if [ "$r" = 0 ]; then
+      npass=$((npass + 1)); echo "PASS $1 (${secs}s)"
+    else
+      rc=1; failed="$failed $1"; echo "--- $1 FAILED (exit $r) --- (${secs}s)"
       { echo "=== $1 FAILED (exit $r) ==="; cat "$tdir/$1.out"; } >> "$tdir/failed.log"
       grep '^FAIL' "$tdir/$1.out" | sed "s/^/$1: /" >> "$tdir/failed.lines" || true
     fi
@@ -235,6 +240,7 @@ if [ "${1:-}" = "--test" ]; then
     [ -z "$flog" ] || echo "Failing suite output: $flog"
     echo "FAILED suites:$failed"
   fi
+  echo "suites: $npass passed, $(echo $failed | wc -w | tr -d ' ') failed, $(( $(date +%s) - run_start )) s"
   exit $rc
 fi
 

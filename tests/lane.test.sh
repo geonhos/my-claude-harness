@@ -37,7 +37,7 @@ lsetup() {
   hinit
 }
 setpr() { printf '{"state":"%s","headRefOid":"%s","number":1}\n' "$2" "${3:-}" > "$GH_DIR/${1//\//_}"; } # setpr BRANCH STATE [OID]
-alive_in() { local f="$1/.harness/asks/implementer.pid" id pid; read -r id pid _ < "$f" 2>/dev/null; [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; }
+alive_in() { local f="$1/.harness/asks/implementer.pid" id pid; read -r id pid _ 2>/dev/null < "$f"; [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; }
 
 # 1. create: folder, branch, init, exclude, setup command, printed path
 lsetup
