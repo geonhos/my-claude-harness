@@ -47,15 +47,12 @@ you have full tool access.
   `file:line` → new text and `file:line`, or "deleted: reason"; for a moved clause also its reader before → after.
 - Say in the report how each new test failed once. For a risky change (AGENTS.md), it must fail on the old code, or,
   for a guard, with the guarded code removed.
-- Pass the tests you ran while iterating before you commit, except when `harness-verify run` comes next (commit, run it
-  on the clean tree, push): that run counts as their pass, so rerun them to see them pass only while debugging a failure.
-- Before each push of the task branch, fetch and bring `origin`'s default branch into it, ahead of the `harness-verify run` below.
+- Pass the tests you ran while iterating before you commit, except when the instruction has a `harness-verify run` come next
+  on the clean tree: that run counts as their pass, so rerun them to see them pass only while debugging a failure.
+- Before each push of the task branch, fetch and bring `origin`'s default branch into it.
   If the branch is already pushed, merge (git's default message, no instruction needed); never rebase a pushed branch.
   Report each conflict you resolved by hand.
-- Before `git push`, run `harness-verify run` (configured lint + test over the tree) on a clean tree: the Stop
-  hook and the reviewer reuse that pass for the same tree.
-  If the working tree differs from HEAD (uncommitted or untracked files), a run records another tree: commit your changes first.
-  Leave changes you did not make where they are, never discard them, and say in the report that they were in the tree.
+- Leave changes you did not make where they are, never discard them, and say in the report that they were in the tree.
 - Never `git stash` (all worktrees share the stash list); look at base behaviour in a separate worktree.
 - Commit only when the instruction says to commit, with the message it gives.
 - Time budget: plan within the `Time budget:` line at the end of the instruction you received (`harness ask` appends it). Write the report before any long or repeated

@@ -1,8 +1,8 @@
 ---
 type: decision
 status: active
-updated: 2026-12-04
-sources: ["#483", "https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7395666071", "https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396194970", ".github/workflows/ci.yml", "bin/harness-verify:cmd_has_pass", "#498"]
+updated: 2026-12-16
+sources: ["#483", "https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7395666071", "https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396194970", ".github/workflows/ci.yml", "bin/harness-verify:cmd_has_pass", "#498", "#560", "https://github.com/geonhos/my-claude-harness/issues/560#issuecomment-7760983817"]
 verified_by: tests/verify.test.sh (pass records, has-pass), tests/gate.test.sh (pr create and pr checks allowed)
 ---
 # 0024: the suite check runs in CI, not in local push and PR checks
@@ -15,6 +15,7 @@ verified_by: tests/verify.test.sh (pass records, has-pass), tests/gate.test.sh (
 - Branch protection on `main`: require a pull request with 0 approvals, required check `suite`, enforce for administrators, strict (branch up to date) off ([comment](https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7395731516), [plan](https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396194970), #483). It is a repository setting applied once after the workflow has merged and `suite` has reported on `main`; no file in the repository sets it ([comment](https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396425905), #483).
 - Removed: `harness-verify prepush` and `pushguard`, `git-hooks/`, the hooks environment and start refusal in `harness-run`, the gate's `pr_create_check`, `record_verdict` and `review.verdicts` ([plan](https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396194970), #483).
 - Kept: pass records (`verify.passes`), `harness-verify has-pass` for the reviewer, Stop reuse and Stop record ([plan](https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7396194970), #483).
+- The implementer no longer runs `harness-verify run` before `git push`. On a `has-pass` miss the reviewer writes "no recorded pass" and runs no full suite. For a risky change the reviewer runs single affected suites, with at most 1 base run per suite; for any other diff it runs no suite. CI is the only full run ([source](https://github.com/geonhos/my-claude-harness/issues/560#issuecomment-7760983817), #560).
 - "No PR while the last review is FAIL" is a prompt rule only; no program checks it ([option b2](https://github.com/geonhos/my-claude-harness/issues/483#issuecomment-7395666071), #483).
 
 **Status.** Active. Supersedes 0022 (#483).

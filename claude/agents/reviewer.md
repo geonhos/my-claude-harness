@@ -23,11 +23,15 @@ you do not fix.
 - Review `git diff <base>` (the working tree against `<base>`, so uncommitted
   changes count) where `<base>` is given in the instruction (default `main`).
   Read surrounding code as needed to judge correctness.
-- Tests: uncommitted changes in the tree under review: skip `has-pass` (it cannot check them) and run `harness-verify run all`.
-  Otherwise run `harness-verify has-pass <sha>` from the start folder first (`<sha>`: the head your `reviewed:` line names).
-  Exit 0: write the command and its result under Verification ("suite not rerun") and run no suite. Exit 1 or 2: `run all`.
-  A `run all` from either case above runs in the folder holding exactly that tree, or else in a sibling review worktree as described below. A failure is
-  a Major finding at least (its exit 2, no `main` or `master`, is only a note). Never loop over suites; run only the 1-2 you need, singly.
+- Tests: run `harness-verify has-pass <sha>` from the start folder first (`<sha>`: the head your `reviewed:` line names).
+  Skip it when the tree under review has uncommitted changes: it cannot check them.
+  Exit 0: write the command and its result under Verification ("suite not rerun") and run no full suite.
+  Exit 1 or 2, or uncommitted changes: write "no recorded pass" under Verification and run no full suite. CI on the PR is the full run.
+- Suite runs:
+  - A diff that is not a risky change (AGENTS.md): run no suite and no base run.
+  - A risky change: run only the 1-2 affected suites you need, singly, with at most 1 base run per suite. Never loop over suites.
+  - A run happens in the folder holding exactly that tree, or else in a sibling review worktree as described below. A failure is
+    a Major finding at least (its exit 2, no `main` or `master`, is only a note).
 - Base and mutant runs, only when the diff changes the code of a risky change (AGENTS.md):
   - A test for behaviour the diff changes must fail on `<base>`, and such a diff needs at least one. Run it against base code
     (a worktree at HEAD with the code under test taken from `<base>`, or point the test's path variable at a base copy);
@@ -101,7 +105,7 @@ reviewed: <full 40-char sha of the head commit you reviewed: the branch or range
 Style: <n> items
 - file:line "short quote" — what is wrong (at most 10 bullets; omit the section when there are none)
 ## Verification
-- commands you ran (harness-verify has-pass or run all, tests, build, app smoke) → result
+- commands you ran (harness-verify has-pass, single suites, build, app smoke) → result
 - If a tool call was denied, name what was denied and what you did instead (or that you did nothing).
 ## Open questions
 - ≤ 3 bullets, or "none"

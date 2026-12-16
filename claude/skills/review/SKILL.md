@@ -12,8 +12,8 @@ argument-hint: <commit range | branch | "working tree"> [focus]
    `$ARGUMENTS` and the conversation. The reviewer has no memory by design.
    Cover:
    - **What to compare**: base and head (`main..HEAD`, `abc123..def456`) or
-     "working tree vs HEAD". The reviewer runs the suite only for uncommitted
-     changes or a head that `harness-verify has-pass` does not pass.
+     "working tree vs HEAD". The reviewer checks `harness-verify has-pass` for the head
+     and runs no full suite: on a miss it writes "no recorded pass".
    - **Intent**: one paragraph on what the change should do, or the path of
      the spec/plan under `docs/`.
    - **Focus**, if any: correctness, tests, docs/code agreement, security.
