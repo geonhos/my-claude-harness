@@ -48,3 +48,20 @@ claude plugin disable superpowers@superpowers-marketplace --scope local
 
 이전 하네스는 태그 `legacy`(`e5d718d`)에 남아 있습니다.
 `git checkout legacy`로 내용을 확인하고, 그 시점의 `install.sh`로 설치합니다.
+
+## 이전 하네스 제거하기
+
+이전 하네스를 설치했다면 이 변경을 가져오기 전에 제거합니다.
+이 변경이 `install.sh`와 훅 파일을 지우기 때문입니다.
+설치했던 체크아웃에서 다음 명령을 실행합니다.
+
+```
+./install.sh --uninstall
+```
+
+이 명령은 링크와 훅, 설치가 넣은 설정 키를 제거합니다.
+백업 파일은 남습니다.
+`harness init`이 저장소마다 만든 상태도 남습니다.
+각 저장소에서 `.harness/`를 지우십시오.
+`.claude/settings.local.json`의 `agent`, `autoCompactWindow` 키와 권한 규칙도 지우십시오.
+`AGENTS.md`의 `harness:rules` 블록도 지우십시오.
