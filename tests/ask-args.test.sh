@@ -4,8 +4,6 @@
 set -u
 . "$(dirname "$0")/harness-lib.sh"
 probe_stderr
-# Expected in runner.log: killpids ends a slow fake claude below, and bash in harness-run reports it.
-PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: +[0-9]+ Terminated: 15 +claude -p '
 
 asetup() {
   setup
@@ -44,7 +42,6 @@ check "--timeout N before the text: instruction" logged "claude stdin: third"
 asetup; export FAKE_CLAUDE_MODE=slow30
 hrun ask analyst --timeout 1000 "q"
 check "--timeout 1000 before the text is the ask deadline (rc 4)" [ "$RC" -eq 4 ]
-killpids "$FAKE_DIR/claude.pid"
 
 # --- `--` ends the options -----------------------------------------------------------------
 asetup
@@ -107,13 +104,11 @@ asetup; export FAKE_CLAUDE_MODE=slow30
 hrun ask analyst --timeout 08 "leading zero 08"
 check "--timeout 08: the ask deadline, not an octal error (rc 4)" [ "$RC" -eq 4 ]
 check "--timeout 08: no arithmetic error" bash -c '! grep -q "value too great" <<<"$1"' _ "$OUT"
-killpids "$FAKE_DIR/claude.pid"
 asetup; export FAKE_CLAUDE_MODE=slow100
 t0=$(date +%s)
 hrun ask analyst --timeout 03001 "leading zero 03001"
 t1=$(date +%s)
 check "--timeout 03001 is 3001 ms (octal 1537 would end after 2 s): rc 4, at least 4 s" bash -c '[ "$1" = 4 ] && [ "$2" -ge 4 ]' _ "$RC" "$((t1 - t0))"
-killpids "$FAKE_DIR/claude.pid"
 unset FAKE_CLAUDE_MODE
 
 # a usage error after an ordinary ask leaves exactly that ask's row (no copy of its cost or session)

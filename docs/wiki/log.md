@@ -191,3 +191,4 @@
 - 2026-12-13 · implementer · #552 · troubleshooting/{rule-copies-drift,doc-rewrite-moves-scope}: conductor.md line citations moved (102 → 105, 131 → 134); no page deleted
 - 2026-12-15 · implementer · #548 · troubleshooting/half-assertion-tests: gate suite citation tests/gate.test.sh:1068-1071 → :1147-1148; no page deleted
 - 2026-12-15 · implementer · #548 · troubleshooting/half-assertion-tests, tests-inherit-worker-env: tests/harness-lib.sh citations :70 → :116 and :10,31,41 → :14,40,50; no page deleted
+- 2026-12-16 · implementer · #560 · troubleshooting/base-worktree-during-suite: symptom said the run "ends with" the worktree-guard line; since #561 the last line is `suites: N passed, M failed, T s` (install.sh:243); no page deleted

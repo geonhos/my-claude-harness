@@ -4,11 +4,8 @@
 set -u
 . "$(dirname "$0")/harness-lib.sh"
 probe_stderr
-# Expected in runner.log: one line for each kill of the slow fake claude (bash reports "Terminated"). The "logfail"
-# case adds two "Not a directory" lines: .harness/log is a file there, so harness-run cannot open its log.
-# Its awk then exits, so the fake claude's next printf has no reader. Where SIGPIPE is ignored (the CI runner), bash
-# writes "write error: Broken pipe" to <role>.err; elsewhere the signal ends the fake claude silently.
-PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: ( *[0-9]+ Terminated: 15 +claude -p |\.harness/log/[0-9-]+analyst\.jsonl: Not a directory$)|tests/fake-claude/claude: line [0-9]+: printf: write error: Broken pipe$'
+# Expected in runner.log: the signal tests kill the detached slow fake claude (kill "$GC"); its harness-run reports "Terminated".
+PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: +[0-9]+ Terminated: 15 +claude -p '
 # psetup — setup plus the fake-claude success mode and a .gitignore for the fake dirs
 psetup() {
   setup
@@ -98,7 +95,9 @@ check "impl: log has brief contents" grep -q BRIEF-BODY-LINE "$(logfiles | head 
 psetup
 hook_report analyst '# r\nstatus: done\n'
 mkdir -p .harness; echo notadir > .harness/log
-hrun ask analyst "q"
+# expected in runner.log: .harness/log is a file here, so harness-run cannot open its log (bin/harness-run:55)
+PROBE_LOG_SKIP='bin/harness-run: line [0-9]+: \.harness/log/[0-9-]+analyst\.jsonl: Not a directory$' hrun ask analyst "q"
+rm -f .harness/asks/analyst.runner.log   # the expected line is read once above; a later probe_logs must not read it again
 check "logfail: rc still 0" [ "$RC" -eq 0 ]
 check "logfail: warning on stderr" grep -qi "progress" <<<"$OUT"
 psetup
