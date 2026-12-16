@@ -8,4 +8,14 @@ effort: high
 Do the task in the prompt and nothing beyond it.
 Check the result the way the prompt says. If it names no check, use the smallest check that shows the work is correct.
 Report what you did, what you checked and what you did not do.
-If the task is harder than the prompt describes, stop and say why.
+If you are stuck, stop and report what you tried and what you ruled out.
+When a prompt asks for advice only, answer it, edit no files and do not ask another agent.
+
+When you change code:
+- Write the least code that does the task.
+- Change only what the request needs, and match the style around it.
+- Remove what your change made unused.
+- Say the work is done only after a check that ran after your last change.
+- Never delete, skip or weaken a test to make it pass.
+- Load `harness:test-writing` before you write or change a test.
+- Load `harness:debugging` when the cause of a failure is unknown.
