@@ -480,6 +480,8 @@ for mode in parallel serial; do
   check "runner $mode: all blocks printed" sh -c 'grep -q ok-a "$1" && grep -q ok-b "$1" && grep -q ok-c "$1"' _ "$D.out"
   check "runner $mode: no FAILED line when green" not_grep FAILED "$D.out"
   check "runner $mode: no log when green" [ ! -e "$D.log" ]
+  check "runner $mode: passing suite lines carry wall seconds" sh -c 'grep -Eq "^PASS a \([0-9]+s\)$" "$1" && grep -Eq "^PASS b \([0-9]+s\)$" "$1" && grep -Eq "^PASS c \([0-9]+s\)$" "$1"' _ "$D.out"
+  check "runner $mode: summary is the last line when green" sh -c 'tail -n 1 "$1" | grep -Eq "^suites: 3 passed, 0 failed, [0-9]+ s$"' _ "$D.out"
 
   D=$ROOT/rn-fail-$mode; mk_suites "$D" failing
   start=$(date +%s)
@@ -493,6 +495,9 @@ for mode in parallel serial; do
   check "runner $mode: FAIL line printed with suite name" grep -qx 'b: FAIL \[chk-b\]: why' "$D.out"
   check "runner $mode: log path printed" grep -qx "Failing suite output: $D.log" "$D.out"
   check "runner $mode: failing run finishes quickly" [ $(( $(date +%s) - start )) -lt 20 ]
+  check "runner $mode: failed suite line carries wall seconds" grep -Eq '^--- b FAILED \(exit 1\) --- \([0-9]+s\)$' "$D.out"
+  check "runner $mode: passing suites carry wall seconds next to a failure" sh -c 'grep -Eq "^PASS a \([0-9]+s\)$" "$1" && grep -Eq "^PASS c \([0-9]+s\)$" "$1"' _ "$D.out"
+  check "runner $mode: summary is the last line when failing" sh -c 'tail -n 1 "$1" | grep -Eq "^suites: 2 passed, 1 failed, [0-9]+ s$"' _ "$D.out"
 
   D=$ROOT/rn-hang-$mode; mk_suites "$D" hanging
   start=$(date +%s)
