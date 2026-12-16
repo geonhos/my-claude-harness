@@ -79,7 +79,7 @@ implementer의 frontmatter 훅이 `harness-verify`를 루프 안에서 돌립니
   - 그 밖에는 리포트를 `.pending`으로 숨기고 lint, test를 돌립니다. 바뀐 파일 목록은 `{files}`가 있는 명령에만 넘깁니다. 그런 명령은 바뀐 파일이 없으면 돌리지 않습니다. 통과하면 리포트를 복원합니다. 실패하면 시도 횟수를 올려 끝 40줄과 함께 block합니다.
   - 상한에 닿으면 리포트를 복원하고 `result: fail`로 stop을 허용합니다.
 - pass 기록: `--base` 없는 `run all`이나 `stop`이 통과하면 `<git-common-dir>/harness/verify.passes`에 `<tree> <cfg> <epoch> <ask-id>` 한 줄이 남습니다. worktree는 이 파일 하나를 함께 쓰고, 이 파일은 커밋하지 않습니다.
-- reviewer는 먼저 `harness-verify has-pass <head sha>`를 실행하고, exit 0이면 suite를 돌리지 않습니다. exit 1이나 2이거나 리뷰 대상에 commit하지 않은 변경이 있으면 `harness-verify run all`을 실행합니다. 리포트에는 `reviewed: <전체 sha>` 줄을 적고, 마지막 줄에 `VERDICT: PASS|FAIL`을 적습니다.
+- reviewer는 먼저 `harness-verify has-pass <head sha>`를 실행하고, exit 0이면 suite를 돌리지 않습니다. exit 1이나 2이거나 리뷰 대상에 commit하지 않은 변경이 있으면 "no recorded pass"라고 적고 전체 suite를 돌리지 않습니다. 위험한 변경이면 영향받는 suite 1-2개만 하나씩 돌립니다. 리포트에는 `reviewed: <전체 sha>` 줄을 적고, 마지막 줄에 `VERDICT: PASS|FAIL`을 적습니다.
 - CI: GitHub Actions `ci` workflow의 `suite` job이 macOS runner에서 `./install.sh --test`를 돌립니다. PR마다, 그리고 `main`에 push할 때마다 돕니다(결정 0024).
 - `harness ask` 매핑:
   - `verify/implementer.json`이 fail이거나 `VERDICT: FAIL`이면 exit 5

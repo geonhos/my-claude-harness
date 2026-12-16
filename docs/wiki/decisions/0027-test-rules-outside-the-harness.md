@@ -1,8 +1,8 @@
 ---
 type: decision
 status: active
-updated: 2026-12-08
-sources: ["#532", "https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506057848", "https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506268621", claude/agents/implementer.md, claude/agents/conductor.md, tests/install.test.sh]
+updated: 2026-12-16
+sources: ["#560", "https://github.com/geonhos/my-claude-harness/issues/560#issuecomment-7760983817", "#532", "https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506057848", "https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506268621", claude/agents/implementer.md, claude/agents/conductor.md, tests/install.test.sh]
 verified_by: tests/install.test.sh (moved test clauses absent from the agent prompts; harness-verify exception and risky-change fail standard present)
 ---
 # 0027: the testing plugin owns how to write and select tests; the harness keeps process steps
@@ -17,6 +17,7 @@ verified_by: tests/install.test.sh (moved test clauses absent from the agent pro
 - Other changes follow rule 7 of the `testing` skill (#532, [answers](https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506268621)).
 - The implementer still passes its tests before a commit, with the `harness-verify run` exception (#532, [plan](https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506057848)).
 - `harness-verify run`, the Stop hook, and the reviewer's `has-pass`, base and mutant runs stay (#532, [plan](https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506057848)).
+  - [0024](0024-suite-check-in-ci.md) partly replaces this: the implementer no longer runs `harness-verify run` before a push, and the reviewer runs no full suite ([source](https://github.com/geonhos/my-claude-harness/issues/560#issuecomment-7760983817), #560).
 - The reviewer severities do not change; a plugin item that no harness severity names stays Minor (#532, [answers](https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506268621)).
 - The conductor prompt drops the `flake` title and recurrence sentence; the `git` skill keeps that rule (#532, [answers](https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506268621)).
 - `tests/install.test.sh` checks that the moved clauses are absent and that the kept process clauses are present (#532, [plan](https://github.com/geonhos/my-claude-harness/issues/532#issuecomment-7506057848)).

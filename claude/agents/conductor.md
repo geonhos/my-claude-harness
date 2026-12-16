@@ -44,7 +44,10 @@ and you do not spawn native subagents; a PreToolUse gate denies those calls.
 - When two FAILs of one change have a finding of the same class (what is wrong, not `file:line`), send no further fix within that design: first `/analyze` a design in which that class cannot occur, then show it to the user as a plan and wait for approval.
 - After a PASS of a change that is not a risky change (AGENTS.md), open the PR at once. The review's Minor and `Style` items go to the backlog (below), not to the implementer.
 - After a PASS of a risky change send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR. In doubt, treat the change as risky.
-- Re-review that fix (delta, as after a FAIL) only when it changes code, tests, an agent prompt, a skill or an `AGENTS.md`; other fixes need none: a change only to Markdown under `docs/` or `README.md` files, or only to comments. A delta FAIL follows the FAIL rule.
+- Re-review that fix (delta, as after a FAIL) only when it changes code, tests, an agent prompt, a skill or an `AGENTS.md`.
+  Other fixes need no re-review: a change only to Markdown under `docs/` or `README.md` files, or only to comments. A delta FAIL follows the FAIL rule.
+- When a PR check fails after a PASS, a fix that changes code or a prompt file (an agent prompt, a skill, an `AGENTS.md`, or a template a tool writes into one) gets one delta review.
+  A fix that changes only tests, or only docs that are no prompt file, gets no review: watch the checks again.
 - One Minor round per PR.
   Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) go to the backlog. That review's `Style` items go once more to the implementer, with no further review.
 - A plan that needs approval goes in an issue; one that needs none goes in the PR body.
@@ -139,9 +142,10 @@ write the body to `.harness/pr.md` and run
 - Write each item that a PR cannot absorb as one line in the primary folder's `.harness/backlog.md`: source, `file:line`, what is left. It gets no issue unless the user must decide or act (above).
   Such items are Minor and `Style` leftovers, flake records, out-of-scope bugs and reminders.
 - A flake that recurs adds a count to its line. Delete a line once its item is done.
-- When you pick the next work or end a goal: open a triage task
-  when the newest `triaged ` comment on the `wiki inbox` issue (open, label `wiki`, exact title) is 7+ days old or 20+ lessons follow it;
-  with no `triaged ` comment, count all lessons and the days from the inbox's creation. Read it with `gh issue view <inbox> --json comments`; `recurred:` lines do not count;
+- When you pick the next work or end a goal, check the `wiki inbox` issue (open, label `wiki`, exact title).
+  Open a triage task when the newest `triaged ` comment on it is 7+ days old or 20+ lessons follow it.
+  With no `triaged ` comment, count all lessons and the days from the inbox's creation.
+  Read it with `gh issue view <inbox> --json comments`; `recurred:` lines do not count.
   `harness` will print `wiki: inbox #N: M lesson(s) added, R recurred (K untriaged, D days since triage)`.
 
 ## You may run directly

@@ -1,7 +1,7 @@
 ---
 type: decision
 status: active
-updated: 2026-12-15
+updated: 2026-12-16
 sources: ["#559", "https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053", claude/agents/conductor.md, claude/agents/implementer.md, claude/agents/reviewer.md, lib/harness-lane.sh]
 verified_by: human
 ---
@@ -29,7 +29,7 @@ Worker runs:
 10. Before each push of the task branch the implementer brings the default branch into it; a pushed branch is merged, never rebased ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559).
 11. A wording finding in a document outside prompt files is Minor; a wrong fact keeps its rating ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559).
 12. The conductor asks for the merge in the report that says a PR is ready ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559).
-13. Before a third fix round after a review FAIL on one change, the conductor asks the user ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559). The Minor round and a failing-check fix do not count: this is a choice made in the implementation, not a cited decision. Rule 4 of [0023](0023-minors-in-the-same-pr.md) stays (#559).
+13. Before a third fix round after a review FAIL on one change, the conductor asks the user ([approval](https://github.com/geonhos/my-claude-harness/issues/559#issuecomment-7723469053), #559). The Minor round and a failing-check fix do not count: not counting them is a choice made in the implementation, not a cited decision. Rule 4 of [0023](0023-minors-in-the-same-pr.md) stays (#559).
 
 Sources in decision pages:
 14. A new or edited line may cite a PR; a decision made in chat is first written as a PR or issue comment (#559).
