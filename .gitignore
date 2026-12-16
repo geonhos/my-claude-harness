@@ -1,19 +1,7 @@
-# Conductor runtime (worker reports, pane registry) — per project, never committed
 .harness/
-
-# OS
+.claude/agent-memory/
+.claude/settings.local.json
 .DS_Store
-
-# Editor
 .idea/
 .vscode/
 *.swp
-
-# Worker agent memory
-.claude/agent-memory/
-
-# Local plans/specs (not versioned)
-docs/superpowers/
-
-# Mod: types the engine writes into a loaded mod folder
-mods/*/.claude-plugin/types/
