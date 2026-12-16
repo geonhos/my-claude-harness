@@ -1,13 +1,13 @@
 ---
 type: troubleshooting
 status: active
-updated: 2026-12-13
+updated: 2026-12-16
 sources: [ask 1795065904-88000-10413, ask 1795071884-55567-28410, "#180", "#186", "#205", "#225", "#230", "#207", "#212", "#221", ask 1795354201-6196-21605, ask 1795398684-34820-25967, install.sh:39-40, install.sh:120-123, ask 1796083996-4055-23006]
 verified_by: human (read install.sh)
 ---
 # A temp worktree fails worktree-guard in every suite of the repo
 
-**Symptom.** `./install.sh --test` or `harness-verify run all` ends with `FAILED: the test run registered temp worktrees of <repo>` and `FAILED suites: worktree-guard` while every other suite is green. The listed path is a reviewer's `.../base` or `.../head` under a temp dir (`/tmp/rv169.log`: `.../tmp.coCCbfiAh0/base`; #207, #221: `tmp.80AXTXFjcs/head`).
+**Symptom.** `./install.sh --test` or `harness-verify run all` prints `FAILED: the test run registered temp worktrees of <repo>` and `FAILED suites: worktree-guard` while every other suite is green. The last line is then `suites: N passed, M failed, T s` (install.sh:243). The listed path is a reviewer's `.../base` or `.../head` under a temp dir (`/tmp/rv169.log`: `.../tmp.coCCbfiAh0/base`; #207, #221: `tmp.80AXTXFjcs/head`).
 
 **Cause.** The guard snapshots the `git worktree list` paths under `/var/folders`, `/tmp` and `/var/tmp` (also with a `/private` prefix) before the run (install.sh:39-40) and fails on any new one after it (install.sh:120-123). The registry is per repository (`git -C "$REPO" worktree list`), not per checkout: a temp worktree that any session creates while another session's suite runs fails that suite. A sibling directory of the repo is outside the watched prefixes. No suite adds a worktree of `$REPO` (`git grep 'worktree add' -- tests` hits only temp repos: tests/gate.test.sh:617,672, tests/harness.test.sh:903,921, tests/lane.test.sh:261), so a foreign path ending in `/head` is another session's review worktree for a remote head (`tmp.80AXTXFjcs/head` at d46095a, #207; `tmp.vHJOTms4Jo/head` at cc47e1f, #221), not a test leak.
 
