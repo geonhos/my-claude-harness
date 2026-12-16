@@ -3,9 +3,9 @@
   "owner": { "name": "geonhos" },
   "plugins": [
     {
-      "name": "harness-workers",
-      "source": "./mods/harness-workers",
-      "description": "Worker progress above the prompt, read from harness status --json --all."
+      "name": "harness",
+      "source": "./",
+      "description": "Routes each request to a subagent whose model fits the difficulty."
     }
   ]
 }
