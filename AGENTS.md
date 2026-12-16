@@ -14,7 +14,7 @@ into `~/.claude` and `~/.local/bin`.
 ## Harness rules
 - Issues: open one only by the conductor's rule (`claude/agents/conductor.md`, "How to work"). This overrides `git:git-workflow`'s "every requested change has an issue" and its `follow-up` and `needs-user` labels. Branches: `<type>/<issue#>-<slug>` when an issue exists.
 - No new mode or mechanism without removing one; a mechanism with no reader for two weeks is removed. Run `harness metrics` before proposing harness changes.
-- Tests: `./install.sh --test` runs the suites in parallel, at most one per CPU (~70 s measured before the cap); all must pass before a merge. Workers run only the affected suite(s) while iterating; CI runs `./install.sh --test` as the `suite` check on every PR (decision 0024). Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
+- Tests: `./install.sh --test` runs every suite in parallel (~70 s); all must pass before a merge. Workers run only the affected suite(s) while iterating; CI runs `./install.sh --test` as the `suite` check on every PR (decision 0024). Never run suites in a serial loop: run the affected suite(s) singly or `./install.sh --test` once.
 - Base runs: a worktree at HEAD, then `git checkout <base> -- bin lib claude` in it.
 - `./install.sh --test` includes worktree-guard: a worktree registered under a temp directory while it runs fails it, from any checkout of the repository. Do not remove one you did not create; wait and rerun once (wiki: `base-worktree-during-suite`).
 - Shell: BSD vs GNU `stat`/`date`: see the wiki troubleshooting pages.

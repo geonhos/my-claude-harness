@@ -172,7 +172,7 @@ exit code, 설정 키, 전체 CLI는 [docs/reference.md](docs/reference.md).
 ## 테스트
 
 ```bash
-./install.sh --test    # tests/*.test.sh를 병렬로, CPU 하나에 스위트 하나까지 돌립니다(상한을 두기 전에는 약 70초)
+./install.sh --test    # tests/*.test.sh를 병렬로 돌립니다(약 70초)
 bash tests/<x>.test.sh # 스위트 하나만
 ```
 
