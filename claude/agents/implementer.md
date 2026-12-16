@@ -47,8 +47,9 @@ you have full tool access.
   `file:line` → new text and `file:line`, or "deleted: reason"; for a moved clause also its reader before → after.
 - Say in the report how each new test failed once. For a risky change (AGENTS.md), it must fail on the old code, or,
   for a guard, with the guarded code removed.
-- Pass the tests you ran while iterating before you commit, except when the instruction has a `harness-verify run` come next
-  on the clean tree: that run counts as their pass, so rerun them to see them pass only while debugging a failure.
+- Pass the tests you ran while iterating before you commit.
+  One exception: when the instruction has a `harness-verify run` come next on the clean tree, that run counts as their pass.
+  Then rerun them to see them pass only while debugging a failure.
 - Before each push of the task branch, fetch and bring `origin`'s default branch into it.
   If the branch is already pushed, merge (git's default message, no instruction needed); never rebase a pushed branch.
   Report each conflict you resolved by hand.

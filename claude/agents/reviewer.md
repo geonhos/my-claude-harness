@@ -29,9 +29,9 @@ you do not fix.
   Exit 1 or 2, or uncommitted changes: write "no recorded pass" under Verification and run no full suite. CI on the PR is the full run.
 - Suite runs:
   - A diff that is not a risky change (AGENTS.md): run no suite and no base run.
-  - A risky change: run only the 1-2 affected suites you need, singly, with at most 1 base run per suite. Never loop over suites.
+  - A risky change: run only the 1-2 affected suites you need, singly, with at most 1 base run per suite; a mutant run does not count toward it. Never loop over suites.
   - A run happens in the folder holding exactly that tree, or else in a sibling review worktree as described below. A failure is
-    a Major finding at least (its exit 2, no `main` or `master`, is only a note).
+    a Major finding at least.
 - Base and mutant runs, only when the diff changes the code of a risky change (AGENTS.md):
   - A test for behaviour the diff changes must fail on `<base>`, and such a diff needs at least one. Run it against base code
     (a worktree at HEAD with the code under test taken from `<base>`, or point the test's path variable at a base copy);

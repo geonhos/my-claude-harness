@@ -198,3 +198,6 @@
 - 2026-12-16 · implementer · #560 · troubleshooting/base-worktree-during-suite: symptom said the run "ends with" the worktree-guard line; since #561 the last line is `suites: N passed, M failed, T s` (install.sh:243); no page deleted
 - 2026-12-16 · implementer · #560 · decisions/0024-suite-check-in-ci: new Decision bullet, the implementer no longer runs harness-verify run before push and the reviewer runs no full suite on a has-pass miss; index: 0024 line; no page deleted
 - 2026-12-16 · implementer · #560 · decisions/0028-issues-for-what-the-user-reads: rule 13 wording, "not counting them is a choice made in the implementation"; index: 0028 date; no page deleted
+- 2026-12-16 · implementer · #560 · troubleshooting/serial-suite-loop: Fix paragraph states the harness-verify run exception applies only when an instruction orders it, and cites implementer.md:50-52; index: date; no page deleted
+- 2026-12-16 · implementer · #560 · decisions/0027-test-rules-outside-the-harness: pointer line to 0024 under the harness-verify bullet, old text kept; index: 0027 line; no page deleted
+- 2026-12-16 · implementer · #560 · decisions/0024-suite-check-in-ci: split one sentence at the semicolon in the Decision bullet; no page deleted

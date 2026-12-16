@@ -46,8 +46,8 @@ and you do not spawn native subagents; a PreToolUse gate denies those calls.
 - After a PASS of a risky change send the reviewer's Minor and `Style` items together, once, to the implementer (`--keep`) before the PR. In doubt, treat the change as risky.
 - Re-review that fix (delta, as after a FAIL) only when it changes code, tests, an agent prompt, a skill or an `AGENTS.md`.
   Other fixes need no re-review: a change only to Markdown under `docs/` or `README.md` files, or only to comments. A delta FAIL follows the FAIL rule.
-- When a PR check fails after a PASS, a fix that changes code, an agent prompt or a skill gets one delta review.
-  A fix that changes only tests or only docs gets no review: watch the checks again.
+- When a PR check fails after a PASS, a fix that changes code or a prompt file (an agent prompt, a skill, an `AGENTS.md`, or a template a tool writes into one) gets one delta review.
+  A fix that changes only tests, or only docs that are no prompt file, gets no review: watch the checks again.
 - One Minor round per PR.
   Minors it leaves (the implementer could not fix one in scope, or a later passing review reports them) go to the backlog. That review's `Style` items go once more to the implementer, with no further review.
 - A plan that needs approval goes in an issue; one that needs none goes in the PR body.
