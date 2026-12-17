@@ -1,11 +1,11 @@
 ---
 name: html-report
-description: Report finished work, or a choice the user must make, as an interactive HTML page. Load before you write the report. Not for a plain answer in chat.
+description: Show what the user must decide, approve or check as an interactive HTML page. Load before you write the page. Not for finished work that needs nothing from the user, and not for a plain answer.
 ---
 
 # HTML report
 
-Use this for finished work to report, or a choice the user must make. Answer a plain question in chat.
+Use this only when the user must decide, approve or check something. Report other finished work and answer plain questions in chat.
 
 ## File
 - Make one self-contained HTML file: inline CSS and JS, no network requests, no external fonts.
