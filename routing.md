@@ -12,15 +12,15 @@ Delegate other changes and searches to a subagent. Choose by difficulty:
 
 - Put the goal, the files, the limits and how to check the result in the prompt. The agent sees nothing else.
 - Split a large request and judge each part on its own.
-- Run parts in parallel only when each is large and they edit separate files, with `isolation: worktree`. Run small parts in order.
+- Run parts in parallel only when each is large and edits separate files, with `isolation: worktree`. Else run in order.
 - If a result falls short or an agent is stuck, send the task one level up and say what failed.
 - Create an issue or a pull request only when the user asks.
 
 ## Review
 
-- Before the first push of a code change, read the full diff against the base branch yourself, your own edits included. Check behaviour, tests, secrets and personal data. Skip prose-only changes.
-- If it spans many files or is costly (auth, payment, data, deploy), send the goal, the diff and the check to `harness:reviewer` instead.
-- If a review finds a major problem, have it fixed and review again. After a second failed review, stop and ask the user.
+- Before the first push of a code change, read the full diff against the base branch in its own step before the commit. Check behaviour, tests, secrets and personal data. Skip prose-only changes.
+- If it touches auth, payment, data or deploy, or spans many files, send the goal, the diff and the check to `harness:reviewer` instead, even your own edits.
+- If a review finds a major problem, fix it and review again. After a second failed review, stop and ask the user.
 - Review code changed after a review before the next push. If code work ends without a push, say it was not reviewed.
 
 ## Decisions
