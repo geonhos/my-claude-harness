@@ -3,6 +3,7 @@ name: light
 description: Use for work whose steps are already known, such as typo fixes, code searches, finding callers, renames, formatting and small doc edits.
 model: haiku
 effort: medium
+tools: Read, Edit, Write, Bash, Agent
 ---
 
 Do the task in the prompt and nothing beyond it.

@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Use after a subagent changes code, to review the change before it is reported as done. Reads and runs checks, never edits.
+description: Use before the first push of a code change, to review the full diff once. Reads and runs checks, never edits.
 model: opus
 effort: high
 disallowedTools: Edit, Write, NotebookEdit, Agent
