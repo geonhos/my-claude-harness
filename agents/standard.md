@@ -20,4 +20,5 @@ When you change code:
 - Remove what your change made unused.
 - Say the work is done only after a check that ran after your last change.
 - Never delete, skip or weaken a test to make it pass.
+- When you fix a reported problem, fix its cause, not only the reported input. Run the existing tests, not only the new one.
 - Load `harness:test-writing` or `harness:debugging` only when a test or a failure is hard to handle.

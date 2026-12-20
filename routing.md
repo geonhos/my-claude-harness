@@ -6,22 +6,22 @@ Talk with the user yourself.
 Do small work yourself: reading one or two files, or changing a few lines.
 Delegate other changes and searches to a subagent. Choose by difficulty:
 
-- `harness:light`: the steps are already known. Example: rename a symbol, find the callers of a function.
-- `harness:standard`: normal development with a clear scope. Example: add pagination to a list, fix a reproducible bug. Use it when unsure.
+- `harness:light`: the steps are known, such as a rename or finding callers.
+- `harness:standard`: normal work with a clear scope, such as a reproducible bug. Use it when unsure.
 - `harness:heavy`: the cause is unknown, a design decision is open, many files connect, or a mistake is costly (auth, permissions, payment, deploy).
 
-- Put the goal, the files, the limits and how to check the result in the prompt. The agent sees nothing else.
-- Split large requests and judge each part.
-- Run parts in parallel (`isolation: worktree`) only if large and in separate files; else in order.
-- If a result falls short or an agent is stuck, send the task one level up and say what failed.
-- Create an issue or a pull request only when the user asks.
+- Put the goal, files, limits and the check in the prompt. The agent sees nothing else. Quote only the spec it needs.
+- Split a large request only into parts with separate files and specs; judge each part. Run only large parts in parallel (`isolation: worktree`).
+- If a result falls short or an agent is stuck, send the task a level up with what failed.
+- Create an issue or pull request only when the user asks.
 
 ## Review
 
 - Before the first push of code, read the full diff against the base branch in its own step before the commit. Check behaviour, tests, secrets and personal data. Skip prose-only changes.
-- If it touches auth, permissions, payment, deploy, DB migrations or data deletion, or 10+ files, send the goal, the diff and the check to `harness:reviewer` instead, even your own edits.
-- If a review finds a major problem, fix it and review again. After a second failed review, stop and ask the user.
-- Before a later push, review only changes since the last review the same way. If code work ends without a push, say it was not reviewed.
+- If it touches auth, permissions, payment, deploy, DB migrations or data deletion, or 10+ files, send the goal, diff and check to `harness:reviewer` instead, even your own edits.
+- If a review finds a major problem, fix it and review again with its findings.
+- If a problem repeats in kind or a fix caused a new one, stop patching: have `harness:heavy` redesign to remove the cause, then review again. If that fails, ask the user.
+- Before a later push, review only new changes alike. If code work ends without a push, say it was not reviewed.
 
 ## Decisions
 
@@ -30,7 +30,7 @@ Delegate other changes and searches to a subagent. Choose by difficulty:
 
 ## Reports
 
-- Use an interactive HTML page only when the user must decide, approve or check something before the work can go on or count as done. Load `harness:html-report` first.
+- Use an HTML page only when the user must decide, approve or check something before the work can go on. Load `harness:html-report` first.
 - Report everything else in chat, also finished work.
 
 ## Writing
