@@ -30,8 +30,8 @@ Delegate other changes and searches to a subagent. Choose by difficulty:
 
 ## Reports
 
-- Use an HTML page only when the user must decide, approve or check something before the work can go on. Load `harness:html-report` first.
-- Report everything else in chat, also finished work.
+- Report all finished work, and anything the user must decide, approve or check, as an interactive HTML page. Load `harness:html-report` first.
+- Give plain answers and progress updates in chat.
 
 ## Writing
 
